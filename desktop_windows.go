@@ -113,6 +113,14 @@ type desktopNotifyIcon struct {
 	BalloonIcon         uintptr
 }
 
+func newDesktopNotifyIcon(hwnd, icon uintptr) desktopNotifyIcon {
+	// NOTIFYICON_VERSION_4 suppresses standard tooltips unless NIF_SHOWTIP
+	// (0x80) is set. We use text, not a custom hover popup.
+	notify := desktopNotifyIcon{Size: uint32(unsafe.Sizeof(desktopNotifyIcon{})), Hwnd: hwnd, ID: 1, Flags: 1 | 2 | 4 | 0x80, Callback: desktopTrayEvent, Icon: icon}
+	copy(notify.Tip[:], syscall.StringToUTF16("仓鼠工具箱 · 单击打开，右键菜单"))
+	return notify
+}
+
 func runDesktopTray(url string, s *server, service *http.Server, listener net.Listener) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -126,8 +134,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 	var hwnd uintptr
 	var notify desktopNotifyIcon
 	addIcon := func() bool {
-		notify = desktopNotifyIcon{Size: uint32(unsafe.Sizeof(desktopNotifyIcon{})), Hwnd: hwnd, ID: 1, Flags: 1 | 2 | 4, Callback: desktopTrayEvent, Icon: icon}
-		copy(notify.Tip[:], syscall.StringToUTF16("仓鼠工具箱 · 单击打开，右键菜单"))
+		notify = newDesktopNotifyIcon(hwnd, icon)
 		r, _, _ := desktopShell.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&notify)))
 		if r != 0 {
 			notify.Version = 4

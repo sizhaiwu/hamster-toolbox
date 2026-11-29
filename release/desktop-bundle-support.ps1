@@ -26,6 +26,8 @@ function Build-HamsterDesktopClient([string]$Repository,[string]$Version,[string
     $demo=Join-Path $root 'resources\default_app.asar'
     if(Test-Path -LiteralPath $demo){Remove-Item -LiteralPath $demo -Force}
     Move-Item -LiteralPath (Join-Path $root 'electron.exe') -Destination (Join-Path $root 'hamster-desktop-client.exe')
+    . (Join-Path $Repository 'release\windows-icon-support.ps1')
+    Set-HamsterExecutableIcon (Join-Path $root 'hamster-desktop-client.exe') (Join-Path $Repository 'web\favicon.ico')
     $app=Join-Path $root 'resources\app'
     New-Item -ItemType Directory -Path $app -Force | Out-Null
     foreach($file in @('main.cjs','policy.cjs','experience.cjs','preload.cjs','media.cjs')){Copy-Item -LiteralPath (Join-Path $Repository ('desktop-client\'+$file)) -Destination $app}

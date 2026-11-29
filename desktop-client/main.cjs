@@ -100,7 +100,7 @@ if(launch){
   contents.on('will-attach-webview',event=>event.preventDefault());
   contents.on('will-navigate',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url)}});
   contents.on('will-redirect',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents)))event.preventDefault()});
-  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url);return {action:'deny'}});
+  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url);return {action:'deny'}});
   contents.on('did-create-window',win=>attach(win,originFor(contents)));
  });
  app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){launch=next;if(next.backendTray&&tray){tray.destroy();tray=null}open(next)}}catch{}});

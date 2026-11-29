@@ -12,6 +12,19 @@ function Expect-Failure([scriptblock]$Action, [string]$Message) {
     if (-not $failed) { throw ('Expected failure: '+$Message) }
 }
 try {
+    . (Join-Path $repository 'release\windows-icon-support.ps1')
+    $iconFixture=Join-Path $testRoot 'desktop-icon.exe'
+    Copy-Item -LiteralPath (Get-Command powershell.exe -ErrorAction Stop).Source -Destination $iconFixture
+    $fileVersion=(Get-Item -LiteralPath $iconFixture).VersionInfo.FileVersion
+    $brandIcon=Join-Path $repository 'web\favicon.ico'
+    Set-HamsterExecutableIcon $iconFixture $brandIcon
+    [HamsterBuild.ExecutableIcon]::Verify($iconFixture,$brandIcon)
+    if((Get-Item -LiteralPath $iconFixture).VersionInfo.FileVersion -ne $fileVersion){throw 'Icon update changed unrelated version metadata.'}
+    $iconHash=(Get-FileHash -LiteralPath $iconFixture -Algorithm SHA256).Hash
+    $invalidIcon=Join-Path $testRoot 'invalid.ico'
+    [IO.File]::WriteAllBytes($invalidIcon,[byte[]](0,0,1,0,1,0))
+    Expect-Failure { Set-HamsterExecutableIcon $iconFixture $invalidIcon } 'invalid icon rejected before executable update'
+    if((Get-FileHash -LiteralPath $iconFixture -Algorithm SHA256).Hash -ne $iconHash){throw 'Invalid icon changed executable.'}
     $source = Join-Path $testRoot 'tools'
     New-Item -ItemType Directory -Path (Join-Path $source 'bin') | Out-Null
     [IO.File]::WriteAllText((Join-Path $source 'bin\demo.exe'),'synthetic runtime')
