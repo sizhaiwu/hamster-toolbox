@@ -16,3 +16,8 @@ for(const [destination,route]of Object.entries({toolbox:'/',files:'/files/',note
  const u=new URL(p.trayAddress(address+'&tool=image#old',destination));assert.equal(u.origin,new URL(address).origin);assert.equal(u.pathname,route);assert.equal(u.searchParams.get('session'),token);assert.equal(u.searchParams.size,1);assert.equal(u.hash,destination==='settings'?'#settings':'');
 }
 assert.throws(()=>p.trayAddress(address,'https://example.com'));assert.throws(()=>p.trayAddress('https://example.com/?session='+token,'toolbox'));assert.throws(()=>p.trayAddress('http://127.0.0.1:1234/','toolbox'));
+
+assert(p.samePage(address+'&tool=video',address.replace('?session='+token,'?tool=video&session='+token)),'query order must not create a duplicate window');
+assert(!p.samePage(address+'&tool=video',address+'&tool=image'),'different tools must keep separate windows');
+assert(!p.samePage(address,address.replace(token,'b'.repeat(48))),'different sessions must stay isolated');
+assert(!p.samePage(address,'http://127.0.0.1:18788/?session='+token),'different backends must stay isolated');

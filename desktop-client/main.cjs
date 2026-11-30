@@ -6,6 +6,7 @@ const allowedClose=new WeakSet();
 const scopes=new WeakMap(),managed=new WeakSet(),backgroundWindows=new WeakSet();
 try{launch=policy.launchArguments(process.argv);if(!path.isAbsolute(launch.profile))throw Error('客户端配置路径无效。');app.setPath('userData',launch.profile)}catch(e){dialog.showErrorBox('仓鼠工具箱',e.message);app.exit(1)}
 if(launch){
+ app.setName?.('仓鼠工具箱');app.setAppUserModelId?.('HamsterToolbox');
  app.commandLine.appendSwitch('lang','zh-CN');app.enableSandbox();
  if(!app.requestSingleInstanceLock())app.quit();else{
  const originFor=contents=>scopes.get(contents)||launch.origin;
@@ -48,6 +49,7 @@ if(launch){
  }
 
  function attach(win,origin){
+  if(process.platform==='win32')win.setAppDetails?.({appId:'HamsterToolbox',appIconPath:path.join(__dirname,'favicon.ico'),appIconIndex:0,relaunchDisplayName:'仓鼠工具箱',relaunchCommand:'"'+path.resolve(__dirname,'../../..','hamster-toolbox-desktop.exe')+'" -data "'+path.dirname(launch.profile)+'"'});
   scopes.set(win.webContents,origin);if(managed.has(win))return;managed.add(win);
   experience.attach(win);
   mediaDesktop.attach(win);
@@ -91,7 +93,7 @@ if(launch){
  function open(next){
   if(!ready){launch=next;return}
   const settings=new URL(next.url).hash==='#settings',entry=address=>{if(!settings||!address)return address||'';const u=new URL(address);u.hash='';return u.href};
-  const match=BrowserWindow.getAllWindows().find(win=>!win.isDestroyed()&&policy.samePage(entry(win.webContents.getURL()||win._toolboxAddress),entry(next.url)));
+  const match=BrowserWindow.getAllWindows().find(win=>{if(win.isDestroyed())return false;const current=win.webContents.getURL();return policy.samePage(entry(!current||current==='about:blank'?win._toolboxAddress:current),entry(next.url))});
   if(match){focus(match);if(settings){const show=()=>{if(!match.isDestroyed())experience.command(match,{action:'settings'})};if(match.webContents.isLoadingMainFrame?.())match.webContents.once('did-finish-load',show);else show()}return}
   // A new entry gets its own window: existing editors and notes keep their drafts.
   create(next.url,!main||main.isDestroyed());
@@ -114,7 +116,7 @@ if(launch){
    item.on('updated',()=>{if(finished)return;downloads.set(item,{received:item.getReceivedBytes(),total:item.getTotalBytes()});update()});
    item.once('done',(_event,state)=>{finished=true;downloads.delete(item);update();if(state!=='completed'&&state!=='cancelled'&&!win.isDestroyed())dialog.showMessageBox(win,{type:'warning',message:'文件下载未完成，请检查磁盘空间和连接后重试。',detail:item.getFilename()})});update();
   });
-  app.setAppUserModelId?.('HamsterToolbox');ready=true;const entries=experience.restoreEntries();if(entries.length){entries.forEach((entry,index)=>create(entry.url,index===0,entry));if(new URL(launch.url).pathname!=='/'||new URL(launch.url).hash==='#settings')open(launch)}else create(launch.url,true);experience.start();
+  ready=true;const entries=experience.restoreEntries();if(entries.length){entries.forEach((entry,index)=>create(entry.url,index===0,entry));if(new URL(launch.url).pathname!=='/'||new URL(launch.url).hash==='#settings')open(launch)}else create(launch.url,true);experience.start();
  });
  app.on('window-all-closed',()=>{if(exiting){finishExit();return}if(!quitting){try{ensureTray()}catch{app.quit()}}});
  app.on('before-quit',()=>{quitting=true;experience.stop();tray?.destroy()});
