@@ -89,6 +89,42 @@ const
   StartupValue = 'HamsterToolbox';
 var
   StartupChoiceLoaded: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Locator, Services, Processes, Process: Variant;
+  I: Integer;
+  ExecutablePath, AppPath: String;
+begin
+  Result := '';
+  AppPath := AddBackslash(ExpandFileName(ExpandConstant('{app}')));
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('', 'root\CIMV2');
+    Processes := Services.ExecQuery(
+      'SELECT ExecutablePath FROM Win32_Process WHERE ' +
+      'Name = ''hamster-desktop-client.exe'' OR ' +
+      'Name = ''hamster-toolbox-desktop.exe'' OR Name = ''hamster-toolbox.exe''');
+    for I := 0 to Processes.Count - 1 do begin
+      Process := Processes.ItemIndex(I);
+      if not VarIsNull(Process.ExecutablePath) then begin
+        ExecutablePath := ExpandFileName(String(Process.ExecutablePath));
+        if (CompareText(ExecutablePath, AppPath + 'desktop-runtime\hamster-desktop-client.exe') = 0) or
+          (CompareText(ExecutablePath, AppPath + 'hamster-toolbox-desktop.exe') = 0) or
+          (CompareText(ExecutablePath, AppPath + 'hamster-toolbox.exe') = 0) then begin
+          Log('Desktop runtime still running at target installation path.');
+          Result := '仓鼠工具箱的桌面窗口或后台进程尚未完全退出。' + #13#10 +
+            '请先保存编辑内容，从托盘选择“退出工具箱”，等待窗口关闭后再重试。';
+          Exit;
+        end;
+      end;
+    end;
+  except
+    Log('Cannot inspect running toolbox processes: ' + GetExceptionMessage);
+    Result := '无法检查工具箱进程是否已退出。请退出工具箱后重试安装。';
+  end;
+end;
+
 function OwnStartupEntry: Boolean;
 var
   Value, Prefix: String;

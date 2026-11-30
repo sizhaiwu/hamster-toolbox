@@ -11,6 +11,7 @@ $registryPath='Software\HamsterToolbox\AutostartInstallerTests-'+$id
 $target=Join-Path $qa 'installed test'
 $uninstaller=Join-Path $target 'unins000.exe'
 New-Item -ItemType Directory -Path $qa | Out-Null
+$blocker=$null
 function Read-Startup {
     $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($registryPath)
     if($null -eq $key){return ''}
@@ -49,6 +50,24 @@ try {
     if($LASTEXITCODE -ne 0){throw 'QA template compile failed'}
     Run-Installer
     if((Read-Startup) -ne ''){throw 'Fresh installation enabled startup by default'}
+    # Simulate an orphan desktop process: no backend mutex, but the installed
+    # runtime is still running. Setup must stop before changing any files.
+    $blockerSource=Join-Path $qa 'blocker.go'
+    [IO.File]::WriteAllText($blockerSource,('package main' + "`n" + 'import "time"' + "`n" + 'func main(){time.Sleep(2*time.Minute)}'))
+    $blockerExe=Join-Path $target 'desktop-runtime\hamster-desktop-client.exe'
+    & go build -ldflags '-H windowsgui' -o $blockerExe $blockerSource
+    if($LASTEXITCODE -ne 0){throw 'Cannot build isolated runtime blocker'}
+    $beforeHash=(Get-FileHash (Join-Path $target 'hamster-toolbox.exe')).Hash
+    $blocker=Start-Process $blockerExe -WindowStyle Hidden -PassThru
+    Start-Sleep -Milliseconds 300
+    if($blocker.HasExited){throw 'Runtime blocker did not remain running'}
+    $blocked=Start-Process (Join-Path $qa 'setup.exe') -ArgumentList @('/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',('/DIR="'+$target+'"'),('/LOG="'+(Join-Path $qa 'blocked.log')+'"')) -WindowStyle Hidden -Wait -PassThru
+    if($blocked.ExitCode -eq 0){throw 'Installer ignored a running desktop runtime'}
+    if(-not (Get-Content -LiteralPath (Join-Path $qa 'blocked.log') -Raw -Encoding UTF8).Contains('Desktop runtime still running at target installation path.')){throw 'Installer failed without detecting the orphan runtime'}
+    if((Get-FileHash (Join-Path $target 'hamster-toolbox.exe')).Hash -ne $beforeHash){throw 'Blocked installer changed files'}
+    if((Get-Process -Id $blocker.Id).Path -ne $blockerExe){throw 'QA blocker process identity changed'}
+    Stop-Process -Id $blocker.Id;$blocker.WaitForExit();$blocker=$null
+    Run-Installer
     $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registryPath)
     try{$key.SetValue('OtherApplication','preserve')}finally{$key.Dispose()}
     Run-Installer 'autostart'
@@ -72,6 +91,7 @@ try {
     try{if($key.GetValue('OtherApplication') -ne 'preserve'){throw 'Other registry values changed'}}finally{$key.Dispose()}
     Write-Host 'PASS: default-off install, opt-in, profile-preserving upgrade, opt-out, uninstall cleanup and foreign-entry preservation (isolated registry/AppId only).'
 } finally {
+    if($blocker -and -not $blocker.HasExited -and (Get-Process -Id $blocker.Id).Path -eq (Join-Path $target 'desktop-runtime\hamster-desktop-client.exe')){Stop-Process -Id $blocker.Id;$blocker.WaitForExit()}
     Run-Uninstaller
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($registryPath,$false)
     $resolved=[IO.Path]::GetFullPath($qa)

@@ -22,11 +22,11 @@ function route(address,origin){
  if(!policy.trustedPage(address,origin))return null;const u=new URL(address);if(u.searchParams.get('desktop-media')==='1')return null;const entry={pathname:u.pathname};
  if(toolNames[u.searchParams.get('tool')])entry.tool=u.searchParams.get('tool');return entry;
 }
-function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,timers=globalThis}){
+function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,onBackendStopped,timers=globalThis}){
  const {setTimeout,clearTimeout}=timers;
  const read=(name,fallback)=>{try{const text=fs.readFileSync(path.join(profile,name),'utf8');return text.length<=2*1024*1024?JSON.parse(text):fallback}catch{return fallback}};
  const write=(name,value)=>{fs.mkdirSync(profile,{recursive:true});const dest=path.join(profile,name),temp=dest+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,dest)};
- let settings=sanitizeSettings(read('desktop-settings.json',{})),saved=read('workspace.json',[]),frozen=false,timer,pollTimer,polling=false,stopped=false,bootstrapped=false,lastSound=true;
+ let settings=sanitizeSettings(read('desktop-settings.json',{})),saved=read('workspace.json',[]),frozen=false,timer,pollTimer,polling=false,stopped=false,bootstrapped=false,lastSound=true,backendStopHandled=false;
  const workspace=new WeakMap(),completed=new Set(),notes=new Set();
  const windows=()=>BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
  const notifyState=()=>{for(const win of windows())win.webContents.send?.('hamster:desktop-state',{...settings})};
@@ -51,7 +51,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  async function poll(){
   if(stopped||polling)return;clearTimeout(pollTimer);polling=true;
   try{
-   const state=await request('/api/state',{Summary:true});if(stopped)return;
+   const state=await request('/api/state',{Summary:true});if(stopped)return;backendStopHandled=false;
    const tasks=[...new Map([state,...(state.Tasks||[]),...(state.Completed||[])].filter(t=>t.PlanID||t.TaskID).map(t=>[t.TaskID||t.PlanID,t])).values()];
    const running=tasks.filter(t=>['running','scanning'].includes(t.Status));let total=0,done=0,unknown=false;
    for(const task of running){if(task.Total>0){total+=task.Total;const fraction=task.Operation?.PercentKnown?Math.max(0,Math.min(0.99,task.Operation.Percent/100)):0;done+=Math.max(0,Math.min((task.Done||0)+fraction,task.Total))}else unknown=true}
@@ -70,7 +70,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
     notice.once('click',()=>{const u=new URL('/',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));if(single?.Tool&&toolNames[single.Tool])u.searchParams.set('tool',single.Tool);open(u.href)});
     for(const event of ['close','failed'])notice.once(event,()=>notes.delete(notice));notice.show();
    }
-  }catch{for(const win of windows()){win._toolboxTaskProgress=-1;progress(win)}}
+  }catch(error){for(const win of windows()){win._toolboxTaskProgress=-1;progress(win)}if(error?.code==='ECONNREFUSED'&&!backendStopHandled&&windows().every(win=>!win.isVisible?.())){backendStopHandled=true;Promise.resolve(onBackendStopped?.()).catch(()=>{})}}
   finally{polling=false;if(!stopped){pollTimer=setTimeout(poll,windows().some(w=>w.isVisible?.()&&!w.isMinimized())?2000:4000);pollTimer.unref?.()}}
  }
  const senderWindow=event=>{

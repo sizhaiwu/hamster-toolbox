@@ -62,6 +62,7 @@ try {
     if ($parseErrors.Count -ne 0) { throw 'installer-support.ps1 has syntax errors.' }
     $installer=Get-Content -LiteralPath (Join-Path $repository 'release\hamster-toolbox.iss') -Raw -Encoding UTF8
     foreach ($required in @('PrivilegesRequired=lowest','AppMutex=Local\HamsterToolbox.Running','CloseApplications=no','hamster-toolbox-desktop.exe','{autodesktop}')) {if(-not $installer.Contains($required)){throw ('Installer safety setting missing: '+$required)}}
+    foreach ($required in @('function PrepareToInstall','WbemScripting.SWbemLocator','desktop-runtime\hamster-desktop-client.exe','Desktop runtime still running at target installation path.')){if(-not $installer.Contains($required)){throw ('Orphan desktop upgrade protection missing: '+$required)}}
     if ($installer -match '(?im)^\[Registry\]|^PrivilegesRequired=admin') {throw 'Installer must preserve user data and avoid unconditional registry changes.'}
     $uninstallDelete=[regex]::Match($installer,'(?ms)^\[UninstallDelete\]\s*(.*?)(?=^\[|\z)').Groups[1].Value
     $deleteEntries=@($uninstallDelete -split "`n" | Where-Object {$_ -match '^Type:'})
