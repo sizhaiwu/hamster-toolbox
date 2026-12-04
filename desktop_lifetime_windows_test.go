@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -98,6 +99,47 @@ func TestDesktopTraySurvivesGCAndTaskbarRecreation(t *testing.T) {
 			return
 		}
 		created := desktopCall("RegisterWindowMessageW", uintptr(unsafe.Pointer(desktopUTF16("TaskbarCreated"))))
+		// Probe only this test icon, without changing any of its components.
+		iconExists := func() bool {
+			n := desktopNotifyIcon{Size: uint32(unsafe.Sizeof(desktopNotifyIcon{})), Hwnd: window, ID: 1}
+			r, _, _ := desktopShell.NewProc("Shell_NotifyIconW").Call(1, uintptr(unsafe.Pointer(&n)))
+			return r != 0
+		}
+		desktopCall("SendMessageW", window, desktopTrayOwnerChanged, 0, 0)
+		if !iconExists() {
+			checked <- fmt.Errorf("native fallback icon is missing")
+			return
+		}
+		ownerID := strings.Repeat("a", 48)
+		if err := s.desktopTrayOwner.claim(ownerID, time.Now()); err != nil {
+			checked <- err
+			return
+		}
+		desktopCall("SendMessageW", window, desktopTrayOwnerChanged, 0, 0)
+		if iconExists() {
+			checked <- fmt.Errorf("native icon duplicated claimed desktop tray")
+			return
+		}
+		desktopCall("SendMessageW", window, created, 0, 0)
+		if iconExists() {
+			checked <- fmt.Errorf("taskbar recreation duplicated the desktop tray")
+			return
+		}
+		s.desktopTrayOwner.release(ownerID)
+		desktopCall("SendMessageW", window, desktopTrayOwnerChanged, 0, 0)
+		if !iconExists() {
+			checked <- fmt.Errorf("native icon not restored after desktop release")
+			return
+		}
+		_ = s.desktopTrayOwner.claim(ownerID, time.Now())
+		s.desktopTrayOwner.mu.Lock()
+		s.desktopTrayOwner.expires = time.Now().Add(-time.Second)
+		s.desktopTrayOwner.mu.Unlock()
+		desktopCall("SendMessageW", window, desktopTrayOwnerChanged, 0, 0)
+		if !iconExists() {
+			checked <- fmt.Errorf("native icon not restored after desktop crash")
+			return
+		}
 		for i := 0; i < 60; i++ {
 			runtime.GC()
 			// Delete only this synthetic tray icon, then deliver the Explorer

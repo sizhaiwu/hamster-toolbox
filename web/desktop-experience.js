@@ -1,6 +1,7 @@
 (()=>{
  'use strict';
  const bridge=window.hamsterDesktop;if(!bridge)return;
+ bridge.terminalFocus?.(false).catch(()=>{});
  let settings={},saving=false,lastWorkspace='',workspaceTimer,findOpen=false,foreground=true;
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
  const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;return b};
@@ -11,27 +12,45 @@
  function toggle(key,label){const row=node('label',label),input=node('input');input.id='desktop-'+key;input.type='checkbox';row.append(input);panel.append(row);controls[key]=input;input.onchange=()=>save({[key]:input.checked})}
  select('closeAction','点击窗口关闭按钮',[['ask','每次询问'],['tray','退出到系统托盘'],['exit','退出工具箱']]);
  select('zoom','桌面界面缩放',[75,80,90,100,110,125,150,175,200].map(n=>[String(n),n+'%']));
- toggle('restoreWorkspace','启动时恢复上次工作区');toggle('notifications','后台任务系统通知');toggle('backgroundSaving','窗口隐藏后减少刷新与预加载');
+ toggle('restoreWorkspace','启动时恢复上次工作区');toggle('restoreWindows','恢复多个窗口（默认只恢复一个）');toggle('notifications','后台任务系统通知');toggle('backgroundSaving','窗口隐藏后减少刷新与预加载');
  panel.append(node('small','工作区只记住页面、目录和编辑文件位置。笔记仍需解锁；未保存内容请先保存。'));
  const settingsMessage=node('small');settingsMessage.setAttribute('role','status');panel.append(settingsMessage,button('桌面快捷键',showHelp));
  function sync(value){settings=value;for(const [key,input]of Object.entries(controls)){if(input.type==='checkbox')input.checked=Boolean(value[key]);else input.value=String(value[key]);input.disabled=saving}window.toolboxDesktopBackgroundSaving=settings.backgroundSaving&&(!foreground||document.hidden)}
  async function save(change){if(saving)return;const before=settings;saving=true;sync(before);settingsMessage.textContent='正在保存…';try{sync(await bridge.saveSettings(change));settingsMessage.textContent='已自动保存'}catch(error){sync(before);settingsMessage.textContent='保存失败：'+error.message}finally{saving=false;sync(settings)}}
  let helper;
  function showHelp(){if(!helper){helper=node('dialog',undefined,'desktop-help');helper.append(node('h2','桌面快捷键'));const table=node('table');for(const [label,key]of [['放大界面','Ctrl + +'],['缩小界面','Ctrl + -'],['恢复默认缩放','Ctrl + 0'],['查找当前页面','Ctrl + F'],['刷新页面','F5 / Ctrl + R'],['全屏 / 退出全屏','F11'],['快捷键说明','F1'],['视频：暂停 / 快进退','空格 / ← →'],['视频：音量 / 静音 / 全屏','↑ ↓ / M / F'],['图片：旋转 / 适应窗口','R / Shift+R / 0'],['关闭查找栏 / 弹窗','Esc']]){const row=node('tr');row.append(node('td',label),node('td',key));table.append(row)}helper.append(table,button('关闭',()=>helper.close()));document.body.append(helper)}if(!helper.open)helper.showModal()}
- const find=node('div',undefined,'desktop-find');find.hidden=true;find.setAttribute('role','search');const term=node('input');term.type='search';term.placeholder='查找当前页面';term.setAttribute('aria-label','查找当前页面');const count=node('small','0 / 0');
- const search=forward=>{if(term.value.trim())bridge.find(term.value,forward).catch(error=>{count.textContent=error.message});else bridge.stopFind().catch(()=>{})};
- const closeFind=()=>{find.hidden=true;findOpen=false;bridge.stopFind().catch(()=>{})};
- find.append(term,count,button('上一处',()=>search(false)),button('下一处',()=>search(true)),button('关闭',closeFind));document.body.append(find);
- term.oninput=()=>search(true);term.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();search(!event.shiftKey)}if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFind()}};
- function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]')].at(-1);(modal||document.body).append(find);find.hidden=false;findOpen=true;term.focus();term.select()}
+ const find=node('div',undefined,'desktop-find');find.hidden=true;find.setAttribute('role','search');const term=node('input');term.type='text';term.autocomplete='off';term.spellcheck=false;term.placeholder='查找当前页面，Enter 查找';term.setAttribute('aria-label','查找当前页面');const count=node('small','Enter 查找');
+ let findRevision=0,findComposing=false,findWantedFocus=false;
+ const cancelSearch=()=>{findRevision++};
+ const retainFindFocus=()=>{if(findOpen&&findWantedFocus&&!findComposing&&document.activeElement!==term){const start=term.selectionStart,end=term.selectionEnd;term.focus({preventScroll:true});if(start!==null&&end!==null)term.setSelectionRange(start,end)}};
+ const search=async forward=>{
+  if(!findOpen||findComposing)return;const revision=++findRevision,text=term.value;
+  try{if(text.trim()){await bridge.find(text,forward,revision)}else{await bridge.stopFind();if(revision===findRevision)count.textContent='0 / 0'}}
+  catch(error){if(findOpen&&revision===findRevision)count.textContent=error.message}
+  if(revision===findRevision)retainFindFocus();
+ };
+ // Native find moves Chromium's selection/focus. Never call it (including
+ // stopFindInPage) while the user is typing or selecting an IME candidate.
+ // Enter/buttons explicitly submit the completed query instead.
+ const queryChanged=()=>{cancelSearch();count.textContent='Enter 查找'};
+ const closeFind=()=>{cancelSearch();find.hidden=true;findOpen=false;findComposing=false;findWantedFocus=false;bridge.stopFind().catch(()=>{})};
+ find.append(term,count,button('查找',()=>search(true)),button('上一处',()=>search(false)),button('下一处',()=>search(true)),button('关闭',closeFind));document.body.append(find);
+ term.onfocus=()=>{findWantedFocus=true};
+ term.oninput=queryChanged;
+ term.addEventListener('compositionstart',()=>{findComposing=true;queryChanged()});
+ term.addEventListener('compositionend',()=>{findComposing=false;queryChanged()});
+ term.onkeydown=event=>{event.stopPropagation();if(event.isComposing||findComposing||event.keyCode===229)return;if(event.key==='Tab')findWantedFocus=false;if(event.key==='Enter'){event.preventDefault();search(!event.shiftKey)}if(event.key==='Escape'){event.preventDefault();closeFind()}};
+ document.addEventListener('pointerdown',event=>{if(!find.contains(event.target))findWantedFocus=false},true);
+ window.addEventListener('blur',()=>{findWantedFocus=false});
+ function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]')].at(-1);(modal||document.body).append(find);const selectText=!findOpen||document.activeElement!==term;find.hidden=false;findOpen=true;findWantedFocus=true;term.focus();if(selectText)term.select()}
  bridge.onChange(sync);bridge.onCommand(command=>{
   if(command.action==='settings'){document.getElementById('openGeneralSettings')?.click();document.getElementById('generalTabPlayback')?.click()}
   if(command.action==='find')showFind();if(command.action==='shortcuts')showHelp();
-  if(command.action==='find-result')count.textContent=command.activeMatchOrdinal+' / '+command.matches;
+  if(command.action==='find-result'&&findOpen&&!findComposing&&(command.revision===undefined||command.revision===findRevision)){count.textContent=command.activeMatchOrdinal+' / '+command.matches;retainFindFocus()}
   if(command.action==='background'){foreground=false;window.toolboxDesktopBackgroundSaving=Boolean(command.saving);window.dispatchEvent(new Event('hamster-desktop-background'));captureWorkspace()}
   if(command.action==='foreground'){foreground=true;window.toolboxDesktopBackgroundSaving=false;window.dispatchEvent(new Event('hamster-desktop-foreground'))}
  });
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&findOpen){event.preventDefault();closeFind()}},true);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&findOpen&&!findComposing&&!event.isComposing&&event.keyCode!==229){event.preventDefault();closeFind()}},true);
  function captureWorkspace(){if(!settings.restoreWorkspace||!window.toolboxDesktopWorkspace)return;try{const value=window.toolboxDesktopWorkspace.capture();if(!value)return;const text=JSON.stringify(value);if(text!==lastWorkspace){lastWorkspace=text;bridge.workspace(value).catch(()=>{lastWorkspace=''})}}catch{}}
  function queueWorkspace(){clearTimeout(workspaceTimer);workspaceTimer=setTimeout(captureWorkspace,350)}
  window.addEventListener('hamster-desktop-workspace',queueWorkspace);window.addEventListener('blur',captureWorkspace);window.addEventListener('pagehide',captureWorkspace);

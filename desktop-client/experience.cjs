@@ -1,9 +1,9 @@
 'use strict';
 const path=require('node:path'),policy=require('./policy.cjs');
-const defaults={closeAction:'ask',zoom:100,restoreWorkspace:true,notifications:true,backgroundSaving:true};
+const defaults={closeAction:'ask',zoom:100,restoreWorkspace:true,restoreWindows:false,notifications:true,backgroundSaving:true};
 const toolNames={format:'目录统计命名',rename:'批量重命名',number:'目录批量编号',describe:'媒体信息命名',exif:'清理元数据',pdf:'PDF 图册索引',image:'压缩图片',video:'压缩视频',thumbnail:'视频缩略图',archive:'打包资源',extract:'解压资源'};
 function sanitizeSettings(value={}){
- return{closeAction:['ask','tray','exit'].includes(value.closeAction)?value.closeAction:'ask',zoom:[75,80,90,100,110,125,150,175,200].includes(value.zoom)?value.zoom:100,...Object.fromEntries(['restoreWorkspace','notifications','backgroundSaving'].map(key=>[key,typeof value[key]==='boolean'?value[key]:defaults[key]]))};
+ return{closeAction:['ask','tray','exit'].includes(value.closeAction)?value.closeAction:'ask',zoom:[75,80,90,100,110,125,150,175,200].includes(value.zoom)?value.zoom:100,...Object.fromEntries(['restoreWorkspace','restoreWindows','notifications','backgroundSaving'].map(key=>[key,typeof value[key]==='boolean'?value[key]:defaults[key]]))};
 }
 function cleanWorkspace(value){
  const validPath=p=>typeof p==='string'&&p.length>0&&p.length<=32768&&!/[\x00-\x1f]/.test(p)&&path.isAbsolute(p);
@@ -19,19 +19,19 @@ function cleanWorkspace(value){
  return result;
 }
 function route(address,origin){
- if(!policy.trustedPage(address,origin))return null;const u=new URL(address);if(u.searchParams.get('desktop-media')==='1')return null;const entry={pathname:u.pathname};
+ if(!policy.trustedPage(address,origin))return null;const u=new URL(address);if(u.searchParams.get('desktop-media')==='1'||u.searchParams.has('terminal'))return null;const entry={pathname:u.pathname};
  if(toolNames[u.searchParams.get('tool')])entry.tool=u.searchParams.get('tool');return entry;
 }
-function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,onBackendStopped,timers=globalThis}){
+function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,openTerminal,clipboard,onBackendStopped,timers=globalThis}){
  const {setTimeout,clearTimeout}=timers;
  const read=(name,fallback)=>{try{const text=fs.readFileSync(path.join(profile,name),'utf8');return text.length<=2*1024*1024?JSON.parse(text):fallback}catch{return fallback}};
  const write=(name,value)=>{fs.mkdirSync(profile,{recursive:true});const dest=path.join(profile,name),temp=dest+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,dest)};
- let settings=sanitizeSettings(read('desktop-settings.json',{})),saved=read('workspace.json',[]),frozen=false,timer,pollTimer,polling=false,stopped=false,bootstrapped=false,lastSound=true,backendStopHandled=false;
- const workspace=new WeakMap(),completed=new Set(),notes=new Set();
+ let settings=sanitizeSettings(read('desktop-settings.json',{})),saved=read('workspace.json',[]),frozen=false,timer,pollTimer,polling=false,stopped=false,bootstrapped=false,lastSound=true,backendStopHandled=false,lastFocused;
+ const finds=new WeakMap(),workspace=new WeakMap(),completed=new Set(),notes=new Set();
  const windows=()=>BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
  const notifyState=()=>{for(const win of windows())win.webContents.send?.('hamster:desktop-state',{...settings})};
  const command=(win,value)=>{if(!win.isDestroyed())win.webContents.send?.('hamster:desktop-command',value)};
- function snapshot(){if(frozen||!settings.restoreWorkspace)return;const entries=windows().map(win=>{const entry=route(win.webContents.getURL(),launch().origin);if(!entry)return null;return{...entry,bounds:{...win.getNormalBounds(),maximized:win.isMaximized()},state:cleanWorkspace(workspace.get(win))}}).filter(Boolean);if(entries.length){saved=entries;write('workspace.json',entries)}}
+ function snapshot(){if(frozen||!settings.restoreWorkspace)return;const entries=windows().map(win=>{const entry=route(win.webContents.getURL(),launch().origin);if(!entry)return null;return{...entry,active:win===lastFocused||win.isFocused?.()===true,bounds:{...win.getNormalBounds(),maximized:win.isMaximized()},state:cleanWorkspace(workspace.get(win))}}).filter(Boolean);if(entries.length){saved=entries;write('workspace.json',entries)}}
  function scheduleSave(){clearTimeout(timer);timer=setTimeout(()=>{try{snapshot()}catch{}},500);timer.unref?.()}
  function applyZoom(){for(const win of windows())win.webContents.setZoomFactor?.(settings.zoom/100)}
  function saveSettings(change){
@@ -85,8 +85,13 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
     case 'settings':return{...settings};
     case 'settings-save':return saveSettings(value);
     case 'zoom':{let zoom=typeof value==='number'?value:settings.zoom;if(value==='in')zoom=[75,80,90,100,110,125,150,175,200].find(n=>n>settings.zoom)||200;if(value==='out')zoom=[200,175,150,125,110,100,90,80,75].find(n=>n<settings.zoom)||75;if(value==='reset')zoom=100;return saveSettings({zoom})}
-    case 'find':if(typeof value?.text!=='string'||!value.text.trim()||value.text.length>2000)throw Error('请输入查找文字');win.webContents.findInPage(value.text,{forward:value.forward!==false,findNext:true});return true;
-    case 'find-stop':win.webContents.stopFindInPage('clearSelection');return true;
+    case 'find':{if(typeof value?.text!=='string'||!value.text.trim()||value.text.length>2000)throw Error('请输入查找文字');const previous=finds.get(win),revision=Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:0;const id=win.webContents.findInPage(value.text,{forward:value.forward!==false,findNext:previous?.text!==value.text});finds.set(win,{id,text:value.text,revision});return id}
+    case 'find-stop':finds.delete(win);win.webContents.stopFindInPage('clearSelection');return true;
+    case 'terminal-window':{if(new URL(event.senderFrame.url).pathname!=='/servers.html'||typeof value!=='string'||!/^([a-f0-9]{48})$/.test(value)||!openTerminal)throw Error('终端窗口请求无效');const u=new URL('/servers.html',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));u.searchParams.set('terminal',value);openTerminal(u.href);return true}
+    case 'terminal-pin':if(!win._toolboxTerminalWindow||typeof value!=='boolean')throw Error('仅能置顶终端小窗');win.setAlwaysOnTop(value);return win.isAlwaysOnTop();
+    case 'terminal-clipboard-read':{if(new URL(event.senderFrame.url).pathname!=='/servers.html'||!clipboard)throw Error('仅限终端页面读取剪贴板');const text=clipboard.readText();if(text.length>128*1024)throw Error('剪贴板文字过长，请分批粘贴');return text}
+    case 'terminal-clipboard-write':if(new URL(event.senderFrame.url).pathname!=='/servers.html'||!clipboard||typeof value!=='string'||value.length>2*1024*1024)throw Error('复制内容无效或过长');clipboard.writeText(value);return true;
+    case 'terminal-focus':if(typeof value!=='boolean')throw Error('终端焦点无效');win._toolboxTerminalFocused=value;return true;
     case 'workspace':{const clean=cleanWorkspace(value);workspace.set(win,clean);scheduleSave();return true}
     case 'workspace-get':return settings.restoreWorkspace?workspace.get(win)||{}:{};
     case 'drop-paths':{
@@ -103,14 +108,15 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
   get settings(){return settings},saveSettings,progress,command,
   attach(win){
    win.webContents.on('did-finish-load',()=>{win.webContents.setZoomFactor?.(settings.zoom/100);scheduleSave()});
-   win.on('move',scheduleSave);win.on('resize',scheduleSave);win.on('closed',()=>{if(!frozen)scheduleSave()});
+   win.on('focus',()=>{if(route(win.webContents.getURL(),launch().origin)){lastFocused=win;scheduleSave()}});
+   win.on('move',scheduleSave);win.on('resize',scheduleSave);win.on('closed',()=>{if(lastFocused===win)lastFocused=null;if(!frozen)scheduleSave()});
    const background=()=>{command(win,{action:'background',saving:settings.backgroundSaving});try{snapshot()}catch{}};
    win.on('hide',background);win.on('minimize',background);
    win.on('show',()=>command(win,{action:'foreground'}));win.on('restore',()=>command(win,{action:'foreground'}));
-   win.webContents.on('found-in-page',(_event,result)=>command(win,{action:'find-result',matches:result.matches,activeMatchOrdinal:result.activeMatchOrdinal}));
+   win.webContents.on('found-in-page',(_event,result)=>{const pending=finds.get(win);if(pending&&result.requestId===pending.id)command(win,{action:'find-result',revision:pending.revision,matches:result.matches,activeMatchOrdinal:result.activeMatchOrdinal})});
   },
   bounds(state){return policy.displayBounds(state,screen.getAllDisplays?.().map(d=>d.workArea)||[screen.getPrimaryDisplay().workArea])},
-  restoreEntries(){if(!settings.restoreWorkspace||!Array.isArray(saved))return[];if(new URL(launch().url).pathname!=='/'||new URL(launch().url).searchParams.has('tool'))return[];return saved.slice(0,32).flatMap(e=>{try{if(!e||typeof e.pathname!=='string')return[];const url=new URL(e.pathname,launch().url);if(!policy.trustedPage(url.href,launch().origin)||url.search||url.hash)return[];url.searchParams.set('session',new URL(launch().url).searchParams.get('session'));if(toolNames[e.tool])url.searchParams.set('tool',e.tool);return[{url:url.href,bounds:e.bounds&&typeof e.bounds==='object'?e.bounds:{},state:cleanWorkspace(e.state)}]}catch{return[]}})},
+  restoreEntries(){if(!settings.restoreWorkspace||!Array.isArray(saved))return[];if(new URL(launch().url).pathname!=='/'||new URL(launch().url).searchParams.has('tool')||new URL(launch().url).hash)return[];const entries=saved.slice(0,32).flatMap(e=>{try{if(!e||typeof e.pathname!=='string')return[];const url=new URL(e.pathname,launch().url);if(!policy.trustedPage(url.href,launch().origin)||url.search||url.hash)return[];url.searchParams.set('session',new URL(launch().url).searchParams.get('session'));if(toolNames[e.tool])url.searchParams.set('tool',e.tool);return[{url:url.href,active:e.active===true,bounds:e.bounds&&typeof e.bounds==='object'?e.bounds:{},state:cleanWorkspace(e.state)}]}catch{return[]}});return settings.restoreWindows?entries:[entries.find(e=>e.active)||entries[0]].filter(Boolean)},
   seed(win,state){workspace.set(win,cleanWorkspace(state))},
   async captureAll(){
    if(!settings.restoreWorkspace)return;

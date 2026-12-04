@@ -181,8 +181,8 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action, Mode string
-		Paths        []string
+		Action, Mode, ClientID string
+		Paths                  []string
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 	d := json.NewDecoder(r.Body)
@@ -196,6 +196,21 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Action {
+	case "tray-claim":
+		if !s.desktopTray {
+			fail(w, errors.New("当前服务未使用后台托盘"))
+			return
+		}
+		if e := s.desktopTrayOwner.claim(req.ClientID, time.Now()); e != nil {
+			fail(w, e)
+			return
+		}
+		send(w, map[string]bool{"Owned": true})
+		return
+	case "tray-release":
+		s.desktopTrayOwner.release(req.ClientID)
+		send(w, map[string]bool{"OK": true})
+		return
 	case "drop-items":
 		if s.browser == nil || len(req.Paths) == 0 || len(req.Paths) > 1000 {
 			fail(w, errors.New("请拖入文件或文件夹，单次最多 1000 项"))

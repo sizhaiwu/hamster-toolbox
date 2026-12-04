@@ -10,7 +10,7 @@ const status={running:'运行中',success:'成功',failed:'失败',timeout:'超�
 const date=v=>v&&!v.startsWith('0001-')?new Date(v).toLocaleString():'—';
 async function api(body){const r=await fetch('/api/schedules',{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,...(['list','logs','detail'].includes(body.Action)?{'X-Hamster-Poll':'1'}:{})},body:JSON.stringify(body)});if(!r.ok){const error=Error(await r.text());error.status=r.status;throw error}return r.json()}
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-function button(text,action){const b=node('button',text);b.type='button';b.onclick=async()=>{b.disabled=true;try{await action();await refresh()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};return b}
+function button(text,action){const b=node('button',text);b.type='button';const icon={执行:'play',编辑:'edit',日志:'file',复制:'copy',删除:'trash',停止:'stop',取消等待:'close'}[text];if(icon){b.dataset.actionIcon=icon;window.toolboxActions?.decorate(b)}b.onclick=async()=>{b.disabled=true;try{await action();await refresh()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};return b}
 let scheduleDecision=null;
 function askSchedule({title,message,names=[],action='确认',danger=false}){
  if(scheduleDecision)return Promise.resolve(false);

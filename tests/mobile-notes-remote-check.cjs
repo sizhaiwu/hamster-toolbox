@@ -12,7 +12,7 @@ const {setup,unlock,wait}=require('./private-notes-check.cjs');
  for(const page of ['index.html','explorer.html','notes.html']){
   const dom=new JSDOM(fs.readFileSync('web/'+page,'utf8'),{url:'http://localhost/?session=remote-test-only',runScripts:'outside-only'}),w=dom.window,d=w.document;let requests=0;
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.confirm=()=>false;w.fetch=async()=>{requests++;return{ok:false,status:500,text:async()=> 'synthetic logout failure'}};w.eval(fs.readFileSync('web/remote-workspace.js','utf8'));
-  const menu=d.getElementById('remoteSessionMenu');assert(menu);assert(!menu.open);assert(!d.querySelector('.remote-workspace-bar'));assert(menu.closest(page==='notes.html'?'.head-actions':'aside'),'session entry belongs in navigation, not over content');
+  const menu=d.getElementById('remoteSessionMenu');assert(menu);assert(!menu.open);assert(!d.querySelector('.remote-workspace-bar'));assert(menu.closest('aside'),'session entry belongs in navigation, not over content');
   menu.open=true;menu.querySelector('button').click();assert.equal(requests,0,'cancel must preserve session');w.confirm=()=>true;menu.querySelector('button').click();await wait(()=>menu.querySelector('p').textContent==='synthetic logout failure','logout retry feedback');assert(!menu.querySelector('button').disabled);
   menu.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert(!menu.open);menu.open=true;d.body.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));assert(!menu.open);dom.window.close();
  }

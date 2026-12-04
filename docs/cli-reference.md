@@ -164,7 +164,7 @@
 .\hamster-toolbox.exe cli exif --root 'E:\示例媒体' --metadata-types all --output 'E:\示例输出\已清理'
 ```
 
-`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–8；视频范围 1–3，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
+`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–64；视频范围 1–16，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
 
 ## pdf PDF 图册索引
 
@@ -203,7 +203,7 @@
 .\hamster-toolbox.exe cli image --root 'E:\示例图片' --image-formats jpg,jpeg,jpe,jfif,webp --quality 75
 ```
 
-`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–8；视频范围 1–3，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
+`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–64；视频范围 1–16，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
 
 ## video 压缩视频
 
@@ -230,7 +230,7 @@ CLI 默认 `--crf 18`，页面的初始“均衡”选择为 23；复制页面�
 .\hamster-toolbox.exe cli video --root 'E:\示例视频' --video-mode compatible --video-acceleration intel --crf 23
 ```
 
-`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–8；视频范围 1–3，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
+`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–64；视频范围 1–16，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
 
 ## thumbnail 视频缩略图
 
@@ -258,7 +258,7 @@ CLI 默认 `--crf 18`，页面的初始“均衡”选择为 23；复制页面�
 .\hamster-toolbox.exe cli thumbnail --root 'E:\示例视频' --thumbnail-columns 3 --thumbnail-rows 3 --thumbnail-format png --thumbnail-info=false --thumbnail-background '#202020'
 ```
 
-`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–8；视频范围 1–3，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
+`--workers`：同时处理文件数，默认 1。图片、元数据、缩略图范围 1–64；视频范围 1–16，建议先使用 1。并发数不改变画质参数，增大会增加内存、CPU 或显卡占用。
 
 ## archive 打包资源
 

@@ -1,7 +1,7 @@
 // Shared by Toolbox, Explorer and Notes. No guest credentials grant configuration access.
 (()=>{
  const $=id=>document.getElementById(id);
- const button=(text,onclick,className='')=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=onclick;b.className=className;return b};
+ const button=(text,onclick,className='')=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=onclick;b.className=className;const icon={移除:'trash',复制地址:'copy'}[text];if(icon){b.dataset.actionIcon=icon;window.toolboxActions?.decorate(b)}return b};
  const sameBrowserPath=(a,b)=>{const key=p=>{let s=p.replace(/\\/g,'/').replace(/\/+$/,'');return /^[a-z]:|^\/\//i.test(s)?s.toLowerCase():s};return key(a)===key(b)};
  let local=false,access=null,path='',shareRoots=[],shareLimit=128,openRevision=0;
  let sharePickerState={path:'',parent:'',offset:0,total:0,selected:new Set(),revision:0};

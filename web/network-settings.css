@@ -28,3 +28,81 @@
 #shareResultDialog{width:440px}#shareResultIcon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:50%;background:#e4f3ea;color:#28765f;font-size:23px}
 #shareResultDialog[data-result=error] #shareResultIcon{color:#ad3933;background:#fcebe8}#shareResultDialog[data-result=warning] #shareResultIcon{color:#96651b;background:#fff2d8}
 #shareResultMessage{line-height:1.8;overflow-wrap:anywhere}
+
+/* Compact shared form, scoped so each workspace renders the same controls. */
+#sharingDialog{font:14px/1.5 var(--ui-font,system-ui);color:var(--ui-text);border-color:var(--ui-line)}
+#sharingDialog .share-dialog-header{padding:12px 18px;gap:10px}
+#sharingDialog .share-dialog-header h2{font-size:19px;gap:8px}
+#sharingDialog .share-dialog-header p{margin:3px 0 0;line-height:1.5}
+#sharingDialog .share-dialog-header>button{width:32px;min-height:32px;padding:0;border:0;flex:none}
+#sharingDialog .sharing-settings-body{padding:12px 18px}
+#sharingDialog .share-status{padding:7px 10px;margin:0 0 12px;line-height:1.5}
+#sharingDialog .share-section{margin:0 0 14px}
+#sharingDialog .share-section-heading{gap:8px;margin-bottom:6px}
+#sharingDialog .share-section-heading h3{font-size:15px}
+#sharingDialog .share-section-hint{margin:0 0 8px;line-height:1.6}
+#sharingDialog label{margin:0;font-size:13px;font-weight:600}
+#sharingDialog label.check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:28px;line-height:1.6}
+#sharingDialog label.check>input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;min-height:18px;max-height:18px;margin:0;padding:0;align-self:center}
+#sharingDialog .share-enabled-card{padding:9px 12px;margin:0 0 10px;gap:10px}
+#sharingDialog .share-enabled-card b{font-size:14px;font-weight:600}
+#sharingDialog .share-enabled-card small{margin-top:2px;line-height:1.5}
+#sharingDialog .share-access-row{grid-template-columns:110px minmax(0,1fr);gap:12px}
+#sharingDialog .secret-row{margin-top:5px;gap:6px}
+#sharingDialog input:not([type=checkbox]),#sharingDialog select{height:38px;min-height:38px;padding:6px 9px;font:400 14px/1.5 var(--ui-font,system-ui)}
+#sharingDialog .share-access-row input{margin-top:5px}
+#sharingDialog .share-password .secret-row input{height:38px;min-height:38px}
+#sharingDialog button{min-height:34px;padding:6px 10px;font:600 13px/1.4 var(--ui-font,system-ui)}
+#sharingDialog .secret-row button{height:38px;min-height:38px;white-space:nowrap}
+#sharingDialog .share-field-hint{margin:5px 0 0;font-size:12px;line-height:1.6}
+#sharingDialog .share-root{gap:8px;padding:9px 10px;margin:7px 0;border-radius:8px}
+#sharingDialog .share-root>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;min-width:0}
+#sharingDialog .share-root>div>label:not(.check){display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+#sharingDialog .share-root input[type=text]{min-width:0;flex:1;width:0;margin:0}
+#sharingDialog .share-root-path{grid-column:1/-1;grid-row:2;margin:0;line-height:1.5;font-size:12px}
+#sharingDialog .share-root .share-permission{grid-column:2;grid-row:1;margin:0;gap:6px;white-space:nowrap}
+#sharingDialog .share-permission-text{gap:6px;font-size:12px}
+#sharingDialog .share-root .error{grid-column:1/-1;margin:0;line-height:1.5}
+#sharingDialog .share-root-remove{min-height:32px;padding:5px 6px}
+#sharingDialog .share-add{margin-top:8px;gap:6px}
+#sharingDialog .share-add input,#sharingDialog .share-add button{height:38px;min-height:38px}
+#sharingDialog .workspace-sharing{padding:10px 12px}
+#sharingDialog .workspace-sharing .share-section-heading{flex-wrap:wrap;margin-bottom:5px}
+#sharingDialog .workspace-sharing .check{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;font-weight:400;line-height:1.6}
+#sharingDialog .workspace-sharing .workspace-password{display:block}
+#sharingDialog .workspace-sharing .share-http{margin-top:8px}
+#sharingDialog .workspace-sharing input[type=checkbox]{margin:0;min-height:18px}
+#sharingDialog .workspace-sharing #workspacePasswordState{margin:4px 0 0;font-size:12px;line-height:1.5}
+#sharingDialog .share-admin-help{margin-top:8px}
+#sharingDialog .share-admin-help summary{font-size:12px;color:var(--ui-accent);cursor:pointer}
+#sharingDialog .share-admin-help p{margin:6px 0 0;font-size:12px;line-height:1.65}
+#sharingDialog .share-url{padding:6px 9px;margin:6px 0;gap:8px}
+#sharingDialog .share-advanced,#sharingDialog .share-help{padding:8px 10px;margin:10px 0}
+#sharingDialog :is(.share-advanced,.share-help) p{margin:6px 0;line-height:1.65}
+#sharingDialog>.share-savebar{padding:9px 18px;gap:10px}
+#sharingDialog>.share-savebar button{min-height:36px;padding:7px 14px}
+#shareRoots:empty,#shareURLs:empty::before{padding:10px}
+#generalSettingsDialog #generalNetwork h3{margin:0 0 8px;font-size:16px}
+#generalSettingsDialog #generalNetwork .hint{margin:8px 0 12px}
+@media(max-width:760px){
+ #sharingDialog .share-dialog-header{padding:10px 12px}
+ #sharingDialog .share-dialog-header h2{font-size:18px;flex-wrap:wrap;gap:4px 8px}
+ #sharingDialog .sharing-settings-body{padding:10px 12px}
+ #sharingDialog .share-section{margin-bottom:12px}
+ #sharingDialog .share-access-row{grid-template-columns:94px minmax(0,1fr);gap:10px}
+ #sharingDialog :is(input:not([type=checkbox]),select){font-size:16px!important;height:42px;min-height:42px}
+ #sharingDialog button{min-height:40px;padding:7px 9px}
+ #sharingDialog .secret-row input,#sharingDialog .secret-row button,#sharingDialog .share-password .secret-row input{height:42px;min-height:42px}
+ #sharingDialog .share-password .secret-row{flex-wrap:wrap}
+ #sharingDialog .share-password .secret-row input{flex:1 1 100%;width:100%}
+ #sharingDialog .share-password .secret-row button{width:100%;height:34px;min-height:34px}
+ #sharingDialog .share-root>div{grid-template-columns:minmax(0,1fr);gap:5px}
+ #sharingDialog .share-root .share-permission{grid-column:1;grid-row:3;min-height:32px}
+ #sharingDialog .share-root-path{grid-row:2}
+ #sharingDialog .share-add{gap:6px}
+ #sharingDialog .share-add input{height:42px;min-height:42px}
+ #sharingDialog .share-add button{height:40px;min-height:40px}
+ #sharingDialog .workspace-sharing{padding:9px 10px}
+ #sharingDialog>.share-savebar{padding:8px 12px}
+ #sharingDialog>.share-savebar button{min-height:42px}
+}

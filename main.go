@@ -42,37 +42,40 @@ type state struct {
 	Operation             *toolbox.OperationProgress `json:",omitempty"`
 }
 type server struct {
+	serversMu sync.Mutex
+	servers   *serverManager
 	scheduler *scheduleManager
 
-	taskOwner       *server
-	tasksMu         sync.Mutex
-	taskDispatchMu  sync.Mutex
-	tasks           map[string]*server
-	completedTasks  []toolTaskSummary
-	taskExecutor    taskExecutor
-	reserved        *toolbox.Config
-	browser         *fileBrowser
-	mu              sync.Mutex
-	state           state
-	plan            *toolbox.Plan
-	cancel          context.CancelFunc
-	token           string
-	dataDir         string
-	settingsMu      sync.Mutex
-	passwordsMu     sync.Mutex
-	historyMu       sync.Mutex
-	desktopClosing  bool
-	desktopTray     bool
-	desktopShutdown func()
-	desktopClientMu sync.Mutex
-	desktopClient   *desktopClientManager
-	taskWait        sync.WaitGroup
-	autostartMu     sync.Mutex
-	autostart       *autostartManager
-	updates         *releaseChecker
-	notesInitMu     sync.Mutex
-	notes           *notesMemory
-	notesDraftName  string
+	taskOwner        *server
+	tasksMu          sync.Mutex
+	taskDispatchMu   sync.Mutex
+	tasks            map[string]*server
+	completedTasks   []toolTaskSummary
+	taskExecutor     taskExecutor
+	reserved         *toolbox.Config
+	browser          *fileBrowser
+	mu               sync.Mutex
+	state            state
+	plan             *toolbox.Plan
+	cancel           context.CancelFunc
+	token            string
+	dataDir          string
+	settingsMu       sync.Mutex
+	passwordsMu      sync.Mutex
+	historyMu        sync.Mutex
+	desktopClosing   bool
+	desktopTray      bool
+	desktopTrayOwner desktopTrayOwnership
+	desktopShutdown  func()
+	desktopClientMu  sync.Mutex
+	desktopClient    *desktopClientManager
+	taskWait         sync.WaitGroup
+	autostartMu      sync.Mutex
+	autostart        *autostartManager
+	updates          *releaseChecker
+	notesInitMu      sync.Mutex
+	notes            *notesMemory
+	notesDraftName   string
 }
 
 func (s *server) line(m string) {
@@ -133,6 +136,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST required", 405)
 		return
 	}
+	if r.URL.Path == "/api/servers" || strings.HasPrefix(r.URL.Path, "/api/servers/") {
+		s.serversAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/schedules" {
 		s.scheduleAPI(w, r)
 		return
@@ -167,7 +174,8 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			toolbox.Config
 			Platform               string
 			PasswordVaultSupported bool
-		}{toolbox.DefaultConfig(), runtime.GOOS, runtime.GOOS == "windows"})
+			WorkerSuggestions      map[string]toolbox.WorkerAdvice
+		}{toolbox.DefaultConfig(), runtime.GOOS, runtime.GOOS == "windows", toolbox.WorkerSuggestions()})
 	case "/api/number-info":
 		var c toolbox.Config
 		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
@@ -674,6 +682,7 @@ func main() {
 		os.Exit(1)
 	}
 	s.scheduler = newScheduleManager(s.dataDir)
+	defer s.closeServers()
 	s.scheduler.start()
 	defer s.scheduler.stop()
 	url := "http://" + listener.Addr().String() + "/?session=" + s.token

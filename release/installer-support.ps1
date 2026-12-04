@@ -28,7 +28,7 @@ function Build-HamsterInstaller([string]$Repository,[string]$Payload,[string]$Ve
     if ($OutputName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]+$') { throw 'Invalid installer output name.' }
     $payloadPath=[IO.Path]::GetFullPath($Payload)
     $outputPath=[IO.Path]::GetFullPath($OutputDirectory)
-    foreach ($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','start-toolbox.cmd','tools-manifest.json','VERSION.txt','release-info.json','LICENSE','QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt')) {
+    foreach ($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','start-toolbox.cmd','tools-manifest.json','VERSION.txt','release-info.json','LICENSE','QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt','TERMINAL-LICENSES.txt')) {
         $file=Get-Item -LiteralPath (Join-Path $payloadPath $name) -ErrorAction Stop
         if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Installer payload must contain ordinary files.' }
     }

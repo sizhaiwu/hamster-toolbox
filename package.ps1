@@ -66,7 +66,7 @@ try {
     # Whitelist only release files; never copy the repository, data, or work.
     Copy-VerifiedReleaseTools (Join-Path $repo 'tools') (Join-Path $payload 'tools') $manifestHash
     foreach ($name in @('start-toolbox.cmd','tools-manifest.json','LICENSE')) { Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $payload }
-    foreach ($name in @('QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt')) { Copy-Item -LiteralPath (Join-Path $repo ('release\'+$name)) -Destination $payload }
+    foreach ($name in @('QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt','TERMINAL-LICENSES.txt')) { Copy-Item -LiteralPath (Join-Path $repo ('release\'+$name)) -Destination $payload }
     $Version | Set-Content -LiteralPath (Join-Path $payload 'VERSION.txt') -Encoding ASCII
 
     Write-Host '[4/6] Verifying the staged binary and bundled tools...'

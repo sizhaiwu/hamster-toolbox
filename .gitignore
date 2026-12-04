@@ -41,6 +41,14 @@ passwords.dat
 password-memory.dat
 .password-memory-*
 
+# Encrypted SSH profiles and their local encryption key
+servers.dat
+servers.key
+/servers.json
+.servers-*
+ssh-logs/
+*.hamster-ssh
+
 # Native executable built from source
 /hamster-toolbox
 

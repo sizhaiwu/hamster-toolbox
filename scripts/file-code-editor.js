@@ -1,4 +1,5 @@
 import {basicSetup} from 'codemirror';
+import {openSearchPanel} from '@codemirror/search';
 import {EditorState,EditorSelection,Compartment,Transaction,countColumn} from '@codemirror/state';
 import {EditorView,keymap,lineNumbers,drawSelection,highlightSpecialChars} from '@codemirror/view';
 import {indentMore,indentLess,defaultKeymap} from '@codemirror/commands';
@@ -91,6 +92,7 @@ window.hamsterCodeEditor={detect,preview({parent,text,name,nonce,wrap=false}){
   setLanguage(mode){view.dispatch({effects:language.reconfigure(languageMode(mode==='auto'?detect(name):mode))})},
   setIndent(size){indentSize=Number(size)===4?4:2;if(indentation.get(view.state)!==indents[indentSize])view.dispatch({effects:indentation.reconfigure(indents[indentSize])})},
   complete(){if(view.state.readOnly)return false;view.focus();return startCompletion(view)},
+  search(){return openSearchPanel(view)},
   setTheme(mode){themeMode=mode==='dark'?'dark':'light';if(appearance.get(view.state)!==palette())view.dispatch({effects:appearance.reconfigure(palette())})},
   snapshot(){return {state:view.state,name,top:view.scrollDOM.scrollTop,left:view.scrollDOM.scrollLeft}},
   restore(session){const epoch=++sessionEpoch;quiet=true;try{name=session.name;view.setState(session.state);disabled=view.state.readOnly;textDoc=view.state.doc;textValue=textDoc.toString();source.value=textValue;const selection=view.state.selection.main;source.setSelectionRange(selection.from,selection.to);view.requestMeasure({read:()=>null,write:()=>{if(epoch===sessionEpoch){view.scrollDOM.scrollTop=session.top;view.scrollDOM.scrollLeft=session.left}}})}finally{quiet=false}},

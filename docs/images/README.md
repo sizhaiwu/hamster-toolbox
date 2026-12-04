@@ -19,9 +19,11 @@
 | 笔记保护范围与限制 | [安全说明](private-notes-security.png) |
 | 当前只读共享浏览 | [资源管理器](explorer-current.jpg) · [手机网格](explorer-mobile-grid.jpg) |
 | 当前计划任务与远程管理员入口 | [计划任务列表](schedules-current.jpg) |
+| 终端、远程文件与编辑 | [终端](servers-desktop-current.png) · [远程编辑器](servers-editor-current.png) · [手机终端](servers-mobile-current.png) · [右键操作](servers-context-current.png) · [独立小窗](servers-popup-current.png) · [分屏](servers-split-current.png) · [远程手机终端](servers-remote-mobile-current.png) |
 | 当前手机单行标题栏与更多操作 | [图片预览](image-preview-mobile-current.jpg) · [更多面板](image-preview-mobile-more-current.jpg) |
 | mpv 控件与 AB 区间 | [AB 重复播放](mpv-ab-repeat-current.png) |
 | 手机自适应多列网格 | [自适应图标视图](explorer-mobile-grid.jpg) |
 | 完整远程工作台 | [手机工作台](remote-workspace-mobile.jpg) · [管理员登录页](remote-admin-login.jpg) |
+| 紧凑共享设置 | [电脑共享表单](sharing-settings-current.jpg) · [手机共享表单](sharing-settings-mobile-current.jpg) |
 | 其他设备访问 | [共享口令页](sharing-login.jpg) · [访客目录](sharing-files.jpg) |
 | 媒体和归档操作 | [视频压缩](video-compression.jpg) · [缩略图拼图](video-preview.jpg) · [7-Zip 打包](archive.jpg) |

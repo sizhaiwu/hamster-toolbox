@@ -7,13 +7,14 @@
 
 - **私密笔记**：本地加密的富文本 / Markdown 笔记，支持图片文件、历史、回收站和自动备份。[使用说明](docs/private-notes.md)。
 - **计划任务**：定时执行脚本、GET / POST 请求，支持脚本库参数模板、常用周期、Cron、批量管理、导入导出和执行记录。[使用说明](docs/schedules.md)。
+- **终端**：SSH 多标签、分屏、广播、跳板机与代理、二次验证、端口转发和配置迁移，配合 SFTP 管理远程文件。[使用说明](docs/servers.md)。
 - **整理命名**：目录统计命名、批量重命名、自定义目录编号与续号、按媒体信息命名。
 - **图片与视频**：清理元数据、压缩图片和视频、生成视频缩略图拼图、PDF 图册索引。
 - **打包与解压**：7-Zip 加密、分卷、附加说明文件；识别常见及仅有 `.001/.002` 后缀的分卷，显示解压进度；Windows 可加密记住最近使用的密码。
 - **资源管理器**：多标签、快速访问、自然排序、图片缩放、视频时长、缩略图列表、大目录搜索、文件夹上传与续传、复制与跨盘移动、改名和删除。
 - **多种观看方式**：浏览器预览、悬停播放、多窗口悬浮查看；桌面端默认独立仓鼠预览；本机 mpv 支持硬解、多窗口、AB 重复及播放结束动作。
 - **共享与自动化**：多个目录或磁盘根目录共享，适配电脑、手机和平板；提供 CLI 和页面复制命令。去重可打开另行安装的 Video Duplicate Finder。
-- **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记和计划任务。[开启方法](docs/remote-workspace.md)。
+- **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记、计划任务和终端。[开启方法](docs/remote-workspace.md)。
 
 [全部功能](docs/features.md) · [输入输出示例](docs/examples.md) · [文档目录](docs/README.md)
 
@@ -33,7 +34,7 @@ Windows 完整版内置媒体处理、7-Zip 和 mpv 组件，无需安装 Go、P
 
 ## 界面预览
 
-**工具箱页面**：工具分组可折叠；设置在左，任务状态、处理预览和运行日志在右；预览和日志可独立收起。
+**工具箱页面**：工具分组可折叠；设置在左，任务状态、处理预览和运行日志在右；操作按钮常驻底部并预留空间，预览和日志可独立收起。
 
 ![工具箱页面](docs/images/toolbox-current.jpg)
 
@@ -45,6 +46,10 @@ Windows 完整版内置媒体处理、7-Zip 和 mpv 组件，无需安装 Go、P
 
 ![当前资源管理器，只读共享示例](docs/images/explorer-current.jpg)
 
+**终端**：多连接、分屏和广播输入，配合远程文件栏操作服务器。
+
+![终端与远程文件](docs/images/servers-desktop-current.png)
+
 更多操作见[使用指南](docs/usage.md)、[私密笔记](docs/private-notes.md)、[资源管理器](docs/file-browser.md)和[媒体预览](docs/media-preview.md)。
 
 其他设备访问的[口令页和登录后界面](docs/remote-access.md#访客访问示例)见远程访问文档。
@@ -55,4 +60,4 @@ Windows 完整版内置媒体处理、7-Zip 和 mpv 组件，无需安装 Go、P
 
 参与开发：[源码构建](docs/development.md) · [测试](docs/testing.md) · [打包](docs/packaging.md)。组件要求见[依赖说明](docs/dependencies.md)，文件保护与笔记注意事项见[安全说明](docs/safety.md)。
 
-项目代码采用 [MIT](LICENSE) 许可证。Go 运行时与模块许可见 [Go 依赖声明](release/GO-DEPENDENCIES.txt)。第三方组件保留各自许可证，见[第三方说明](release/THIRD-PARTY.txt)；仓鼠形象见[品牌素材](docs/brand/README.md)。
+项目代码采用 [MIT](LICENSE) 许可证。Go 运行时与模块许可见 [Go 依赖声明](release/GO-DEPENDENCIES.txt)。第三方组件保留各自许可证，见[第三方说明](release/THIRD-PARTY.txt)和[终端前端许可](release/TERMINAL-LICENSES.txt)；仓鼠形象见[品牌素材](docs/brand/README.md)。

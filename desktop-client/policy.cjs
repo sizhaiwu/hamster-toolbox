@@ -13,7 +13,7 @@ function webPreferences() {return {nodeIntegration:false,nodeIntegrationInWorker
 function permissionAllowed(permission,address,origin) {return ['clipboard-sanitized-write','fullscreen'].includes(permission)&&navigationAllowed(address,origin);}
 function samePage(a,b){try{const x=new URL(a),y=new URL(b);x.searchParams.sort();y.searchParams.sort();return x.origin===y.origin&&x.pathname===y.pathname&&x.search===y.search&&x.hash===y.hash}catch{return false}}
 function windowBounds(state,area){const finite=(n,fallback)=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):fallback;return {width:Math.round(Math.min(Math.max(320,finite(area.width,1280)),Math.max(390,finite(state.width,1280)))),height:Math.round(Math.min(Math.max(320,finite(area.height,860)),Math.max(400,finite(state.height,860))))}}
-function trustedPage(address,origin){try{const u=new URL(address);return u.origin===origin&&['/','/index.html','/files/','/notes/','/notes/notes.html','/schedules.html'].includes(u.pathname)}catch{return false}}
+function trustedPage(address,origin){try{const u=new URL(address);return u.origin===origin&&['/','/index.html','/files/','/notes/','/notes/notes.html','/schedules.html','/servers.html'].includes(u.pathname)}catch{return false}}
 function displayBounds(state,areas){
  state=state&&typeof state==='object'?state:{};
  const first=areas[0]||{x:0,y:0,width:1280,height:860};

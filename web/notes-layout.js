@@ -1,6 +1,9 @@
 // Layout preferences contain no note content or credentials.
 (()=>{
  const $=id=>document.getElementById(id),key='hamster.notes.sidebar-collapsed.v1';
+ const navigation=$('notesWorkspaceNavigation'),gateSidebar=$('notesGateSidebar');
+ function placeNavigation(){const locked=$('workspace').hidden,parent=locked?gateSidebar:$('notesSidebar');gateSidebar.hidden=!locked;if(navigation.parentElement!==parent)parent.append(navigation)}
+ new MutationObserver(placeNavigation).observe($('workspace'),{attributes:true,attributeFilter:['hidden']});placeNavigation();
  let collapsed=false,focused=false,wantFullscreen=false,nativeActive=false;
  try{collapsed=localStorage.getItem(key)==='true'}catch{}
  const mobile=()=>innerWidth<=760;

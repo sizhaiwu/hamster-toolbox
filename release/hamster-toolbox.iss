@@ -63,6 +63,7 @@ Source: "{#Payload}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\QUICKSTART.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\GO-DEPENDENCIES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\TERMINAL-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "installer\INNO-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\desktop-runtime\*"; DestDir: "{app}\desktop-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs

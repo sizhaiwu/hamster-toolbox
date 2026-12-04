@@ -2,7 +2,7 @@ package main
 
 // Keep terminal help readable without requiring users to know Config field names.
 var cliFieldHelp = map[string]string{
-	"Workers":             "同时处理的独立文件数；图片/元数据/缩略图 1–8，视频 1–3，默认 1；提高并发会增加内存与编码资源占用",
+	"Workers":             "同时处理的独立文件数；图片/元数据/缩略图 1–64，视频 1–16，默认 1；提高并发会增加内存与编码资源占用",
 	"Root":                "输入目录；必须指定，不能使用盘符根目录或受保护目录",
 	"Output":              "输出目录；相对路径以输入目录为基准，PDF 填写 .pdf 文件路径，留空使用默认位置",
 	"Recursive":           "扫描子目录；关闭只扫描输入目录的下一层",

@@ -145,7 +145,7 @@ func TestRemoteWorkspacePermissionAndTransport(t *testing.T) {
 	if w.Code != 200 || strings.Contains(w.Body.String(), owner.token) || !strings.Contains(w.Body.String(), c.csrf) {
 		t.Fatal("owner boot capability leak", w.Code, w.Body.String())
 	}
-	for _, path := range []string{"/style.css", "/files/explorer.css", "/notes/notes.js", "/app.js", "/remote-workspace.js", "/remote-workspace.css"} {
+	for _, path := range []string{"/style.css", "/workspace-shell.css", "/ui-actions.js", "/ui-actions.css", "/files/explorer.css", "/notes/notes.js", "/app.js", "/remote-workspace.js", "/remote-workspace.css"} {
 		w := workspaceCall(b, c, "GET", path, nil, nil)
 		if w.Code != 200 {
 			t.Fatal("missing remote asset", path, w.Code)

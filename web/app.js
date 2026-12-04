@@ -14,6 +14,7 @@ const tools = [
   ['dedupe', '文件去重', '使用 Video Duplicate Finder 查找重复或相似的视频和图片，支持打开本地软件与下载指引。']
 ];
 const toolIconPaths={
+  servers:['M3 4h18v16H3Z','m7 9 3 3-3 3m6 1h4'],
   notes:['M5 3h10l4 4v14H5Z','M15 3v5h4M9 12h6M9 16h6'],
   files:['M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v11H3Z','M7 10h3v3H7Zm7 0h3v3h-3ZM7 16h10'],
   format:['M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v11H3Z','M7 17v-3m5 3v-6m5 6v-4'],
@@ -48,10 +49,12 @@ const boolKeys = ['FormatCleanOther','ExtractDeleteSource','ArchiveMarker','Recu
 const imageFormatExtensions = '.jpg .jpeg .jpe .jfif .png .webp'.split(' ');
 const jpegFormats = ['.jpg', '.jpeg', '.jpe', '.jfif'];
 const token = new URLSearchParams(location.search).get('session');
+$('openServers').href='/servers.html?session='+encodeURIComponent(token||'');
 $('openSchedules').href='/schedules.html?session='+encodeURIComponent(token||'');
 $('openNotes').href='/notes/?session='+encodeURIComponent(token||'');
 $('openFiles').href='/files/?session='+encodeURIComponent(token||'');
 const statuses = { idle: '等待开始', scanning: '正在扫描', ready: '预览就绪', running: '正在执行', finished: '处理完成', cancelled: '已取消', error: '任务失败' };
+let workerAdviceEpoch=0,workerRecommending=false;
 let tool = 'format', defaults = {}, workspaces = {}, dependencyMetadata = [];
 let busy = false, switching = true, dependenciesReady = true, checking = false, submitting = false;
 let planID = '', lastConfig = '', lastLogs = '', lastItems = '', displayTool = '';
@@ -207,6 +210,7 @@ function showRunningTaskConfig(snapshot) {
 }
 function updateActions() {
   const locked = busy || switching || submitting || detectingNumbering || passwordLoading || dedupeLaunching;
+  $('recommendWorkers').disabled=locked||workerRecommending;
   taskHistory?.syncUI(locked,tool,$('Root').value);
   const activeInputs = new Set(['Root', ...optionKeys[tool], ...dependencyMetadata.map(d => d.Key)]);
   if (tool === 'archive') {
@@ -485,6 +489,7 @@ async function detectNumbering(save = true) {
   finally { detectingNumbering = false; updateActions(); }
 }
 async function selectTool(id, initial = false) {
+  workerAdviceEpoch++;
   exitTerminalFullscreen(false);
   if (switching && !initial) return; toolPlanConfigs.set(tool,lastConfig); switching = true; updateActions();
   let viewedTask;
@@ -498,6 +503,7 @@ async function selectTool(id, initial = false) {
     closeToolboxNav();
     if(!initial)window.scrollTo({top:0,behavior:'auto'});
     $('dedupePanel').hidden = id !== 'dedupe';
+    $('toolboxActionBar').hidden = id === 'dedupe';
     for (const key of ['batchWorkspace','previewSection','logsSection']) $(key).hidden = id === 'dedupe';
     if (id === 'dedupe') {
       dependencyMetadata=[]; dependenciesReady=true; checking=false;
@@ -522,7 +528,7 @@ async function selectTool(id, initial = false) {
     if (id === 'archive') $('outputHint').textContent = '留空保存到输入目录下的 0utput_7z（首字符是数字 0），与原脚本一致。名称对照追加到目录.txt，同名包或分卷会提示冲突。';
     if (id === 'extract') { $('Output').placeholder = '留空保存到输入目录下的 解压资源'; $('outputHint').textContent = '默认输出到输入目录下的“解压资源”。可按包名建文件夹，也可全部解压到同一目录。'; }
     $('videoAdvanced').open = false;
-    $('workerOptions').hidden=!['image','video','exif','thumbnail'].includes(id);$('Workers').max=id==='video'?'3':'8';
+    $('workerOptions').hidden=!['image','video','exif','thumbnail'].includes(id);$('Workers').max=String(defaults.WorkerSuggestions?.[id]?.Max||(id==='video'?16:64));renderWorkerAdvice();
     putValue('Workers',workspaces[id]?.Workers|| (id==='video'?1:defaults.Workers||2));
     const active = { ...defaults, ...(workspaces[id] || {}), Tool: id };
     if(id==='archive'){
@@ -580,7 +586,7 @@ for(const group of toolGroups){
  function persistGroup(){navGroupsState[group.id]=section.open;try{localStorage.setItem('hamster.nav.groups.v1',JSON.stringify(navGroupsState))}catch{}}
  summary.addEventListener('click',event=>{event.preventDefault();section.open=!section.open;persistGroup()});section.addEventListener('toggle',persistGroup);$('nav').append(section);
 }
-toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'));
+toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'),$('openServers'));
 for (const t of tools) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = t[0];
   const icon = document.createElement('span');icon.className='tool-nav-icon';icon.append(toolNavIcon(t[0]));icon.setAttribute('aria-hidden','true');b.title=t[2];const name=document.createElement('span');name.className='tool-nav-label';name.textContent=t[1];const status=document.createElement('span');status.className='tool-task-badge';status.hidden=true;status.setAttribute('aria-live','off');b.append(icon,name,status); b.onclick = () => selectTool(t[0]); toolGroups.find(g=>g.tools.includes(t[0])).body.append(b);
@@ -724,6 +730,16 @@ $('savePassword').onclick=async()=>{
   catch(e){$('passwordError').textContent=e.message;}finally{setPasswordVaultBusy(false);}
 };
 $('passwordForm').onsubmit=event=>{event.preventDefault();$('savePassword').click();};
+function renderWorkerAdvice(){
+ const advice=defaults.WorkerSuggestions?.[tool];$('workerAdvice').textContent=advice?' 推荐 '+advice.Recommended+'；范围 1–'+advice.Max:'范围 1–'+(tool==='video'?16:64);
+}
+$('recommendWorkers').onclick=async()=>{
+ if(busy||switching||workerRecommending)return;
+ const epoch=workerAdviceEpoch,target=tool;workerRecommending=true;updateActions();
+ try{const detected=await api('defaults');if(epoch!==workerAdviceEpoch||target!==tool||busy||switching)return;const advice=detected.WorkerSuggestions?.[target];if(!advice||!Number.isInteger(advice.Recommended)||advice.Recommended<1||advice.Recommended>Number($('Workers').max))throw Error('无法获取推荐值，请手动设置');defaults.WorkerSuggestions=detected.WorkerSuggestions;putValue('Workers',advice.Recommended);changed();renderWorkerAdvice()}
+ catch(error){if(epoch===workerAdviceEpoch&&target===tool)$('workerAdvice').textContent=error.message}
+ finally{workerRecommending=false;updateActions()}
+};
 $('MetadataTypes').addEventListener('change', () => selectTool('exif'));
 $('PngMode').addEventListener('change', () => changed());
 $('ThumbnailFormat').addEventListener('change', () => changed());
@@ -1115,6 +1131,16 @@ $('closeToolboxNav').onclick=$('toolboxNavBackdrop').onclick=()=>closeToolboxNav
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('nav-open')&&!document.querySelector('dialog[open]')){event.preventDefault();closeToolboxNav(true)}});
 window.addEventListener('resize',()=>{if(window.innerWidth>760)document.body.classList.remove('nav-open');setToolboxSidebar(toolboxSidebarCollapsed)});
 
+// Reserve the actual action-bar height, including wrapped buttons and feedback.
+(()=>{
+ const bar=$('toolboxActionBar'),main=bar.closest('main');let scheduled=false;
+ function sync(){scheduled=false;const bounds=main.getBoundingClientRect();if(bounds.width>0){const left=Math.max(0,bounds.left)+'px',width=bounds.width+'px';if(bar.style.left!==left)bar.style.left=left;if(bar.style.width!==width)bar.style.width=width;bar.style.right='auto'}const height=bar.hidden?0:Math.ceil(bar.getBoundingClientRect().height)||80,value=height+'px';if(document.documentElement.style.getPropertyValue('--toolbox-action-height')!==value)document.documentElement.style.setProperty('--toolbox-action-height',value)}
+ function schedule(){if(scheduled)return;scheduled=true;if(window.requestAnimationFrame)window.requestAnimationFrame(sync);else setTimeout(sync,16)}
+ if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(schedule);observer.observe(bar);observer.observe(main)}
+ const observer=new MutationObserver(schedule);observer.observe(document.body,{attributes:true,attributeFilter:['class']});observer.observe(bar,{attributes:true,attributeFilter:['hidden']});observer.observe($('message'),{childList:true,characterData:true,subtree:true});
+ window.addEventListener('resize',schedule);window.visualViewport?.addEventListener('resize',schedule);schedule();
+})();
+
 // History restores parameters only; every execution still requires a fresh preview.
 function canConfigureTaskTool(id=tool){return !switching&&!submitting&&!(id===tool&&busy)&&!toolTaskStates.some(state=>state.Tool===id&&['running','scanning'].includes(state.Status));}
 taskHistory=window.setupTaskHistory?.({api,$,toolName:id=>tools.find(t=>t[0]===id)?.[1]||id,
@@ -1137,3 +1163,5 @@ $('clearExtractSource').onclick=()=>{if(busy||switching||submitting)return;putVa
 $('openNotes').firstElementChild.replaceChildren(toolNavIcon('notes'));
 
 if(window.hamsterDesktop){window.addEventListener('hamster-desktop-path',event=>showMessage(event.detail));window.addEventListener('hamster-desktop-foreground',()=>poll())}
+
+$('openServers').firstElementChild.replaceChildren(toolNavIcon('servers'));

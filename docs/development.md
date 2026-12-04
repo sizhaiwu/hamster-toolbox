@@ -5,7 +5,7 @@
 ## 环境
 
 - Go：`go.mod` 声明 Go 1.26.0，工具链为 1.26.11；使用可满足该要求的 Go 环境。
-- Node.js：用于界面回归和笔记富文本编辑器构建，要求见 `package.json`；CI 使用 Node 24。普通用户运行不需要 Node/npm。
+- Node.js：用于界面回归、编辑器与终端前端构建，要求见 `package.json`；CI 使用 Node 24。普通用户运行不需要 Node/npm。
 - Windows 完整组件由 `prepare-tools.ps1` 准备；Linux/macOS 自行安装本机依赖。
 
 后端为 Go HTTP 服务，前端为内嵌 HTML/CSS/JavaScript；仓库保留已构建的笔记富文本编辑器，普通 Go 构建无需再次打包前端。修改编辑器源码时需按下文重新构建并保留产物。Go 模块依赖见 `go.mod`/`go.sum`，包括平台系统接口、Windows 命名管道、Argon2id、Markdown 与本地二维码编码。私密笔记测试只使用临时目录和合成密码，不得将真实笔记、恢复码或备份提交到仓库。
@@ -38,6 +38,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\prepare-tools.ps1
 | `file_browser*.go`、`file_sharing*.go` | 浏览、文件操作、媒体缓存、共享与来源权限 |
 | `native_player*.go`、平台辅助文件 | mpv 启动与受限 IPC、系统应用和文件操作 |
 | `schedules*.go`、`web/schedule*` | 计划任务调度、执行、日志、脚本库、导入导出与界面 |
+| `servers*.go`、`web/servers*` | SSH 连接、流式终端、SFTP、加密连接配置与终端界面 |
 | `desktop-client`、`desktop_client.go` | 内置桌面运行时、受限桥接、生命周期与独立预览 |
 | `native_controls.lua` | 随程序嵌入的 mpv 控件、AB 快捷键和标记 |
 | `web` | 工具箱、资源管理器、播放器与共享设置界面 |
@@ -61,3 +62,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\prepare-tools.ps1
 ## 笔记编辑器
 
 前端开发使用 Node.js 20.19 或更高版本。修改 `scripts/notes-rich-editor.js` 后运行 `npm run build:notes-editor`，将本地打包结果 `web/notes-rich.js` 随源码保留；最终用户不需要 Node.js。编辑器依赖许可包含在 `release/THIRD-PARTY.txt`。
+
+## 终端前端构建
+
+运行 `npm ci --ignore-scripts` 后，使用 `npm run build:server-terminal` 更新离线终端 JS、CSS 和 `release/TERMINAL-LICENSES.txt`。构建器为 xterm 动态样式附加页面 CSP nonce；升级依赖后应检查终端文字、颜色和尺寸。编辑器继续使用 `npm run build:file-editor` 构建。

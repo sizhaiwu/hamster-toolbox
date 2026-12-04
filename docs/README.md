@@ -14,6 +14,7 @@
 | 安装、托盘、自启和检查更新 | [启动与安装](installation.md) |
 | 整理、压缩、打包与解压 | [使用指南](usage.md) |
 | 定时运行脚本或访问链接 | [计划任务](schedules.md) |
+| 连接服务器、使用终端和管理远程文件 | [终端](servers.md) |
 | 检查失败、中断后继续处理 | [任务历史与定向重扫](task-history.md) |
 | 加密保存富文本、Markdown、图片与文件 | [私密笔记](private-notes.md) |
 | 浏览磁盘、操作文件、共享目录 | [资源管理器](file-browser.md) |
@@ -27,8 +28,8 @@
 | 解决常见问题 | [常见问题](faq.md) |
 | 了解文件保护与组件 | [安全](safety.md) · [外部组件](dependencies.md) |
 | Windows、Linux 与 macOS 差异 | [平台支持](platforms.md) |
-| 新版功能与升级 | [v0.2.8 更新说明](releases/0.2.8.md) |
-| 历史正式版说明 | [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
+| 最新正式版说明 | [v0.2.9](releases/0.2.9.md) |
+| 历史正式版说明 | [v0.2.8](releases/0.2.8.md) · [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
 
 ## 参与开发
 

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,6 +19,9 @@ import (
 // The file guest password never grants access to this administrator surface.
 // Each remote browser has its own CSRF capability and independent notes memory.
 type workspaceSession struct {
+	ctx           context.Context
+	cancel        context.CancelFunc
+	closeSSH      func()
 	timer         *time.Timer
 	hash          string
 	csrf          string
@@ -43,6 +49,12 @@ func validateWorkspaceConfig(c sharingConfig) error {
 	return nil
 }
 func lockWorkspaceNotes(s *workspaceSession) {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	if s.closeSSH != nil {
+		s.closeSSH()
+	}
 	if s.timer != nil {
 		s.timer.Stop()
 	}
@@ -95,7 +107,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		http.Error(w, "桌面客户端仅限服务端电脑本机管理", 403)
 		return true
 	}
-	scheduleRoute := r.URL.Path == "/api/schedules" || strings.HasPrefix(r.URL.Path, "/schedules.") || strings.HasPrefix(r.URL.Path, "/schedule-")
+	scheduleRoute := r.URL.Path == "/api/schedules" || strings.HasPrefix(r.URL.Path, "/schedules.") || strings.HasPrefix(r.URL.Path, "/schedule-") || r.URL.Path == "/api/servers" || strings.HasPrefix(r.URL.Path, "/api/servers/") || strings.HasPrefix(r.URL.Path, "/servers.") || strings.HasPrefix(r.URL.Path, "/server-terminal.") || r.URL.Path == "/server-download" || r.URL.Path == "/server-terminal"
 	isAdminPath := strings.HasPrefix(r.URL.Path, "/admin/")
 	if !cfg.WorkspaceEnabled || b.workspace == nil {
 		if scheduleRoute {
@@ -144,7 +156,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		adminRequest := isAdminPath || scheduleRoute || r.URL.Path == "/files" || strings.HasPrefix(r.URL.Path, "/files/") || strings.HasPrefix(r.URL.Path, "/notes/") || r.Header.Get("X-Toolbox-Token") != "" || (r.URL.Query().Get("session") != "" && (r.URL.Path == "/" || r.URL.Path == "/index.html"))
 		if adminRequest {
 			w.Header().Set("X-Hamster-Session", "expired-admin")
-			if r.Method == "GET" && (r.URL.Path == "/" || r.URL.Path == "/files" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/index.html" || r.URL.Path == "/schedules.html") {
+			if r.Method == "GET" && (r.URL.Path == "/" || r.URL.Path == "/files" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/index.html" || r.URL.Path == "/schedules.html" || r.URL.Path == "/servers.html") {
 				http.Redirect(w, r, "/admin/?reason=expired", http.StatusSeeOther)
 				return true
 			}
@@ -211,7 +223,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		return true
 	}
 	// Expose only the remote CSRF capability in navigation URLs, never the local token.
-	page := r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/schedules.html"
+	page := r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/schedules.html" || r.URL.Path == "/servers.html"
 	if page && r.Method == "GET" && r.URL.Query().Get("session") != s.csrf {
 		u := *r.URL
 		q := u.Query()
@@ -221,6 +233,27 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		return true
 	}
 	clone := r.Clone(r.Context())
+	if s.ctx != nil {
+		ctx, cancel := context.WithCancel(clone.Context())
+		stop := context.AfterFunc(s.ctx, cancel)
+		defer stop()
+		defer cancel()
+		clone = clone.WithContext(ctx)
+	}
+	clone = clone.WithContext(context.WithValue(clone.Context(), serverOwnerKey{}, s.csrf))
+	clone = clone.WithContext(context.WithValue(clone.Context(), serverActivityKey{}, func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		now := time.Now()
+		if s.ctx != nil && s.ctx.Err() != nil || now.After(s.expires) || now.Sub(s.last) >= 30*time.Minute {
+			return false
+		}
+		s.last = now
+		if s.timer != nil {
+			s.timer.Reset(min(30*time.Minute, time.Until(s.expires)))
+		}
+		return true
+	}))
 	u := *r.URL
 	clone.URL = &u
 	clone.Header = r.Header.Clone()
@@ -339,6 +372,15 @@ func (b *fileBrowser) workspaceLogin(w http.ResponseWriter, r *http.Request, cfg
 	n := &server{dataDir: a.owner.dataDir, notes: &notesMemory{idle: notesIdle}, notesDraftName: "draft-remote-" + id + ".json"}
 	a.mu.Lock()
 	session := &workspaceSession{hash: cfg.WorkspaceHash, csrf: csrf, last: now, expires: now.Add(8 * time.Hour), notes: n}
+	session.ctx, session.cancel = context.WithCancel(context.Background())
+	session.closeSSH = func() {
+		a.owner.serversMu.Lock()
+		m := a.owner.servers
+		a.owner.serversMu.Unlock()
+		if m != nil {
+			m.closeOwner(csrf)
+		}
+	}
 	a.sessions[id] = session
 	session.timer = time.AfterFunc(30*time.Minute, func() {
 		a.mu.Lock()
@@ -389,6 +431,10 @@ func (w *workspaceWriter) Flush() {
 	}
 }
 func (w *workspaceWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *workspaceWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.clean()
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
 
 type workspaceBuffer struct {
 	header http.Header

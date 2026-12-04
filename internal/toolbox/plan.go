@@ -194,10 +194,7 @@ func Normalize(c Config) (Config, error) {
 		if c.Workers == 0 {
 			c.Workers = 1
 		}
-		limit := 8
-		if c.Tool == "video" {
-			limit = 3
-		}
+		limit := WorkerLimit(c.Tool)
 		if c.Workers < 1 || c.Workers > limit {
 			return c, fmt.Errorf("并发数须为 1–%d", limit)
 		}
@@ -660,6 +657,7 @@ func run(ctx context.Context, exe string, args ...string) ([]byte, error) {
 func runInDirectory(ctx context.Context, dir, exe string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = dir
+	cmd.Env = workerThreadEnv(ctx, nil)
 	hideWindow(cmd)
 	out, e := cmd.Output()
 	if e != nil {

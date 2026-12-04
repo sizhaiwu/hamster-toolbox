@@ -1,0 +1,51 @@
+/* Navigation actions are ordinary sidebar children. Only task execution floats. */
+body[class*="workspace-"]{--workspace-sidebar-width:240px}
+.workspace-return{display:none;position:static;flex:none;flex-direction:column;gap:6px;width:100%;height:auto;min-width:0;margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--ui-line);box-sizing:border-box}
+.workspace-return:has(>.workspace-back:not([hidden])){display:flex}
+.workspace-return>.workspace-back{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;margin:0;padding:8px 12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-surface);color:var(--ui-accent);font:600 14px/1.4 var(--ui-font,system-ui);text-decoration:none;white-space:nowrap;box-sizing:border-box}
+.workspace-return>.workspace-back:hover{background:var(--ui-accent-soft)}
+.workspace-return>.workspace-back:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+.workspace-back>svg{width:18px;height:18px;flex:none;pointer-events:none}
+.workspace-return>button#openGeneralSettings.toolbox-settings-entry{flex:none;width:100%;min-height:38px;margin:0}
+.workspace-terminal #serverSidebar{width:var(--workspace-sidebar-width);padding-bottom:12px}
+.workspace-terminal #serverSidebar>.workspace-return{margin-top:auto}
+.workspace-notes #notesSidebar>.workspace-return{margin:0;padding:10px 12px;flex-shrink:0}
+.workspace-notes .note-list{padding-bottom:0}
+.notes-gate-sidebar{display:flex;flex-direction:column;min-width:0;background:var(--ui-sidebar);border-right:1px solid var(--ui-line)}
+.notes-gate-sidebar>.workspace-return{margin-top:auto;padding:10px 12px}
+.workspace-schedules>.workspace-schedule-sidebar{position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;gap:18px;width:var(--workspace-sidebar-width);padding:18px 12px 12px;overflow:auto;border-right:1px solid var(--ui-line);background:var(--ui-sidebar)}
+.workspace-schedule-sidebar>.workspace-return{margin-top:auto}
+.workspace-brand{display:flex;gap:10px;align-items:center;color:var(--ui-text);font-size:18px;font-weight:700}
+.workspace-brand small{display:block;font-size:12px;font-weight:400;color:var(--ui-muted);margin-top:3px}
+.workspace-schedule-sidebar .schedule-tabs{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;border:0;background:transparent}
+.workspace-schedule-sidebar .schedule-tabs button{text-align:left;padding:10px 12px;border:1px solid transparent;border-radius:8px}
+.workspace-schedule-sidebar .schedule-tabs button[aria-pressed=true]{border-color:var(--ui-line);background:var(--ui-accent-soft);color:var(--ui-accent)}
+@media(min-width:761px){
+ .workspace-schedules>header{margin-left:var(--workspace-sidebar-width);padding:14px 20px;min-height:60px}
+ .workspace-schedules>main{margin-left:var(--workspace-sidebar-width);margin-right:0;max-width:none}
+ .workspace-explorer #sidebar{width:var(--workspace-sidebar-width);padding-bottom:12px}
+ .workspace-explorer #app>main{margin-left:var(--workspace-sidebar-width)}
+ .workspace-explorer.sidebar-collapsed #app>main{margin-left:0}
+ .workspace-explorer #sidebar>.sidebar-bottom{padding-top:12px;flex-shrink:0}
+ .workspace-notes>header{margin-left:var(--workspace-sidebar-width)}
+ .workspace-notes>header>.brand{position:fixed;left:0;top:0;width:var(--workspace-sidebar-width);height:56px;padding:8px 12px;background:var(--ui-sidebar);border-right:1px solid var(--ui-line);box-sizing:border-box}
+ .workspace-notes #workspace{grid-template-columns:var(--workspace-sidebar-width) minmax(0,1fr)}
+ .workspace-notes #workspace.notes-list-collapsed{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 56px)}
+ .workspace-notes.notes-fullscreen #workspace{height:100dvh}
+ .workspace-notes #gate{margin-left:var(--workspace-sidebar-width)}
+ .notes-gate-sidebar{position:fixed;inset:56px auto 0 0;width:var(--workspace-sidebar-width)}
+}
+@media(max-width:760px){
+ body[class*="workspace-"]{padding-bottom:0}
+ .workspace-terminal #serverSidebar,.workspace-explorer #sidebar{padding-bottom:12px}
+ .workspace-notes #workspace{min-height:calc(var(--notes-viewport-height,100dvh) - 56px)}
+ .notes-gate-sidebar{position:static;border:0}
+ .notes-gate-sidebar>.workspace-return{flex-direction:row;gap:8px;margin:0;padding:8px 12px;border-top:0;border-bottom:1px solid var(--ui-line)}
+ .notes-gate-sidebar>.workspace-return>button#openGeneralSettings.toolbox-settings-entry,.notes-gate-sidebar>.workspace-return>.workspace-back{flex:1;width:auto;min-width:0}
+ .workspace-schedules>.workspace-schedule-sidebar{position:static;width:auto;padding:10px 12px 0;border:0;background:transparent;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+ .workspace-schedule-sidebar>.workspace-brand{display:none}
+ .workspace-schedule-sidebar .schedule-tabs{flex:1;flex-direction:row;gap:8px}
+ .workspace-schedule-sidebar .schedule-tabs button{flex:1;text-align:center}
+ .workspace-schedule-sidebar>.workspace-return{width:auto;margin:0;padding:0;border:0}
+ .workspace-schedules>header{padding:12px}
+}

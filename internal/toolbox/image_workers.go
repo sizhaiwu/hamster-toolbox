@@ -3,14 +3,17 @@ package toolbox
 import (
 	"context"
 	"path/filepath"
+	"runtime"
 	"sync"
 )
 
 func executeParallelFiles(ctx context.Context, p *Plan, log func(string), progress func(int, int)) Result {
+	count := min(max(1, p.Config.Workers), WorkerLimit(p.Config.Tool), max(1, len(p.Items)))
+	ctx = context.WithValue(ctx, workerThreadsKey{}, max(1, runtime.GOMAXPROCS(0)/count))
 	var mu sync.Mutex
 	safeLog := func(message string) { mu.Lock(); defer mu.Unlock(); log(message) }
 	sessions := sync.Pool{New: func() any { return newVideoSession(p.Config, safeLog) }}
-	return parallelFileItems(ctx, p.Items, p.Config.Workers, func(it Item) Result {
+	return parallelFileItems(ctx, p.Items, count, func(it Item) Result {
 		one := *p
 		one.Items = []Item{it}
 		itemLog := func(line string) { safeLog("[" + filepath.Base(it.Source) + "] " + line) }
@@ -25,7 +28,7 @@ func executeParallelFiles(ctx context.Context, p *Plan, log func(string), progre
 }
 
 func parallelFileItems(ctx context.Context, items []Item, workers int, execute func(Item) Result, progress func(int, int)) Result {
-	workers = min(max(workers, 1), 8, len(items))
+	workers = min(max(workers, 1), MaxFileWorkers, len(items))
 	if workers == 0 {
 		return Result{}
 	}

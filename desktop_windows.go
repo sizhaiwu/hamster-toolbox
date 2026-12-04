@@ -22,6 +22,7 @@ var desktopShell = windows.NewLazySystemDLL("shell32.dll")
 const desktopTrayEvent = 0x8001
 const desktopOpenEvent = 0x8002
 const desktopServerStopped = 0x8003
+const desktopTrayOwnerChanged = 0x8004
 
 func desktopUTF16(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 
@@ -133,6 +134,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 	taskbarCreated := desktopCall("RegisterWindowMessageW", uintptr(unsafe.Pointer(desktopUTF16("TaskbarCreated"))))
 	var hwnd uintptr
 	var notify desktopNotifyIcon
+	var iconVisible bool
 	addIcon := func() bool {
 		notify = newDesktopNotifyIcon(hwnd, icon)
 		r, _, _ := desktopShell.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&notify)))
@@ -140,7 +142,21 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 			notify.Version = 4
 			desktopShell.NewProc("Shell_NotifyIconW").Call(4, uintptr(unsafe.Pointer(&notify)))
 		}
-		return r != 0
+		iconVisible = r != 0
+		return iconVisible
+	}
+	removeIcon := func() {
+		if iconVisible {
+			desktopShell.NewProc("Shell_NotifyIconW").Call(2, uintptr(unsafe.Pointer(&notify)))
+			iconVisible = false
+		}
+	}
+	refreshIcon := func() {
+		if s.desktopTrayOwner.active(time.Now()) {
+			removeIcon()
+		} else if !iconVisible {
+			addIcon()
+		}
 	}
 	open := func(address string) {
 		if _, err := s.openInterface(address); err != nil {
@@ -177,10 +193,14 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 	}
 	callback := windows.NewCallback(func(window uintptr, message uint32, wparam, lparam uintptr) uintptr {
 		if uintptr(message) == taskbarCreated {
-			addIcon()
+			iconVisible = false
+			refreshIcon()
 			return 0
 		}
 		switch message {
+		case desktopTrayOwnerChanged:
+			refreshIcon()
+			return 0
 		case desktopOpenEvent:
 			open(url)
 			return 0
@@ -251,7 +271,10 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 		desktopCall("DestroyWindow", hwnd)
 		return errors.New("无法显示系统托盘图标，请使用普通启动方式")
 	}
-	defer desktopShell.NewProc("Shell_NotifyIconW").Call(2, uintptr(unsafe.Pointer(&notify)))
+	defer removeIcon()
+	s.desktopTrayOwner.bind(func() { desktopCall("PostMessageW", hwnd, desktopTrayOwnerChanged, 0, 0) })
+	defer s.desktopTrayOwner.close()
+	refreshIcon()
 	serveErr := make(chan error, 1)
 	go func() {
 		err := service.Serve(listener)
