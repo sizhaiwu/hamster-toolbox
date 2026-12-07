@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	bundled "github.com/sizhaiwu/hamster-toolbox"
 	"io"
 	"net/http"
 	"net/url"
@@ -22,8 +22,7 @@ import (
 
 const dockerCatalogURL = "https://raw.githubusercontent.com/sizhaiwu/hamster-toolbox/main/catalog/docker-apps.json"
 
-//go:embed catalog/docker-apps.json
-var dockerCatalogSeed []byte
+var dockerCatalogSeed = bundled.DockerCatalog
 
 type dockerAppVolume struct {
 	Name, Target string

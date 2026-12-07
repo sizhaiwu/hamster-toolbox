@@ -80,7 +80,7 @@ Remove-Item Env:\TOOLBOX_ARCHIVE_PASSWORD
 
 ```powershell
 $env:HAMSTER_CLI_TEST_EXE = (Resolve-Path .\hamster-toolbox.exe).Path
-go test . -run '^TestCLIExecutableIntegration$' -count=1 -v
+go test ./cmd/hamster-toolbox -run '^TestCLIExecutableIntegration$' -count=1 -v
 Remove-Item Env:\HAMSTER_CLI_TEST_EXE
 ```
 

@@ -1,16 +1,14 @@
 package main
 
 import (
-	_ "embed"
+	bundled "github.com/sizhaiwu/hamster-toolbox"
 	"os"
 	"path/filepath"
 )
 
 // This controller is our own small script, executed only by the separate mpv
 // process. It does not load user scripts or access the current resource folder.
-//
-//go:embed native_controls.lua
-var nativeController []byte
+var nativeController = bundled.NativeController
 
 func prepareNativeController(dir string) (string, string, error) {
 	if dir == "" {

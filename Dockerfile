@@ -13,7 +13,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -buildvcs=false -trimpath \
     -ldflags "-s -w -X main.appVersion=${APP_VERSION:-$(cat VERSION)} -X main.buildTime=${BUILD_TIME}" \
-    -o /out/hamster-toolbox .
+    -o /out/hamster-toolbox ./cmd/hamster-toolbox
 
 FROM ${RUNTIME_IMAGE} AS runtime
 # The stable distribution supplies security updates for media libraries.

@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	bundled "github.com/sizhaiwu/hamster-toolbox"
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 	"io"
 	"net"
@@ -24,8 +24,7 @@ import (
 	"time"
 )
 
-//go:embed web/*
-var assets embed.FS
+var assets = bundled.Web
 
 type state struct {
 	Status                string

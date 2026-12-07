@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,7 @@ try {
     & $magick $source -define icon:auto-resize=256,128,64,48,32,16 -strip web/favicon.ico
     if ($LASTEXITCODE -ne 0) { throw 'ICO generation failed.' }
     foreach ($architecture in @('amd64','arm64')) {
-        & go run github.com/akavel/rsrc@v0.10.2 -arch $architecture -ico web/favicon.ico -o ('brand_windows_'+$architecture+'.syso')
+        & go run github.com/akavel/rsrc@v0.10.2 -arch $architecture -ico web/favicon.ico -o ('cmd/hamster-toolbox/brand_windows_'+$architecture+'.syso')
         if ($LASTEXITCODE -ne 0) { throw 'Windows icon resource generation failed.' }
     }
 } finally { Set-Location -LiteralPath $savedLocation }

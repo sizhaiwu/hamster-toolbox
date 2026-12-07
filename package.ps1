@@ -59,10 +59,10 @@ try {
     $flags = '-s -w -X main.appVersion=' + $Version + ' -X main.buildTime=' + $buildTime + ' -X main.toolsManifestSHA256=' + $manifestHash
     $flags += ' -X main.desktopBundleSHA256='+$desktopComponent.SHA256
     @{Version=$Version;SHA256=$desktopComponent.SHA256;Bytes=$desktopComponent.Bytes;Runtime=$desktopComponent.Runtime}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $payload 'desktop-client-info.json') -Encoding UTF8
-    & go build -buildvcs=false -trimpath -ldflags $flags -o $exe .
+    & go build -buildvcs=false -trimpath -ldflags $flags -o $exe ./cmd/hamster-toolbox
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     $desktopExe=Join-Path $payload 'hamster-toolbox-desktop.exe'
-    & go build -buildvcs=false -trimpath -ldflags ($flags+' -H windowsgui -X main.desktopMode=true') -o $desktopExe .
+    & go build -buildvcs=false -trimpath -ldflags ($flags+' -H windowsgui -X main.desktopMode=true') -o $desktopExe ./cmd/hamster-toolbox
     if ($LASTEXITCODE -ne 0) { throw 'Desktop launcher build failed.' }
     # Whitelist only release files; never copy the repository, data, or work.
     Copy-VerifiedReleaseTools (Join-Path $repo 'tools') (Join-Path $payload 'tools') $manifestHash

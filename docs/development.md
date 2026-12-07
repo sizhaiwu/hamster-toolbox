@@ -16,7 +16,7 @@
 git clone https://github.com/sizhaiwu/hamster-toolbox.git
 cd hamster-toolbox
 go test ./...
-go build -buildvcs=false -trimpath -ldflags="-s -w" -o hamster-toolbox.exe .
+go build -buildvcs=false -trimpath -ldflags="-s -w" -o hamster-toolbox.exe ./cmd/hamster-toolbox
 .\hamster-toolbox.exe
 ```
 
@@ -32,20 +32,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\prepare-tools.ps1
 
 | 位置 | 职责 |
 | --- | --- |
-| `main.go`、`preview.go`、`settings.go` | 服务启动、批处理接口、状态和设置 |
-| `cli.go`、`commands.go` | CLI 参数、完整命令与底层命令导出 |
+| `cmd/hamster-toolbox` | Go 程序入口、HTTP 服务、各工作空间、平台集成和对应单元测试 |
+| `cmd/hamster-toolbox/main.go`、`preview.go`、`settings.go` | 服务启动、批处理接口、状态和设置 |
+| `cmd/hamster-toolbox/cli.go`、`commands.go` | CLI 参数、完整命令与底层命令导出 |
 | `internal/toolbox` | 扫描、执行、媒体处理、路径防护、依赖与便携自测 |
-| `file_browser*.go`、`file_sharing*.go` | 浏览、文件操作、媒体缓存、共享与来源权限 |
-| `native_player*.go`、平台辅助文件 | mpv 启动与受限 IPC、系统应用和文件操作 |
-| `schedules*.go`、`web/schedule*` | 计划任务调度、执行、日志、脚本库、导入导出与界面 |
-| `servers*.go`、`web/servers*` | 本机 Shell、SSH 连接、流式终端、SFTP、加密连接配置与终端界面 |
-| `desktop-client`、`desktop_client.go` | 内置桌面运行时、受限桥接、生命周期与独立预览 |
+| `cmd/hamster-toolbox/file_browser*.go`、`file_sharing*.go` | 浏览、文件操作、媒体缓存、共享与来源权限 |
+| `cmd/hamster-toolbox/native_player*.go`、平台辅助文件 | mpv 启动与受限 IPC、系统应用和文件操作 |
+| `cmd/hamster-toolbox/schedules*.go`、`web/schedule*` | 计划任务调度、执行、日志、脚本库、导入导出与界面 |
+| `cmd/hamster-toolbox/servers*.go`、`web/servers*` | 本机 Shell、SSH 连接、流式终端、SFTP、加密连接配置与终端界面 |
+| `desktop-client`、`cmd/hamster-toolbox/desktop_client.go` | 内置桌面运行时、受限桥接、生命周期与独立预览 |
+| `resources.go` | 嵌入网页、应用目录和播放器脚本，供程序入口引用 |
 | `native_controls.lua` | 随程序嵌入的 mpv 控件、AB 快捷键和标记 |
 | `web` | 工具箱、资源管理器、播放器与共享设置界面 |
 | `tests` | DOM/模拟接口交互回归，`npm run test:ui` 为完整入口 |
 | `samples`、`try-samples.cmd` | 合成素材、场景配置和体验副本 |
 | `release`、`tools-manifest.json` | 随包说明、许可、固定组件来源和校验值 |
-| `docs/brand`、`generate-brand.ps1`、`brand_windows_*.syso` | 原始品牌图、技术尺寸和 Windows 图标资源 |
+| `docs/brand`、`generate-brand.ps1`、`cmd/hamster-toolbox/brand_windows_*.syso` | 原始品牌图、技术尺寸和 Windows 图标资源 |
 
 ## 修改与验证
 

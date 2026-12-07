@@ -6,6 +6,8 @@
 !/go.sum
 !/VERSION
 !/LICENSE
+!/cmd/
+!/cmd/**
 !/native_controls.lua
 !/internal/
 !/internal/**

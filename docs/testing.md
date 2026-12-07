@@ -32,7 +32,7 @@ Windows PowerShell 中启用原生 mpv 集成测试：
 
 ```powershell
 $env:TOOLBOX_NATIVE_MEDIA_INTEGRATION='1'
-go test . -run '^TestNativeMediaRealPlayer$' -count=1 -v -timeout 120s
+go test ./cmd/hamster-toolbox -run '^TestNativeMediaRealPlayer$' -count=1 -v -timeout 120s
 ```
 
 该测试需要可用图形环境，检查真实播放、窗口控制、AB 重复和播放结束动作。Linux 需要桌面显示环境；不同显卡和驱动仍需分别检查。
@@ -51,19 +51,19 @@ go test . -run '^TestNativeMediaRealPlayer$' -count=1 -v -timeout 120s
 
 ## 终端回归
 
-`go test . -run "TestSSH|TestRemoteWorkspaceSSH"` 使用本机回环地址上的合成 SSH / SFTP 服务：真实握手、加密私钥登录、PTY、中文输入输出、文件冲突、下载凭证、管理员隔离与退出清理；还覆盖交互式验证、跳板机、HTTP CONNECT / SOCKS5、双向固定目标转发、配置加密迁移和日志轮换。测试终端只回显，不执行系统命令；文件系统仅在内存中，不连接真实服务器。`node tests/servers-check.cjs` 覆盖界面交互。
+`go test ./cmd/hamster-toolbox -run "TestSSH|TestRemoteWorkspaceSSH"` 使用本机回环地址上的合成 SSH / SFTP 服务：真实握手、加密私钥登录、PTY、中文输入输出、文件冲突、下载凭证、管理员隔离与退出清理；还覆盖交互式验证、跳板机、HTTP CONNECT / SOCKS5、双向固定目标转发、配置加密迁移和日志轮换。测试终端只回显，不执行系统命令；文件系统仅在内存中，不连接真实服务器。`node tests/servers-check.cjs` 覆盖界面交互。
 
 `TestSSHBrowserFixture` 是默认跳过的实际浏览器辅助环境。为 `HAMSTER_SSH_BROWSER_QA` 指定绝对临时目录再单独运行此测试，目录中会生成 `fixture.json`，包含仅限本次测试的本机页面地址与合成管理员口令；测试浏览器完成后写入 `done` 文件结束，最长保留三分钟。该目录不可提交到仓库。可据此检查终端颜色、中文组合输入、编辑器样式、手机布局和远程管理员页面。
 
 ## Windows 托盘交接
 
-`node tests/desktop-client-close-check.cjs` 覆盖安装版托盘接管、失败回退、心跳中断后的窗口恢复、未保存内容及后台退出保护。`go test . -race -run TestDesktop` 检查接管身份、续期、过期、旧客户端释放隔离与本机接口边界。
+`node tests/desktop-client-close-check.cjs` 覆盖安装版托盘接管、失败回退、心跳中断后的窗口恢复、未保存内容及后台退出保护。`go test ./cmd/hamster-toolbox -race -run TestDesktop` 检查接管身份、续期、过期、旧客户端释放隔离与本机接口边界。
 
-在交互式 Windows 桌面中设置 `TOOLBOX_DESKTOP_TRAY_TEST=1` 后，运行 `go test . -run ^TestDesktopTraySurvivesGCAndTaskbarRecreation$ -count=1`，可检查真实托盘图标的隐藏、释放及过期恢复，以及任务栏重建时不出现重复图标。此测试仅操作合成测试窗口和图标。
+在交互式 Windows 桌面中设置 `TOOLBOX_DESKTOP_TRAY_TEST=1` 后，运行 `go test ./cmd/hamster-toolbox -run ^TestDesktopTraySurvivesGCAndTaskbarRecreation$ -count=1`，可检查真实托盘图标的隐藏、释放及过期恢复，以及任务栏重建时不出现重复图标。此测试仅操作合成测试窗口和图标。
 
 ## Docker 管理测试
 
-`go test . -run TestDocker -race -count=1` 覆盖实际 Windows 命名管道 / Unix Socket HTTP 传输、Docker API 版本协商、真实 SSH 握手和 exec stdio 通道、键盘交互式验证、容器参数、任务隔离与取消、日志上限、加密项目持久化、下载单次凭证、Docker exec WebSocket，以及远程管理员 / 跨来源权限。测试使用合成 Docker daemon，不操作开发者的真实容器。
+`go test ./cmd/hamster-toolbox -run TestDocker -race -count=1` 覆盖实际 Windows 命名管道 / Unix Socket HTTP 传输、Docker API 版本协商、真实 SSH 握手和 exec stdio 通道、键盘交互式验证、容器参数、任务隔离与取消、日志上限、加密项目持久化、下载单次凭证、Docker exec WebSocket，以及远程管理员 / 跨来源权限。测试使用合成 Docker daemon，不操作开发者的真实容器。
 
 `node tests/docker-check.cjs` 覆盖新手创建表单、默认回环端口、挂载、输入转义、后台任务、删除确认、模板不自动部署、日志过滤和临时凭据清理，已接入 `npm run test:ui`。可通过 `HAMSTER_DOCKER_BROWSER_QA` 启用 `TestDockerBrowserFixture`，使用隔离浏览器验证真实页面、CSP、手机卡片与管理员入口。
 
@@ -75,7 +75,7 @@ Docker 首次启动回归覆盖等待设置后的自动连接和记录更新、�
 
 Docker 应用商店与仓库回归见 `docker_workbench_test.go`、`tests/docker-workbench-check.cjs`：覆盖参数校验、密码转义与预览脱敏、加密持久化、凭据范围与重定向、仓库浏览、推送确认、每主机默认设置、配置保留未知字段与原子备份。
 
-本机安装 Docker CLI 后，可设置 `HAMSTER_DOCKER_COMPOSE_QA=1`，运行 `go test . -run ^TestDockerAppRealComposeConfig$ -count=1`，使用真实 Compose 校验全部商店配置；只校验，不下载或部署。设置 `HAMSTER_DOCKER_DEPLOY_QA=1` 后单独运行 `TestDockerAppDeploymentSmoke`，会下载 Nginx 并创建随机名称、回环端口的隔离应用，验证网页访问、保留数据卷和重新部署，结束时只清理这份测试项目的容器、网络和卷，镜像作为本地缓存保留。两个实机测试均默认跳过；合成测试不会操作真实 Docker。
+本机安装 Docker CLI 后，可设置 `HAMSTER_DOCKER_COMPOSE_QA=1`，运行 `go test ./cmd/hamster-toolbox -run ^TestDockerAppRealComposeConfig$ -count=1`，使用真实 Compose 校验全部商店配置；只校验，不下载或部署。设置 `HAMSTER_DOCKER_DEPLOY_QA=1` 后单独运行 `TestDockerAppDeploymentSmoke`，会下载 Nginx 并创建随机名称、回环端口的隔离应用，验证网页访问、保留数据卷和重新部署，结束时只清理这份测试项目的容器、网络和卷，镜像作为本地缓存保留。两个实机测试均默认跳过；合成测试不会操作真实 Docker。
 
 Windows Docker Desktop 已完成简化配方的 Compose 解析、Nginx 持久化部署和下述完整流程验收。全部应用尚未逐一完成业务验收；Linux 代表性实机范围见本页后文，macOS 真机与物理 ARM 设备仍需分别验收。
 
@@ -87,9 +87,9 @@ Windows Docker Desktop 已完成简化配方的 Compose 解析、Nginx 持久化
 
 ```powershell
 $env:HAMSTER_DOCKER_COMPOSE_QA='1'
-go test . -run '^TestDockerAppRealComposeConfig$' -count=1
+go test ./cmd/hamster-toolbox -run '^TestDockerAppRealComposeConfig$' -count=1
 $env:HAMSTER_DOCKER_SOURCE_QA='1'
-go test . -run '^TestDockerPublicTemplatesRealComposeConfig$' -parallel 6 -count=1 -timeout=15m
+go test ./cmd/hamster-toolbox -run '^TestDockerPublicTemplatesRealComposeConfig$' -parallel 6 -count=1 -timeout=15m
 ```
 
 第二项需要联网，下载公开部署模板，文件仅进入测试临时目录。上游源不可用或模板变化会使测试失败，需检查原因，不能删除失败用例来宣称覆盖。扩充前的 97 项简化配方（含其可选标签）与 203 项公开模板已通过 Compose 配置解析；新增配方单独重复校验。上游模板变更后需重做对应检查。当前 306 项应用的业务功能、硬件与不同系统架构尚未逐一实机验证。
@@ -104,7 +104,7 @@ go test . -run '^TestDockerPublicTemplatesRealComposeConfig$' -parallel 6 -count
 
 ```powershell
 $env:HAMSTER_DOCKER_LIFECYCLE_QA='1'
-go test . -run '^TestDockerLifecycleIntegration$' -count=1 -v -timeout=10m
+go test ./cmd/hamster-toolbox -run '^TestDockerLifecycleIntegration$' -count=1 -v -timeout=10m
 ```
 
 验收在 Windows Docker Desktop 的 Linux 容器环境通过，包括：
@@ -145,11 +145,11 @@ ARM64 使用模拟运行的真实 Linux/arm64 镜像验证 OpenList、Grafana、
 
 抽样驱动为 `tests/docker-matrix-browser.cjs` 与 `TestDockerRepresentativeBrowserFixture`，默认跳过；设置绝对目录 `HAMSTER_DOCKER_MATRIX_QA` 后启动夹具，并用该目录启动 Electron 驱动。`TestDockerCatalogPlatformAudit` 同样默认跳过，使用 `HAMSTER_DOCKER_PLATFORM_AUDIT` 输出目录启用只读元数据核查。验收结束通过页面移除测试容器、配置和卷，并按精确资源归属兜底清理；不调用全局清理，不卸载用户原有应用。
 
-`docker_openlist_test.go` 检查 OpenList 数据目录初始化与 Compose 转义、远程路径、旧目录配方兼容和自定义入口保护。设置 `HAMSTER_DOCKER_OPENLIST_QA=1` 后运行 `go test . -run '^TestDockerOpenList' -count=1 -v -timeout=5m`，使用已安装的官方镜像和独立 `hamster-openlist-qa-` 资源。2026-12-07 在 Windows Docker Desktop 的 Linux 引擎实测通过：新数据卷及主机目录首次启动、HTTP 就绪、主进程 UID/GID 1001、普通用户写入、重启保留数据，以及已有内容的目录权限不足时拒绝修改并保留所有者与文件。此测试不改动用户应用、不重置管理员密码，也不代表其他平台已经实机验证。
+`docker_openlist_test.go` 检查 OpenList 数据目录初始化与 Compose 转义、远程路径、旧目录配方兼容和自定义入口保护。设置 `HAMSTER_DOCKER_OPENLIST_QA=1` 后运行 `go test ./cmd/hamster-toolbox -run '^TestDockerOpenList' -count=1 -v -timeout=5m`，使用已安装的官方镜像和独立 `hamster-openlist-qa-` 资源。2026-12-07 在 Windows Docker Desktop 的 Linux 引擎实测通过：新数据卷及主机目录首次启动、HTTP 就绪、主进程 UID/GID 1001、普通用户写入、重启保留数据，以及已有内容的目录权限不足时拒绝修改并保留所有者与文件。此测试不改动用户应用、不重置管理员密码，也不代表其他平台已经实机验证。
 
 桌面“打开应用”回归另外覆盖 `desktop-client/policy.cjs` 的可信 Docker 页面例外与主进程窗口打开处理器，保留其他页面的回环地址限制。真实 Electron 验收使用生产外链策略后读取 Nginx 欢迎页，应用日志验证停留在“已安装应用”、不创建 Compose 日志任务。`docker_project_logs_test.go` 检查项目范围和只读调用；`tests/docker-container-refresh-check.cjs` 检查状态自动更新、搜索/选择保留及切页停止轮询。
 
-`docker_advanced_test.go` 覆盖构建上下文路径、日志时间范围、备份归档路径与特殊文件拒绝。设置 `HAMSTER_DOCKER_ADVANCED_QA=1` 后运行 `go test . -run '^TestDockerAdvanced' -count=1 -v -timeout=7m`，使用本机真实 Linux Docker 引擎验证 Dockerfile 构建、独立容器重建与数据保留、错误启动参数触发回退、目录备份与新卷恢复后读取原数据。只创建并清理唯一 `hamster-advanced-qa-` 前缀资源，不更改引擎配置。`tests/docker-advanced-check.cjs` 检查构建与重建确认、选中字段、时间筛选和恢复入口；此类界面检查不会部署真实容器。
+`docker_advanced_test.go` 覆盖构建上下文路径、日志时间范围、备份归档路径与特殊文件拒绝。设置 `HAMSTER_DOCKER_ADVANCED_QA=1` 后运行 `go test ./cmd/hamster-toolbox -run '^TestDockerAdvanced' -count=1 -v -timeout=7m`，使用本机真实 Linux Docker 引擎验证 Dockerfile 构建、独立容器重建与数据保留、错误启动参数触发回退、目录备份与新卷恢复后读取原数据。只创建并清理唯一 `hamster-advanced-qa-` 前缀资源，不更改引擎配置。`tests/docker-advanced-check.cjs` 检查构建与重建确认、选中字段、时间筛选和恢复入口；此类界面检查不会部署真实容器。
 
 2026-12-06 在 Windows Docker Desktop 的 Linux 引擎进行真实页面验收，使用 Nginx 独立测试应用，验证：商店填写与预览、确认安装、从卡片打开欢迎页、占用端口错误提示且不遗留配置、详情与监控、真实访问日志、Shell 写入与 HTTP 读取、确认创建本地镜像、停止/启动/重启、移除容器、保留数据重新部署，以及最终移除配置、数据卷和快照。随后复核原有容器、镜像、卷和网络的 ID 清单一致。原有真实后端全流程验收也再次通过。
 
@@ -189,7 +189,7 @@ Windows Docker Desktop 的 Linux amd64 引擎通过真实商店表单安装 Bent
 
 `docker_catalog_upgrade_test.go` 验证旧在线目录补入新配方、已有条目不覆盖及手动导入目录不自动变更。`tests/docker-store-filters-check.cjs` 覆盖已添加与配置保留记录、未添加、多关键词、全角输入、镜像路径、中文别名和排序。界面检查不实际部署应用。
 
-`docker_app_uninstall_test.go` 覆盖卸载确认、配置版本冲突、失败及持久化异常不丢配置。设置 `HAMSTER_DOCKER_UNINSTALL_QA=1` 后运行 `go test . -run '^TestDockerApplicationUninstall' -count=1 -v`，使用已有 Nginx 镜像验证完整卸载及同项目遗留容器清理，并实际读取保留的数据卷与主机文件。测试不拉取镜像，只清理自己创建的唯一前缀资源。`tests/docker-app-uninstall-check.cjs` 验证确认/取消、正在卸载、失败重试与成功后自动清除卡片。
+`docker_app_uninstall_test.go` 覆盖卸载确认、配置版本冲突、失败及持久化异常不丢配置。设置 `HAMSTER_DOCKER_UNINSTALL_QA=1` 后运行 `go test ./cmd/hamster-toolbox -run '^TestDockerApplicationUninstall' -count=1 -v`，使用已有 Nginx 镜像验证完整卸载及同项目遗留容器清理，并实际读取保留的数据卷与主机文件。测试不拉取镜像，只清理自己创建的唯一前缀资源。`tests/docker-app-uninstall-check.cjs` 验证确认/取消、正在卸载、失败重试与成功后自动清除卡片。
 
 本次功能修改通过全量 Go 回归、Go vet、完整 UI 回归、分发脚本检查，以及 Windows/Linux/macOS 的 amd64/arm64 编译。隐藏浏览器另检查 1360/390 像素的筛选栏、排序与中文用途搜索，无横向溢出。39 份 Markdown 文档的本地文件链接有效；跨平台编译不代表各系统均已实机安装。
 
@@ -201,7 +201,7 @@ Windows 隐藏 Chromium 验收使用 `TestWorkspaceMFABrowserFixture`：临时�
 
 ## 容器部署与安全回归
 
-`http_security_test.go` 覆盖登录请求体期限与重置、真实 TCP 慢速请求、同源/空令牌拒绝、健康检查和停止取消。可运行 `go test . -race -run "TestLoginBody|TestSlowAuthentication|TestManagementHealth|TestContainerDocker|TestWorkspaceMFA|TestRemoteWorkspace"`。
+`http_security_test.go` 覆盖登录请求体期限与重置、真实 TCP 慢速请求、同源/空令牌拒绝、健康检查和停止取消。可运行 `go test ./cmd/hamster-toolbox -race -run "TestLoginBody|TestSlowAuthentication|TestManagementHealth|TestContainerDocker|TestWorkspaceMFA|TestRemoteWorkspace"`。
 
 构建 `docker build -t hamster-toolbox:local .` 后，运行 `python tests/docker-deployment-check.py --image hamster-toolbox:local` 完成独立 Compose 项目的实际部署验收；脚本会在 finally 中清理仅由它创建的项目容器、网络及命名卷。CI 包含该流程。安全扫描的范围、结果及剩余告警见[安全检查记录](security-review.md)。
 

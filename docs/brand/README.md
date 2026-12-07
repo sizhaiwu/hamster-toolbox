@@ -6,7 +6,7 @@
 - 界面与 README：[hamster-logo.png](../../web/hamster-logo.png)，256×256。
 - 浏览器：[favicon-32.png](../../web/favicon-32.png)、[favicon.ico](../../web/favicon.ico)。
 - 移动端主屏幕：[apple-touch-icon.png](../../web/apple-touch-icon.png)，180×180。
-- Windows 程序图标：ICO 含 16、32、48、64、128、256 六种尺寸，`brand_windows_amd64.syso` 和 `brand_windows_arm64.syso` 随源码提供，普通 `go build` 自动嵌入，无需用户安装图像工具。
+- Windows 程序图标：ICO 含 16、32、48、64、128、256 六种尺寸，`cmd/hamster-toolbox/brand_windows_amd64.syso` 和 `brand_windows_arm64.syso` 随源码提供，构建 `./cmd/hamster-toolbox` 时自动嵌入，无需用户安装图像工具。
 
 ## 重新生成技术尺寸
 
