@@ -89,8 +89,8 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
     case 'find-stop':finds.delete(win);win.webContents.stopFindInPage('clearSelection');return true;
     case 'terminal-window':{if(new URL(event.senderFrame.url).pathname!=='/servers.html'||typeof value!=='string'||!/^([a-f0-9]{48})$/.test(value)||!openTerminal)throw Error('终端窗口请求无效');const u=new URL('/servers.html',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));u.searchParams.set('terminal',value);openTerminal(u.href);return true}
     case 'terminal-pin':if(!win._toolboxTerminalWindow||typeof value!=='boolean')throw Error('仅能置顶终端小窗');win.setAlwaysOnTop(value);return win.isAlwaysOnTop();
-    case 'terminal-clipboard-read':{if(new URL(event.senderFrame.url).pathname!=='/servers.html'||!clipboard)throw Error('仅限终端页面读取剪贴板');const text=clipboard.readText();if(text.length>128*1024)throw Error('剪贴板文字过长，请分批粘贴');return text}
-    case 'terminal-clipboard-write':if(new URL(event.senderFrame.url).pathname!=='/servers.html'||!clipboard||typeof value!=='string'||value.length>2*1024*1024)throw Error('复制内容无效或过长');clipboard.writeText(value);return true;
+    case 'terminal-clipboard-read':{if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard)throw Error('仅限终端页面读取剪贴板');const text=clipboard.readText();if(text.length>128*1024)throw Error('剪贴板文字过长，请分批粘贴');return text}
+    case 'terminal-clipboard-write':if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard||typeof value!=='string'||value.length>2*1024*1024)throw Error('复制内容无效或过长');clipboard.writeText(value);return true;
     case 'terminal-focus':if(typeof value!=='boolean')throw Error('终端焦点无效');win._toolboxTerminalFocused=value;return true;
     case 'workspace':{const clean=cleanWorkspace(value);workspace.set(win,clean);scheduleSave();return true}
     case 'workspace-get':return settings.restoreWorkspace?workspace.get(win)||{}:{};

@@ -1,6 +1,8 @@
 # 使用指南
 
 [文档目录](README.md)
+本页介绍文件批处理；容器与应用部署见 [Docker 管理](docker.md)，本机 Shell 与 SSH 见 [终端](servers.md)。
+
 
 [返回首页](../README.md)
 

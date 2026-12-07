@@ -85,6 +85,9 @@ func (s *server) beginDesktopExit() bool {
 }
 
 func (s *server) desktopBackgroundIdle() bool {
+	if !s.dockerIdle() {
+		return false
+	}
 	if s.scheduler != nil {
 		s.scheduler.mu.Lock()
 		busy := len(s.scheduler.active) > 0 || len(s.scheduler.queue) > 0

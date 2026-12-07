@@ -7,6 +7,10 @@ assert(p.navigationAllowed('http://127.0.0.1:18787/notes/',new URL(address).orig
 for(const url of ['file:///etc/passwd','javascript:alert(1)','http://127.0.0.1:9999/','https://evil.example'])assert(!p.navigationAllowed(url,new URL(address).origin));
 assert(p.externalAllowed('https://github.com/sizhaiwu/hamster-toolbox'));
 for(const url of ['file:///test','javascript:alert(1)','ms-settings:','http://127.0.0.1:1234/','http://u:p@evil.example'])assert(!p.externalAllowed(url));
+const dockerSource=new URL('/docker.html?session='+token,address).href,origin=new URL(address).origin;
+for(const url of ['http://127.0.0.1:3001/','http://localhost:8080/','http://[::1]:8080/'])assert(p.dockerExternalAllowed(url,dockerSource,origin));
+for(const url of ['file:///test','javascript:alert(1)',address,'http://127.0.0.1:3001/?session='+token,'http://u:p@127.0.0.1:3001/'])assert(!p.dockerExternalAllowed(url,dockerSource,origin));
+assert(!p.dockerExternalAllowed('http://127.0.0.1:3001/',address,origin));assert(!p.dockerExternalAllowed('http://127.0.0.1:3001/','https://evil.example/docker.html',origin));
 const settings=p.webPreferences();assert.equal(settings.nodeIntegration,false);assert.equal(settings.contextIsolation,true);assert.equal(settings.sandbox,true);assert.equal(settings.webSecurity,true);assert.equal(settings.webviewTag,false);assert(!settings.preload);
 for(const permission of ['clipboard-sanitized-write','fullscreen']){assert(p.permissionAllowed(permission,new URL(address).origin,new URL(address).origin));assert(!p.permissionAllowed(permission,'https://evil.example',new URL(address).origin))}
 for(const permission of ['media','notifications','geolocation','clipboard-read','unknown'])assert(!p.permissionAllowed(permission,address,new URL(address).origin));

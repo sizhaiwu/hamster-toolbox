@@ -9,11 +9,12 @@ function launchArguments(args) {
 }
 function navigationAllowed(address,origin) {try{return new URL(address).origin===origin}catch{return false}}
 function externalAllowed(address) {try{const u=new URL(address);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!['127.0.0.1','localhost','[::1]'].includes(u.hostname)}catch{return false}}
+function dockerExternalAllowed(address,source,origin){try{const u=new URL(address),page=new URL(source);return trustedPage(source,origin)&&page.pathname==='/docker.html'&&['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.origin!==origin&&!u.searchParams.has('session')}catch{return false}}
 function webPreferences() {return {nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,spellcheck:false};}
 function permissionAllowed(permission,address,origin) {return ['clipboard-sanitized-write','fullscreen'].includes(permission)&&navigationAllowed(address,origin);}
 function samePage(a,b){try{const x=new URL(a),y=new URL(b);x.searchParams.sort();y.searchParams.sort();return x.origin===y.origin&&x.pathname===y.pathname&&x.search===y.search&&x.hash===y.hash}catch{return false}}
 function windowBounds(state,area){const finite=(n,fallback)=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):fallback;return {width:Math.round(Math.min(Math.max(320,finite(area.width,1280)),Math.max(390,finite(state.width,1280)))),height:Math.round(Math.min(Math.max(320,finite(area.height,860)),Math.max(400,finite(state.height,860))))}}
-function trustedPage(address,origin){try{const u=new URL(address);return u.origin===origin&&['/','/index.html','/files/','/notes/','/notes/notes.html','/schedules.html','/servers.html'].includes(u.pathname)}catch{return false}}
+function trustedPage(address,origin){try{const u=new URL(address);return u.origin===origin&&['/','/index.html','/files/','/notes/','/notes/notes.html','/schedules.html','/servers.html','/docker.html'].includes(u.pathname)}catch{return false}}
 function displayBounds(state,areas){
  state=state&&typeof state==='object'?state:{};
  const first=areas[0]||{x:0,y:0,width:1280,height:860};
@@ -28,4 +29,4 @@ function trayAddress(address,destination){
  if(!Object.hasOwn(paths,destination)||base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.username||base.password||!/^[a-f0-9]{32,128}$/.test(base.searchParams.get('session')||''))throw Error('托盘入口无效');
  const target=new URL(paths[destination],base);target.searchParams.set('session',base.searchParams.get('session'));return target.href;
 }
-module.exports={samePage,windowBounds,displayBounds,trustedPage,launchArguments,navigationAllowed,externalAllowed,webPreferences,permissionAllowed,trayAddress};
+module.exports={samePage,windowBounds,displayBounds,trustedPage,launchArguments,navigationAllowed,externalAllowed,dockerExternalAllowed,webPreferences,permissionAllowed,trayAddress};

@@ -1,0 +1,1782 @@
+{
+  "Source": "https://download.bt.cn/src/dk_app/apps/apps.json",
+  "EnabledSourceApps": 296,
+  "Entries": [
+    {
+      "SourceName": "WordPress",
+      "SourceSlug": "wordpress",
+      "ApplicationID": "wordpress",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MySQL",
+      "SourceSlug": "mysql",
+      "ApplicationID": "mysql",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ALLinSSL",
+      "SourceSlug": "allinssl",
+      "ApplicationID": "bt-allinssl",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "BillionMail",
+      "SourceSlug": "billionmail",
+      "ApplicationID": "bt-billionmail",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "青龙面板",
+      "SourceSlug": "qinglong",
+      "ApplicationID": "bt-qinglong",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "LLMPod",
+      "SourceSlug": "llmpod",
+      "ApplicationID": "bt-llmpod",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "DeepSeek-R1",
+      "SourceSlug": "deepseek_r1",
+      "ApplicationID": "bt-deepseek_r1",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Dify-v1.11.0",
+      "SourceSlug": "dify_v1110",
+      "ApplicationID": "bt-dify_v1110",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "n8n",
+      "SourceSlug": "n8n",
+      "ApplicationID": "n8n",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "HertzBeat",
+      "SourceSlug": "hertzbeat",
+      "ApplicationID": "bt-hertzbeat",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NextCloud",
+      "SourceSlug": "nextcloud",
+      "ApplicationID": "nextcloud",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ShenYu",
+      "SourceSlug": "shenyu",
+      "ApplicationID": "bt-shenyu",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MariaDB",
+      "SourceSlug": "mariadb",
+      "ApplicationID": "mariadb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Redis",
+      "SourceSlug": "redis",
+      "ApplicationID": "redis",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ChatGPT-Next-Web",
+      "SourceSlug": "chatgpt_next_web",
+      "ApplicationID": "nextchat",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ThinkAI",
+      "SourceSlug": "thinkai",
+      "ApplicationID": "bt-thinkai",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ThinkChat",
+      "SourceSlug": "thinkchat",
+      "ApplicationID": "bt-thinkchat",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ThinkBot启智",
+      "SourceSlug": "thinkbot",
+      "ApplicationID": "bt-thinkbot",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ThinkWiki",
+      "SourceSlug": "thinkwiki",
+      "ApplicationID": "bt-thinkwiki",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Ollama&OpenWebUI",
+      "SourceSlug": "ollama_and_openwebui",
+      "ApplicationID": "ollama-webui",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Ollama",
+      "SourceSlug": "ollama",
+      "ApplicationID": "ollama",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "rabbitmq",
+      "SourceSlug": "rabbitmq",
+      "ApplicationID": "rabbitmq",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "OpenWebUI",
+      "SourceSlug": "openwebui",
+      "ApplicationID": "open-webui",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "FRP 服务端",
+      "SourceSlug": "frps",
+      "ApplicationID": "bt-frps",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "FRP 客户端",
+      "SourceSlug": "frpc",
+      "ApplicationID": "bt-frpc",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Jenkins",
+      "SourceSlug": "jenkins",
+      "ApplicationID": "jenkins",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "PageSpy",
+      "SourceSlug": "pagespy",
+      "ApplicationID": "bt-pagespy",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Domain Admin",
+      "SourceSlug": "domain_admin",
+      "ApplicationID": "bt-domain_admin",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Nginx Proxy Manager",
+      "SourceSlug": "nginx_proxy_manager",
+      "ApplicationID": "nginx-proxy-manager",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "PostgreSQL",
+      "SourceSlug": "postgresql",
+      "ApplicationID": "postgres",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "PostgreSQL 18",
+      "SourceSlug": "postgresql_18",
+      "ApplicationID": "postgres18",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "RustDesk",
+      "SourceSlug": "rustdesk",
+      "ApplicationID": "bt-rustdesk",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "phpMyAdmin",
+      "SourceSlug": "phpmyadmin",
+      "ApplicationID": "phpmyadmin",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Uptime Kuma",
+      "SourceSlug": "uptime_kuma",
+      "ApplicationID": "uptime-kuma",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MinIO",
+      "SourceSlug": "minio",
+      "ApplicationID": "minio",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "RoundCube",
+      "SourceSlug": "roundcube",
+      "ApplicationID": "bt-roundcube",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "EMQX",
+      "SourceSlug": "emqx",
+      "ApplicationID": "bt-emqx",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ElasticSearch",
+      "SourceSlug": "elasticsearch",
+      "ApplicationID": "bt-elasticsearch",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MailServer",
+      "SourceSlug": "mailserver",
+      "ApplicationID": "bt-mailserver",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ShowDoc",
+      "SourceSlug": "showdoc",
+      "ApplicationID": "showdoc",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "emlog",
+      "SourceSlug": "emlog",
+      "ApplicationID": "bt-emlog",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MaxKey",
+      "SourceSlug": "maxkey",
+      "ApplicationID": "bt-maxkey",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Flarum",
+      "SourceSlug": "flarum",
+      "ApplicationID": "bt-flarum",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "mTab",
+      "SourceSlug": "mtab",
+      "ApplicationID": "bt-mtab",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Adminer",
+      "SourceSlug": "adminer",
+      "ApplicationID": "adminer",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MediaGo",
+      "SourceSlug": "mediago",
+      "ApplicationID": "bt-mediago",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "pgAdmin",
+      "SourceSlug": "pgadmin",
+      "ApplicationID": "pgadmin",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MongoDB",
+      "SourceSlug": "mongodb",
+      "ApplicationID": "mongodb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Mongo-Express",
+      "SourceSlug": "mongo_express",
+      "ApplicationID": "mongo-express",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Redis-Commander",
+      "SourceSlug": "redis_commander",
+      "ApplicationID": "redis-commander",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "KeyDB",
+      "SourceSlug": "keydb",
+      "ApplicationID": "keydb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Gopeed",
+      "SourceSlug": "gopeed",
+      "ApplicationID": "gopeed",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Apache StreamPark",
+      "SourceSlug": "streampark",
+      "ApplicationID": "bt-streampark",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "OnlyOffice",
+      "SourceSlug": "onlyoffice",
+      "ApplicationID": "onlyoffice",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "IT Tools",
+      "SourceSlug": "it_tools",
+      "ApplicationID": "it-tools",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Koodo Reader",
+      "SourceSlug": "koodo",
+      "ApplicationID": "bt-koodo",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SRS",
+      "SourceSlug": "srs",
+      "ApplicationID": "bt-srs",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Prometheus",
+      "SourceSlug": "prometheus",
+      "ApplicationID": "prometheus",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Grafana",
+      "SourceSlug": "grafana",
+      "ApplicationID": "grafana",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Typecho",
+      "SourceSlug": "typecho",
+      "ApplicationID": "typecho",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Discuz",
+      "SourceSlug": "discuz",
+      "ApplicationID": "bt-discuz",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Apache Answer",
+      "SourceSlug": "answer",
+      "ApplicationID": "answer",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "GeekAI",
+      "SourceSlug": "geekai",
+      "ApplicationID": "bt-geekai",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Discourse",
+      "SourceSlug": "discourse",
+      "ApplicationID": "bt-discourse",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Dashy",
+      "SourceSlug": "dashy",
+      "ApplicationID": "dashy",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Wiki JS",
+      "SourceSlug": "wiki_js",
+      "ApplicationID": "bt-wiki_js",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Mblog",
+      "SourceSlug": "mblog",
+      "ApplicationID": "bt-mblog",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SQL Server",
+      "SourceSlug": "sqlserver",
+      "ApplicationID": "bt-sqlserver",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "InfluxDB",
+      "SourceSlug": "influxdb",
+      "ApplicationID": "influxdb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ClickHouse",
+      "SourceSlug": "clickhouse",
+      "ApplicationID": "clickhouse",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Neo4j",
+      "SourceSlug": "neo4j",
+      "ApplicationID": "neo4j",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "OpenLDAP",
+      "SourceSlug": "openldap",
+      "ApplicationID": "bt-openldap",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NocoDB",
+      "SourceSlug": "nocodb",
+      "ApplicationID": "nocodb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Memcached",
+      "SourceSlug": "memcached",
+      "ApplicationID": "memcached",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "SFTPGo",
+      "SourceSlug": "sftpgo",
+      "ApplicationID": "sftpgo",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Portainer CE",
+      "SourceSlug": "portainer",
+      "ApplicationID": "bt-portainer",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Draw.io",
+      "SourceSlug": "drawio",
+      "ApplicationID": "drawio",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "卷王问卷",
+      "SourceSlug": "surveyking",
+      "ApplicationID": "bt-surveyking",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "qBittorrent",
+      "SourceSlug": "qbittorrent",
+      "ApplicationID": "qbittorrent",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "LinuxServer qBittorrent",
+      "SourceSlug": "lqbittorrent",
+      "ApplicationID": "qbittorrent",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Home Assistant",
+      "SourceSlug": "homeassistant",
+      "ApplicationID": "bt-homeassistant",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "JsonHero",
+      "SourceSlug": "jsonhero",
+      "ApplicationID": "bt-jsonhero",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "FileBrowser",
+      "SourceSlug": "filebrowser",
+      "ApplicationID": "filebrowser",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Paperless-ngx",
+      "SourceSlug": "paperless_ngx",
+      "ApplicationID": "bt-paperless_ngx",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Stirling PDF",
+      "SourceSlug": "spdf",
+      "ApplicationID": "stirling-pdf",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Material for MkDocs",
+      "SourceSlug": "mkdocs",
+      "ApplicationID": "mkdocs",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Bitwarden",
+      "SourceSlug": "bitwarden",
+      "ApplicationID": "bt-bitwarden",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Leanote",
+      "SourceSlug": "leanote",
+      "ApplicationID": "bt-leanote",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "思源笔记",
+      "SourceSlug": "siyuan",
+      "ApplicationID": "siyuan",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Homepage",
+      "SourceSlug": "homepage",
+      "ApplicationID": "homepage",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Tianji",
+      "SourceSlug": "tianji",
+      "ApplicationID": "bt-tianji",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TeamSpeak",
+      "SourceSlug": "teamspeak",
+      "ApplicationID": "bt-teamspeak",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "YOURLS",
+      "SourceSlug": "yourls",
+      "ApplicationID": "bt-yourls",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Memos",
+      "SourceSlug": "memos",
+      "ApplicationID": "memos",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "GodoOS",
+      "SourceSlug": "godoos",
+      "ApplicationID": "bt-godoos",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "EasyImage2",
+      "SourceSlug": "easyimage2",
+      "ApplicationID": "bt-easyimage2",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "文件快递柜",
+      "SourceSlug": "filecodebox",
+      "ApplicationID": "bt-filecodebox",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Twikoo",
+      "SourceSlug": "twikoo",
+      "ApplicationID": "bt-twikoo",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Heimdall",
+      "SourceSlug": "heimdall",
+      "ApplicationID": "heimdall",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "FreshRSS",
+      "SourceSlug": "freshrss",
+      "ApplicationID": "freshrss",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Zfile",
+      "SourceSlug": "zfile",
+      "ApplicationID": "zfile",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Lsky Pro",
+      "SourceSlug": "lsky_pro",
+      "ApplicationID": "bt-lsky_pro",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Cloudreve",
+      "SourceSlug": "cloudreve",
+      "ApplicationID": "cloudreve",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "可道云 KodBox",
+      "SourceSlug": "kodbox",
+      "ApplicationID": "kodbox",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "LobeChat",
+      "SourceSlug": "lobechat",
+      "ApplicationID": "bt-lobechat",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "One-API",
+      "SourceSlug": "oneapi",
+      "ApplicationID": "one-api",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Code Server",
+      "SourceSlug": "codeserver",
+      "ApplicationID": "code-server",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Linux Command",
+      "SourceSlug": "linuxcommand",
+      "ApplicationID": "bt-linuxcommand",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Kafka",
+      "SourceSlug": "kafka",
+      "ApplicationID": "bt-kafka",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Nacos",
+      "SourceSlug": "nacos",
+      "ApplicationID": "bt-nacos",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Consul",
+      "SourceSlug": "consul",
+      "ApplicationID": "bt-consul",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Sentinel Dashboard",
+      "SourceSlug": "sentinel_dashboard",
+      "ApplicationID": "bt-sentinel_dashboard",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Audiobook Shelf",
+      "SourceSlug": "audiobookshelf",
+      "ApplicationID": "audiobookshelf",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Jellyfin",
+      "SourceSlug": "jellyfin",
+      "ApplicationID": "jellyfin",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Calibre Web",
+      "SourceSlug": "calibreweb",
+      "ApplicationID": "calibre-web",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "YesPlayMusic",
+      "SourceSlug": "yesplaymusic",
+      "ApplicationID": "yesplaymusic",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "TDP Cloud",
+      "SourceSlug": "tdpcloud",
+      "ApplicationID": "bt-tdpcloud",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Tailchat",
+      "SourceSlug": "tailchat",
+      "ApplicationID": "bt-tailchat",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Bytebase",
+      "SourceSlug": "bytebase",
+      "ApplicationID": "bytebase",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Verdaccio",
+      "SourceSlug": "verdaccio",
+      "ApplicationID": "verdaccio",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Registry",
+      "SourceSlug": "registry",
+      "ApplicationID": "registry",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "OneDev",
+      "SourceSlug": "onedev",
+      "ApplicationID": "bt-onedev",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Nexus",
+      "SourceSlug": "nexus",
+      "ApplicationID": "nexus",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Focalboard",
+      "SourceSlug": "focalboard",
+      "ApplicationID": "bt-focalboard",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Komga",
+      "SourceSlug": "komga",
+      "ApplicationID": "komga",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Navidrome",
+      "SourceSlug": "navidrome",
+      "ApplicationID": "navidrome",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "KooDo Reader",
+      "SourceSlug": "koodoreader",
+      "ApplicationID": "bt-koodoreader",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Maddy Mail Server",
+      "SourceSlug": "maddy",
+      "ApplicationID": "bt-maddy",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Screego",
+      "SourceSlug": "screego",
+      "ApplicationID": "bt-screego",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "KKFileView",
+      "SourceSlug": "kkfileview",
+      "ApplicationID": "bt-kkfileview",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "OpenVPN",
+      "SourceSlug": "openvpn",
+      "ApplicationID": "bt-openvpn",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "L2TP/IPsec VPN",
+      "SourceSlug": "l2tp",
+      "ApplicationID": "bt-l2tp",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Gogs",
+      "SourceSlug": "gogs",
+      "ApplicationID": "gogs",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "GitLab",
+      "SourceSlug": "gitlab",
+      "ApplicationID": "gitlab",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Axigen",
+      "SourceSlug": "axigen",
+      "ApplicationID": "bt-axigen",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Ubuntu Squid",
+      "SourceSlug": "squid",
+      "ApplicationID": "bt-squid",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "OneNav",
+      "SourceSlug": "onenav",
+      "ApplicationID": "bt-onenav",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Zabbix 7.0",
+      "SourceSlug": "zabbix",
+      "ApplicationID": "bt-zabbix",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Supabase",
+      "SourceSlug": "supabase",
+      "ApplicationID": "bt-supabase",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "WizNote",
+      "SourceSlug": "wiznote",
+      "ApplicationID": "bt-wiznote",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Simple mind map",
+      "SourceSlug": "simplemindmap",
+      "ApplicationID": "bt-simplemindmap",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Odoo",
+      "SourceSlug": "odoo",
+      "ApplicationID": "bt-odoo",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Ghost",
+      "SourceSlug": "ghost",
+      "ApplicationID": "bt-ghost",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Windows",
+      "SourceSlug": "windows",
+      "ApplicationID": "bt-windows",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Android",
+      "SourceSlug": "android",
+      "ApplicationID": "bt-android",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "CentOS",
+      "SourceSlug": "centos",
+      "ApplicationID": "bt-centos",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Ubuntu",
+      "SourceSlug": "ubuntu",
+      "ApplicationID": "bt-ubuntu",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Debian",
+      "SourceSlug": "debian",
+      "ApplicationID": "bt-debian",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Alpine",
+      "SourceSlug": "alpine",
+      "ApplicationID": "bt-alpine",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AmazonLinux",
+      "SourceSlug": "amazonlinux",
+      "ApplicationID": "bt-amazonlinux",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Fedora",
+      "SourceSlug": "fedora",
+      "ApplicationID": "bt-fedora",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Goploy",
+      "SourceSlug": "goploy",
+      "ApplicationID": "bt-goploy",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "迅雷",
+      "SourceSlug": "xunlei",
+      "ApplicationID": "bt-xunlei",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Hyperf",
+      "SourceSlug": "hyperf",
+      "ApplicationID": "bt-hyperf",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "PGYVPN 客户端",
+      "SourceSlug": "pgyvpn",
+      "ApplicationID": "bt-pgyvpn",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "PGYServer 服务端",
+      "SourceSlug": "pgyserver",
+      "ApplicationID": "bt-pgyserver",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Bind WebAdmin",
+      "SourceSlug": "bind_webadmin",
+      "ApplicationID": "bt-bind_webadmin",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TDUCK 填鸭表单",
+      "SourceSlug": "tduck",
+      "ApplicationID": "bt-tduck",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Apollo",
+      "SourceSlug": "apollo",
+      "ApplicationID": "bt-apollo",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "宝塔面板",
+      "SourceSlug": "btpanel",
+      "ApplicationID": "bt-btpanel",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Bytemark WebDAV",
+      "SourceSlug": "bytemark_webdav",
+      "ApplicationID": "bt-bytemark_webdav",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Snail Job",
+      "SourceSlug": "snailjob",
+      "ApplicationID": "bt-snailjob",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Certd",
+      "SourceSlug": "certd",
+      "ApplicationID": "bt-certd",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Bililive Go",
+      "SourceSlug": "bililive_go",
+      "ApplicationID": "bt-bililive_go",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Sun-Panel",
+      "SourceSlug": "sun_panel",
+      "ApplicationID": "sun-panel",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Melody",
+      "SourceSlug": "melody",
+      "ApplicationID": "bt-melody",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NeutrinoProxy",
+      "SourceSlug": "neuproxy",
+      "ApplicationID": "bt-neuproxy",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Dpanel",
+      "SourceSlug": "dpanel",
+      "ApplicationID": "bt-dpanel",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "DrawDB",
+      "SourceSlug": "drawdb",
+      "ApplicationID": "drawdb",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "WatchYourPorts",
+      "SourceSlug": "watchyourports",
+      "ApplicationID": "bt-watchyourports",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "DDNS GO",
+      "SourceSlug": "ddns_go",
+      "ApplicationID": "ddns-go",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ward",
+      "SourceSlug": "ward",
+      "ApplicationID": "bt-ward",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "whois",
+      "SourceSlug": "whois",
+      "ApplicationID": "bt-whois",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Teslamate",
+      "SourceSlug": "teslamate",
+      "ApplicationID": "bt-teslamate",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Node Exporter",
+      "SourceSlug": "node_exporter",
+      "ApplicationID": "bt-node_exporter",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "VoceChat",
+      "SourceSlug": "vocechat",
+      "ApplicationID": "bt-vocechat",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Flare",
+      "SourceSlug": "flare",
+      "ApplicationID": "flare",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "TCDN网站翻译",
+      "SourceSlug": "tcdn",
+      "ApplicationID": "bt-tcdn",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Bark",
+      "SourceSlug": "bark",
+      "ApplicationID": "bark",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "TacPort Beta",
+      "SourceSlug": "tacport",
+      "ApplicationID": "bt-tacport",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "CRMEB开源商城PHP版",
+      "SourceSlug": "crmeb",
+      "ApplicationID": "bt-crmeb",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Espocrm",
+      "SourceSlug": "espocrm",
+      "ApplicationID": "bt-espocrm",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Zyplayer",
+      "SourceSlug": "zyplayer",
+      "ApplicationID": "bt-zyplayer",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Jeepay",
+      "SourceSlug": "jeepay",
+      "ApplicationID": "bt-jeepay",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "禅道-新版本",
+      "SourceSlug": "zentao",
+      "ApplicationID": "bt-zentao",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "禅道",
+      "SourceSlug": "zentao_12",
+      "ApplicationID": "bt-zentao_12",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Drupal",
+      "SourceSlug": "drupal",
+      "ApplicationID": "bt-drupal",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TOPIAM-社区版",
+      "SourceSlug": "topiam",
+      "ApplicationID": "bt-topiam",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "源主题",
+      "SourceSlug": "ytheme",
+      "ApplicationID": "bt-ytheme",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "New-API",
+      "SourceSlug": "newapi",
+      "ApplicationID": "new-api",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "LangBot",
+      "SourceSlug": "langbot",
+      "ApplicationID": "langbot",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Chat-API",
+      "SourceSlug": "chatapi",
+      "ApplicationID": "bt-chatapi",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Zpan",
+      "SourceSlug": "zpan",
+      "ApplicationID": "bt-zpan",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Jpom",
+      "SourceSlug": "jpom",
+      "ApplicationID": "bt-jpom",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Foxnic",
+      "SourceSlug": "foxnic",
+      "ApplicationID": "bt-foxnic",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Orion_Visor",
+      "SourceSlug": "orion_visor",
+      "ApplicationID": "bt-orion_visor",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "CoAI",
+      "SourceSlug": "coai",
+      "ApplicationID": "bt-coai",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "友得云客房产系统",
+      "SourceSlug": "youdeyunke",
+      "ApplicationID": "bt-youdeyunke",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Lucky",
+      "SourceSlug": "lucky",
+      "ApplicationID": "bt-lucky",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Zdir",
+      "SourceSlug": "zdir",
+      "ApplicationID": "bt-zdir",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NPS 服务端",
+      "SourceSlug": "nps",
+      "ApplicationID": "bt-nps",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NPS 客户端",
+      "SourceSlug": "npsc",
+      "ApplicationID": "bt-npsc",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AnQiCMS",
+      "SourceSlug": "anqicms",
+      "ApplicationID": "bt-anqicms",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Cloudbak",
+      "SourceSlug": "cloudbak",
+      "ApplicationID": "bt-cloudbak",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SuiteCRM",
+      "SourceSlug": "suitecrm",
+      "ApplicationID": "bt-suitecrm",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SparkAi-ChatGPT-AiWbe",
+      "SourceSlug": "sparkai",
+      "ApplicationID": "bt-sparkai",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AnythingLLM",
+      "SourceSlug": "anythingllm",
+      "ApplicationID": "anythingllm",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "思通舆情",
+      "SourceSlug": "yuqing",
+      "ApplicationID": "bt-yuqing",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TDengine",
+      "SourceSlug": "tdengine",
+      "ApplicationID": "bt-tdengine",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ThinkCMF",
+      "SourceSlug": "thinkcmf",
+      "ApplicationID": "bt-thinkcmf",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AstrBot",
+      "SourceSlug": "astrbot",
+      "ApplicationID": "astrbot",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "WireShark",
+      "SourceSlug": "wireshark",
+      "ApplicationID": "bt-wireshark",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Oryx",
+      "SourceSlug": "oryx",
+      "ApplicationID": "bt-oryx",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "UJCMS",
+      "SourceSlug": "ujcms",
+      "ApplicationID": "bt-ujcms",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MCPServer-npx",
+      "SourceSlug": "mcpserver_supergateway",
+      "ApplicationID": "bt-mcpserver_supergateway",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "RagFlow",
+      "SourceSlug": "ragflow",
+      "ApplicationID": "bt-ragflow",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AingDesk&Ollama",
+      "SourceSlug": "aingdesk_and_ollama",
+      "ApplicationID": "bt-aingdesk_and_ollama",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AingDesk",
+      "SourceSlug": "aingdesk",
+      "ApplicationID": "bt-aingdesk",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "RustDesk-ServerPro",
+      "SourceSlug": "rustdesk_pro",
+      "ApplicationID": "bt-rustdesk_pro",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Halo",
+      "SourceSlug": "halo",
+      "ApplicationID": "halo",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "bt-ShieldML",
+      "SourceSlug": "btshieldml",
+      "ApplicationID": "bt-btshieldml",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TangSengDaoDao",
+      "SourceSlug": "tangsengdaodao",
+      "ApplicationID": "bt-tangsengdaodao",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "BaiduNetdisk",
+      "SourceSlug": "baidunetdisk",
+      "ApplicationID": "bt-baidunetdisk",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Gitea",
+      "SourceSlug": "gitea",
+      "ApplicationID": "gitea",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "FastGPT",
+      "SourceSlug": "fastgpt",
+      "ApplicationID": "bt-fastgpt",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Milvus",
+      "SourceSlug": "milvus",
+      "ApplicationID": "bt-milvus",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "OpenList",
+      "SourceSlug": "openlist",
+      "ApplicationID": "openlist",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "木雷短网址",
+      "SourceSlug": "mliev",
+      "ApplicationID": "bt-mliev",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "翼龙面板汉化版",
+      "SourceSlug": "pterodactyl_china",
+      "ApplicationID": "bt-pterodactyl_china",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Coze-Studio",
+      "SourceSlug": "coze-studio",
+      "ApplicationID": "bt-coze-studio",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Zurl",
+      "SourceSlug": "zurl",
+      "ApplicationID": "bt-zurl",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Lsky Pro+",
+      "SourceSlug": "lsky_pros",
+      "ApplicationID": "bt-lsky_pros",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "RustFS",
+      "SourceSlug": "rustfs",
+      "ApplicationID": "rustfs",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Plausible",
+      "SourceSlug": "plausible",
+      "ApplicationID": "bt-plausible",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Jaeger",
+      "SourceSlug": "jaeger",
+      "ApplicationID": "bt-jaeger",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ERPNext",
+      "SourceSlug": "erpnext",
+      "ApplicationID": "bt-erpnext",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Casdoor",
+      "SourceSlug": "casdoor",
+      "ApplicationID": "bt-casdoor",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Excalidraw",
+      "SourceSlug": "excalidraw",
+      "ApplicationID": "excalidraw",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "AdGuard Home",
+      "SourceSlug": "adguardhome",
+      "ApplicationID": "adguard-home",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MCSManager Web",
+      "SourceSlug": "mcsmanager_web",
+      "ApplicationID": "bt-mcsmanager_web",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MCSManager Daemon",
+      "SourceSlug": "mcsmanager_daemon",
+      "ApplicationID": "bt-mcsmanager_daemon",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "PhotoPrism",
+      "SourceSlug": "photoprism",
+      "ApplicationID": "photoprism",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "LibreTranslate",
+      "SourceSlug": "libretranslate",
+      "ApplicationID": "libretranslate",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "ZincSearch",
+      "SourceSlug": "zincsearch",
+      "ApplicationID": "bt-zincsearch",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Genact",
+      "SourceSlug": "genact",
+      "ApplicationID": "bt-genact",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "CSKeFu",
+      "SourceSlug": "cskefu",
+      "ApplicationID": "bt-cskefu",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "AFFiNE",
+      "SourceSlug": "affine",
+      "ApplicationID": "bt-affine",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TrWebOCR",
+      "SourceSlug": "trwebocr",
+      "ApplicationID": "bt-trwebocr",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Koillection",
+      "SourceSlug": "koillection",
+      "ApplicationID": "bt-koillection",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Claper",
+      "SourceSlug": "claper",
+      "ApplicationID": "bt-claper",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Kotaemon",
+      "SourceSlug": "kotaemon",
+      "ApplicationID": "bt-kotaemon",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "LanguageTool",
+      "SourceSlug": "languagetool",
+      "ApplicationID": "languagetool",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Moodist",
+      "SourceSlug": "moodist",
+      "ApplicationID": "moodist",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Karakeep",
+      "SourceSlug": "karakeep",
+      "ApplicationID": "bt-karakeep",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "录播姬",
+      "SourceSlug": "bililiverecorder",
+      "ApplicationID": "bt-bililiverecorder",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Cook",
+      "SourceSlug": "cook",
+      "ApplicationID": "bt-cook",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Gotify",
+      "SourceSlug": "gotify",
+      "ApplicationID": "gotify",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "MyIP",
+      "SourceSlug": "myip",
+      "ApplicationID": "myip",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "DzzOffice",
+      "SourceSlug": "dzzoffice",
+      "ApplicationID": "bt-dzzoffice",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "LinkStack",
+      "SourceSlug": "linkstack",
+      "ApplicationID": "bt-linkstack",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Wallabag",
+      "SourceSlug": "wallabag",
+      "ApplicationID": "bt-wallabag",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "pdf2zh-PDF双语翻译",
+      "SourceSlug": "pdf2zh",
+      "ApplicationID": "bt-pdf2zh",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Filestash",
+      "SourceSlug": "filestash",
+      "ApplicationID": "bt-filestash",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Xiaomusic",
+      "SourceSlug": "xiaomusic",
+      "ApplicationID": "bt-xiaomusic",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "UpSnap",
+      "SourceSlug": "upsnap",
+      "ApplicationID": "bt-upsnap",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "RetroArch Web",
+      "SourceSlug": "retroarch",
+      "ApplicationID": "bt-retroarch",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "VideoTogether",
+      "SourceSlug": "videotogether",
+      "ApplicationID": "bt-videotogether",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SyncTV",
+      "SourceSlug": "synctv",
+      "ApplicationID": "bt-synctv",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "DaedalOS",
+      "SourceSlug": "daedalos",
+      "ApplicationID": "bt-daedalos",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Tududi",
+      "SourceSlug": "tududi",
+      "ApplicationID": "bt-tududi",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Monica",
+      "SourceSlug": "monica",
+      "ApplicationID": "bt-monica",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "WatchYourLAN",
+      "SourceSlug": "watchyourlan",
+      "ApplicationID": "bt-watchyourlan",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "MySpeed",
+      "SourceSlug": "myspeed",
+      "ApplicationID": "bt-myspeed",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Ghostfolio",
+      "SourceSlug": "ghostfolio",
+      "ApplicationID": "bt-ghostfolio",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "SerpBear",
+      "SourceSlug": "serpbear",
+      "ApplicationID": "bt-serpbear",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Sshwifty",
+      "SourceSlug": "sshwifty",
+      "ApplicationID": "sshwifty",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "TVDriver",
+      "SourceSlug": "tvdriver",
+      "ApplicationID": "bt-tvdriver",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Firefox浏览器",
+      "SourceSlug": "firefox",
+      "ApplicationID": "bt-firefox",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "NodeBB",
+      "SourceSlug": "nodebb",
+      "ApplicationID": "bt-nodebb",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Cordys-CRM",
+      "SourceSlug": "cordys",
+      "ApplicationID": "bt-cordys",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "PushDeer",
+      "SourceSlug": "pushdeer",
+      "ApplicationID": "bt-pushdeer",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Jitsi Meet",
+      "SourceSlug": "jitsi_meet",
+      "ApplicationID": "bt-jitsi_meet",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Chromium浏览器",
+      "SourceSlug": "chromium",
+      "ApplicationID": "bt-chromium",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "RedisInsight",
+      "SourceSlug": "redisinsight",
+      "ApplicationID": "redisinsight",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "CloudBeaver",
+      "SourceSlug": "cloudbeaver",
+      "ApplicationID": "cloudbeaver",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "Rybbit",
+      "SourceSlug": "rybbit",
+      "ApplicationID": "bt-rybbit",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Gatus",
+      "SourceSlug": "gatus",
+      "ApplicationID": "gatus",
+      "Mode": "form"
+    },
+    {
+      "SourceName": "NginxPulse",
+      "SourceSlug": "nginxpulse",
+      "ApplicationID": "bt-nginxpulse",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "BizBot",
+      "SourceSlug": "bizbot",
+      "ApplicationID": "bt-bizbot",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "ZMark",
+      "SourceSlug": "zmark",
+      "ApplicationID": "bt-zmark",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "TranslateService",
+      "SourceSlug": "TranslateService",
+      "ApplicationID": "bt-translateservice",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "早柚核心",
+      "SourceSlug": "gsuidcore",
+      "ApplicationID": "bt-gsuidcore",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "DeepSeek Harness",
+      "SourceSlug": "deepseek_harness",
+      "ApplicationID": "bt-deepseek_harness",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Laya",
+      "SourceSlug": "laya",
+      "ApplicationID": "bt-laya",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "CowAgent",
+      "SourceSlug": "cowagent",
+      "ApplicationID": "bt-cowagent",
+      "Mode": "template"
+    },
+    {
+      "SourceName": "Meilisearch",
+      "SourceSlug": "meilisearch",
+      "ApplicationID": "meilisearch",
+      "Mode": "form"
+    }
+  ]
+}

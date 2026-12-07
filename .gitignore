@@ -1,8 +1,10 @@
 # Runtime components, local records and generated packages
+.toolbox.lock
 /tools/
 /dist/
 /work/
 /desktop-runtime/
+/desktop-client-info.json
 /desktop-runtime-before-*/
 /data/
 *.exe
@@ -56,3 +58,13 @@ ssh-logs/
 private-notes/
 *.hamster-notes
 .vault-*
+
+# Encrypted Docker configuration and generated Compose project files
+docker.dat
+.docker-*
+docker-projects/
+
+# Downloaded Docker deployment templates and local catalogue cache
+docker-app-templates/
+docker-app-catalog.json
+docker-app-icons.zip

@@ -500,3 +500,6 @@ body.sidebar-collapsed .file-editor-dock{left:16px}
  #viewer .viewer-more-panel .text-preview-actions #textEncoding{grid-column:1/-1;width:100%;max-width:none}
  #viewer .viewer-more-panel .text-preview-actions .viewer-step{width:100%}
 }
+
+/* Optional administrator second-factor challenge. */
+#adminFactorRow{margin:14px 0}#adminFactorRow label{display:block}#adminFactorRow #adminFactor{display:block;width:100%;box-sizing:border-box;margin-top:8px}#adminFactorRow #adminRecovery{margin:8px 0;font-size:13px}#adminFactorRow #adminFactorHelp{display:block;margin:0;line-height:1.7}

@@ -20,6 +20,7 @@ type sshTerminal struct {
 	id, owner, profile string
 	target             string
 	client             *ssh.Client
+	local              *localTerminalProcess
 	shell              *ssh.Session
 	stdin              io.WriteCloser
 	done               chan struct{}
@@ -43,7 +44,12 @@ type sshTerminal struct {
 func (t *sshTerminal) close() {
 	t.once.Do(func() {
 		close(t.done)
-		t.client.Close()
+		if t.client != nil {
+			t.client.Close()
+		}
+		if t.local != nil {
+			t.local.close()
+		}
 		t.mu.Lock()
 		for _, f := range t.forwards {
 			f.close()

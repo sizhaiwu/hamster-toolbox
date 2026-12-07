@@ -46,6 +46,7 @@ func sharingListenError(port int, cause error, state string) error {
 type sharingConfig struct {
 	WorkspaceEnabled, WorkspaceHTTP bool
 	WorkspaceSalt, WorkspaceHash    string
+	WorkspaceMFA, WorkspaceMFAEpoch string `json:",omitempty"`
 	Enabled                         bool
 	OverlayEnabled                  bool
 	PublicURL                       string
@@ -65,6 +66,8 @@ type loginWindow struct {
 }
 type fileBrowser struct {
 	workspace                        *remoteWorkspace
+	workspaceMFASetup                *workspaceMFASetup
+	workspaceMFALimit                loginWindow
 	diskThumbIndex                   map[string]diskThumbnailEntry
 	diskThumbBytes                   int64
 	uploadMu                         sync.Mutex
@@ -306,7 +309,7 @@ func (b *fileBrowser) status() map[string]any {
 	for id, reason := range b.unavailable {
 		unavailable[id] = reason
 	}
-	return map[string]any{"WorkspaceEnabled": b.config.WorkspaceEnabled, "WorkspaceHTTP": b.config.WorkspaceHTTP, "WorkspacePasswordSet": b.config.WorkspaceHash != "", "MaxRoots": maxSharedFolders, "Enabled": b.server != nil, "StartupEnabled": b.config.Enabled, "OverlayEnabled": b.config.OverlayEnabled, "PublicURL": b.config.PublicURL, "TrustedProxies": append([]string{}, b.config.TrustedProxies...), "Error": b.sharingError, "Unavailable": unavailable, "Port": b.config.Port, "PasswordSet": b.config.Hash != "", "Roots": append([]sharedFolder{}, b.config.Roots...), "URLs": urls}
+	return map[string]any{"WorkspaceEnabled": b.config.WorkspaceEnabled, "Workspace2FAEnabled": b.config.WorkspaceMFA != "", "WorkspaceHTTP": b.config.WorkspaceHTTP, "WorkspacePasswordSet": b.config.WorkspaceHash != "", "MaxRoots": maxSharedFolders, "Enabled": b.server != nil, "StartupEnabled": b.config.Enabled, "OverlayEnabled": b.config.OverlayEnabled, "PublicURL": b.config.PublicURL, "TrustedProxies": append([]string{}, b.config.TrustedProxies...), "Error": b.sharingError, "Unavailable": unavailable, "Port": b.config.Port, "PasswordSet": b.config.Hash != "", "Roots": append([]sharedFolder{}, b.config.Roots...), "URLs": urls}
 }
 func (b *fileBrowser) saveSharing(r *http.Request) error {
 	b.configuration.Lock()
@@ -341,6 +344,7 @@ func (b *fileBrowser) saveSharing(r *http.Request) error {
 	next := sharingConfig{Enabled: req.Enabled, OverlayEnabled: req.OverlayEnabled, PublicURL: publicURL, TrustedProxies: proxies, Port: req.Port, Salt: current.Salt, Hash: current.Hash, Roots: []sharedFolder{}}
 	next.WorkspaceEnabled, next.WorkspaceHTTP = req.WorkspaceEnabled, req.WorkspaceHTTP
 	next.WorkspaceSalt, next.WorkspaceHash = current.WorkspaceSalt, current.WorkspaceHash
+	next.WorkspaceMFA, next.WorkspaceMFAEpoch = current.WorkspaceMFA, current.WorkspaceMFAEpoch
 	if req.WorkspacePassword != "" {
 		if len([]rune(req.WorkspacePassword)) < 8 || len(req.WorkspacePassword) > 512 {
 			return errors.New("管理员口令至少 8 个字符，最多 512 字节")
@@ -476,6 +480,7 @@ func (b *fileBrowser) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "无效请求", 403)
 		return
 	}
+	defer requestReadDeadline(w, r, 10*time.Second)()
 	var req struct{ Password string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil || len(req.Password) > 512 {
 		http.Error(w, "密码无效", 400)

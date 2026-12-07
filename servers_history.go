@@ -21,6 +21,8 @@ type sshSessionInfo struct {
 	LogError                                             string
 	Ended                                                bool
 	Started                                              time.Time
+	Local                                                bool
+	Shell                                                string
 }
 
 // Keep bounded output independently of viewers. Leaving a page must neither
@@ -81,7 +83,11 @@ func (t *sshTerminal) info() sshSessionInfo {
 	if t.log != nil {
 		logError = t.log.err
 	}
-	return sshSessionInfo{Logging: logging, LogError: logError, ID: t.id, Profile: t.profile, Name: t.name, Directory: t.directory, Cols: t.cols, Rows: t.rows, Ended: t.ended != "", Started: t.started}
+	info := sshSessionInfo{Logging: logging, LogError: logError, ID: t.id, Profile: t.profile, Name: t.name, Directory: t.directory, Cols: t.cols, Rows: t.rows, Ended: t.ended != "", Started: t.started}
+	if t.local != nil {
+		info.Local, info.Shell = true, t.local.shell
+	}
+	return info
 }
 
 // The caller holds m.mu; public data never includes credentials or output.

@@ -74,6 +74,10 @@ func (s *server) routeToolTask(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path == "/api/plan" || r.URL.Path == "/api/execute" || r.URL.Path == "/api/cancel" {
 		s.taskDispatchMu.Lock()
 		defer s.taskDispatchMu.Unlock()
+		if s.stopping.Load() {
+			http.Error(w, "工具箱正在退出，未接受新任务", http.StatusServiceUnavailable)
+			return true
+		}
 	}
 	target.api(w, r.WithContext(context.WithValue(r.Context(), taskRouteKey{}, true)))
 	return true

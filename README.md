@@ -7,14 +7,17 @@
 
 - **私密笔记**：本地加密的富文本 / Markdown 笔记，支持图片文件、历史、回收站和自动备份。[使用说明](docs/private-notes.md)。
 - **计划任务**：定时执行脚本、GET / POST 请求，支持脚本库参数模板、常用周期、Cron、批量管理、导入导出和执行记录。[使用说明](docs/schedules.md)。
-- **终端**：SSH 多标签、分屏、广播、跳板机与代理、二次验证、端口转发和配置迁移，配合 SFTP 管理远程文件。[使用说明](docs/servers.md)。
+- **Docker 管理**：连接本机或 SSH 主机，管理容器、镜像、Compose 项目、日志、终端、网络与存储卷，提供本机安装、可独立更新的应用商店、参数化部署与完整模板、镜像简介与仓库管理。[使用说明](docs/docker.md)。
+- **终端**：直接打开本机 Shell，也支持 SSH 多标签、分屏、广播、跳板机与代理、二次验证、端口转发和配置迁移，配合 SFTP 管理远程文件。[使用说明](docs/servers.md)。
 - **整理命名**：目录统计命名、批量重命名、自定义目录编号与续号、按媒体信息命名。
 - **图片与视频**：清理元数据、压缩图片和视频、生成视频缩略图拼图、PDF 图册索引。
 - **打包与解压**：7-Zip 加密、分卷、附加说明文件；识别常见及仅有 `.001/.002` 后缀的分卷，显示解压进度；Windows 可加密记住最近使用的密码。
 - **资源管理器**：多标签、快速访问、自然排序、图片缩放、视频时长、缩略图列表、大目录搜索、文件夹上传与续传、复制与跨盘移动、改名和删除。
 - **多种观看方式**：浏览器预览、悬停播放、多窗口悬浮查看；桌面端默认独立仓鼠预览；本机 mpv 支持硬解、多窗口、AB 重复及播放结束动作。
 - **共享与自动化**：多个目录或磁盘根目录共享，适配电脑、手机和平板；提供 CLI 和页面复制命令。去重可打开另行安装的 Video Duplicate Finder。
-- **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记、计划任务和终端。[开启方法](docs/remote-workspace.md)。
+- **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记、计划任务、终端和 Docker 管理。[开启方法](docs/remote-workspace.md)。
+
+本文描述当前源码功能，已发布安装包以对应[版本说明](CHANGELOG.md)为准；下一版变化见[发布预告](docs/releases/next.md)。
 
 [全部功能](docs/features.md) · [输入输出示例](docs/examples.md) · [文档目录](docs/README.md)
 
@@ -25,6 +28,8 @@
 3. 批处理先“扫描并预览”，核对后执行；浏览文件则进入左侧“资源管理器”。
 
 不同工具可并行运行，左侧显示各自进度。顶部[任务历史](docs/task-history.md)可查看执行结果；图片/视频压缩、元数据清理及视频缩略图支持重扫失败和未完成文件，核对后继续处理。
+
+Docker 部署：仓库提供 Dockerfile 与 Compose，可运行 `docker compose up -d --build` 从源码构建；默认仅在宿主机回环地址开放管理入口。见[Docker 部署指南](docs/docker-deployment.md)及[安全检查记录](docs/security-review.md)。
 
 Windows 完整版内置媒体处理、7-Zip 和 mpv 组件，无需安装 Go、Python 或 Node.js。去重软件需另行下载；Linux/macOS 请[从源码构建并准备本机依赖](docs/platforms.md)。
 
@@ -46,9 +51,13 @@ Windows 完整版内置媒体处理、7-Zip 和 mpv 组件，无需安装 Go、P
 
 ![当前资源管理器，只读共享示例](docs/images/explorer-current.jpg)
 
-**终端**：多连接、分屏和广播输入，配合远程文件栏操作服务器。
+**终端**：本机 Shell 与 SSH 多连接、分屏和广播输入，配合远程文件栏操作服务器。
 
 ![终端与远程文件](docs/images/servers-desktop-current.png)
+
+**Docker 应用商店**：常用应用填参数安装，复杂应用核对完整部署模板；应用清单可独立更新，支持按名称、用途和镜像查找，以及已添加筛选和内存建议排序；支持本机与 SSH Docker 主机。
+
+![Docker 应用商店，合成环境](docs/images/docker-store-current.png)
 
 更多操作见[使用指南](docs/usage.md)、[私密笔记](docs/private-notes.md)、[资源管理器](docs/file-browser.md)和[媒体预览](docs/media-preview.md)。
 

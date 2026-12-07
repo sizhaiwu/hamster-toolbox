@@ -106,3 +106,63 @@
  #sharingDialog>.share-savebar{padding:8px 12px}
  #sharingDialog>.share-savebar button{min-height:42px}
 }
+#sharingDialog .share-enabled-card,#sharingDialog .share-root>div>label:not(.check){flex-direction:row;text-align:left}
+
+.workspace-mfa-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px;border:1px solid var(--ui-line);border-radius:8px}.workspace-mfa-row p{margin:4px 0 0}.workspace-mfa-dialog{padding:20px;width:min(560px,calc(100vw - 24px));overflow:auto}.workspace-mfa-dialog>label,.workspace-mfa-dialog section>label{display:flex;flex-direction:column;gap:6px;margin:12px 0}.workspace-mfa-dialog label.check{flex-direction:row;align-items:flex-start;font-weight:400}.workspace-mfa-dialog input:not([type=checkbox]){width:100%;min-width:0}.workspace-mfa-dialog #workspaceMFAQR{display:block;margin:14px auto;max-width:100%;height:auto;background:white}.workspace-mfa-dialog code,.workspace-mfa-dialog pre{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}.workspace-mfa-dialog pre{font-size:13px;padding:12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-canvas);color:var(--ui-text)}@media(max-width:420px){.workspace-mfa-row{align-items:stretch;flex-direction:column}}
+
+.workspace-mfa-dialog{max-height:90dvh;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-surface);color:var(--ui-text)}.workspace-mfa-dialog .dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.workspace-mfa-dialog h2{margin:0;font-size:19px}.workspace-mfa-dialog input:not([type=checkbox]){font:inherit;padding:8px 10px;min-height:40px;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-surface);color:var(--ui-text)}.workspace-mfa-dialog button{font:inherit;border:1px solid var(--ui-line);border-radius:7px;padding:7px 12px;min-height:36px;background:var(--ui-surface);color:var(--ui-text);cursor:pointer}.workspace-mfa-dialog button.primary{background:var(--ui-accent);color:#fff}.workspace-mfa-dialog button.danger{color:var(--ui-danger)}.workspace-mfa-dialog button:disabled{opacity:.5;cursor:default}.workspace-mfa-dialog .hint{font-weight:400}@media(max-width:600px){.workspace-mfa-dialog input:not([type=checkbox]){font-size:16px}}
+
+.workspace-mfa-dialog .secret[data-hidden=true]{-webkit-text-security:disc}
+
+/* A bounded directory picker shared by every owner workspace. */
+#sharePicker.share-picker-dialog{width:640px;max-width:calc(100vw - 24px);max-height:min(640px,calc(100dvh - 32px));padding:0;overflow:hidden;font-family:var(--ui-font);font-size:14px;box-sizing:border-box}
+#sharePicker[open]{display:flex;flex-direction:column}
+#sharePicker .share-picker-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;min-height:0;padding:16px 18px 12px;border-bottom:1px solid var(--ui-line);flex:none}
+#sharePicker .share-picker-heading h2{margin:0;font-size:19px;line-height:1.4;font-weight:700}
+#sharePicker .share-picker-heading p{margin:5px 0 0;font-size:12px;line-height:1.6;color:var(--ui-muted)}
+#sharePicker #sharePickerCancel{flex:none;min-height:32px;height:32px;padding:5px 9px;font-size:12px;white-space:nowrap}
+#sharePicker .share-picker-content{display:flex;flex-direction:column;gap:0;min-height:0;padding:14px 18px;overflow:hidden}
+#sharePicker .navigation{display:grid;grid-template-columns:auto 36px minmax(0,1fr) auto;gap:6px;flex:none}
+#sharePicker .navigation button,#sharePicker #sharePickerPath{height:36px;min-height:36px;min-width:0;margin:0;padding:6px 10px;font-size:13px;box-sizing:border-box}
+#sharePicker #sharePickerUp{padding:6px;justify-content:center}
+#sharePicker .share-picker-meta{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:30px;font-size:12px;color:var(--ui-muted);flex:none}
+#sharePicker #sharePickerSelection{white-space:nowrap;color:var(--ui-accent)}
+#sharePicker #sharePickerEntries{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;min-height:46px;max-height:340px;margin:0;padding:2px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#sharePicker #sharePickerEntries[data-locations=true]{grid-template-columns:repeat(2,minmax(0,1fr))}
+#sharePicker #sharePickerEntries:empty::after{content:'此处没有可选目录';padding:16px 6px;color:var(--ui-muted);font-size:13px}
+#sharePicker .picker-folder{display:flex;align-items:center;gap:0;min-width:0;min-height:40px;margin:0;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-surface);overflow:hidden}
+#sharePicker .picker-folder:hover{background:var(--ui-canvas);border-color:#c9d8d1}
+#sharePicker .picker-folder:has(input:checked){background:var(--ui-accent-soft);border-color:#9ac7b6}
+#sharePicker .share-picker-check{display:flex;align-items:center;justify-content:center;flex:0 0 36px;align-self:stretch;margin:0;padding:0;cursor:pointer}
+#sharePicker .share-picker-check input{appearance:auto;flex:none;width:16px;height:16px;min-width:16px;min-height:16px;padding:0;margin:0;accent-color:var(--ui-accent);cursor:pointer}
+#sharePicker .picker-folder button{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:1;min-width:0;min-height:38px;margin:0;padding:7px 10px 7px 2px;border:0;border-radius:0;background:transparent;font-size:13px;font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sharePicker .picker-folder button:focus-visible{outline-offset:-3px}
+#sharePicker .picker-pages{justify-content:center;gap:10px;margin-top:10px;font-size:12px;flex:none}
+#sharePicker .picker-pages button{min-height:30px;padding:4px 9px;font-size:12px}
+#sharePicker #sharePickerError{margin:8px 0 0;font-size:12px;line-height:1.6;flex:none}
+#sharePicker #sharePickerError:empty{display:none}
+#sharePicker .share-picker-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:12px 18px;border-top:1px solid var(--ui-line);background:var(--ui-canvas);flex:none}
+#sharePicker .share-picker-footer button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:38px;padding:7px 10px;font-size:13px;white-space:nowrap}
+#sharePicker button.primary{background:var(--ui-accent);border-color:var(--ui-accent);color:#fff}
+#sharePicker button.primary:hover:not(:disabled){background:var(--ui-accent-hover)}
+#sharePicker button:disabled{opacity:.42;cursor:default}
+@media(max-width:600px){
+ #sharePicker.share-picker-dialog{max-height:calc(100dvh - 24px)}
+ #sharePicker .share-picker-heading{padding:13px 12px 10px;gap:8px}
+ #sharePicker .share-picker-content{padding:10px 12px}
+ #sharePicker .share-picker-heading h2{font-size:18px}
+ #sharePicker .navigation{grid-template-columns:auto 38px minmax(0,1fr) auto}
+ #sharePicker .navigation button,#sharePicker #sharePickerPath{height:40px;min-height:40px;padding:7px 8px}
+ #sharePicker #sharePickerPath{font-size:16px}
+ #sharePicker .picker-folder{min-height:44px}
+ #sharePicker .share-picker-check{flex-basis:36px}
+ #sharePicker .picker-folder button{min-height:42px;font-size:14px}
+ #sharePicker .share-picker-footer{padding:10px 12px}
+ #sharePicker .share-picker-footer button{min-height:42px}
+}
+@media(max-width:360px){#sharePicker #sharePickerEntries[data-locations=true]{grid-template-columns:minmax(0,1fr)}}
+
+#sharePicker .share-picker-name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+#sharePicker .share-picker-heading h2{color:var(--ui-text)}
+#sharePicker button.primary:disabled{background:#eef1f3;border-color:var(--ui-line);color:var(--ui-muted);opacity:.7}

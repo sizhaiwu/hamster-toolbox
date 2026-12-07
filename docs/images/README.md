@@ -27,3 +27,27 @@
 | 紧凑共享设置 | [电脑共享表单](sharing-settings-current.jpg) · [手机共享表单](sharing-settings-mobile-current.jpg) |
 | 其他设备访问 | [共享口令页](sharing-login.jpg) · [访客目录](sharing-files.jpg) |
 | 媒体和归档操作 | [视频压缩](video-compression.jpg) · [缩略图拼图](video-preview.jpg) · [7-Zip 打包](archive.jpg) |
+| Docker 本机 / SSH 主机概览 | [主机概览](docker-overview-current.png) |
+| Docker 容器操作与项目编辑 | [容器列表](docker-containers-current.png) · [Compose 编辑](docker-compose-current.png) |
+| Docker 本机安装入口（仅展示说明，未执行安装） | [安装与启动](docker-install-current.png) |
+| Docker 首次配置完成后自动连接 | [就绪状态与容器入口](docker-setup-ready-current.png) |
+| Docker 手机卡片布局 | [手机界面](docker-mobile-current.png) |
+| Docker 应用商店与安装 | [应用商店](docker-store-current.png) · [安装参数](docker-app-install-current.png) · [已安装应用](docker-apps-current.png) |
+| Docker 仓库与默认参数 | [镜像仓库](docker-registries-current.png) · [默认参数](docker-defaults-current.png) |
+| Docker 手机应用商店 | [手机商店](docker-store-mobile-current.png) |
+
+Docker 截图使用隔离测试中的合成主机、容器与日志，不包含真实服务器地址、凭据或资源。
+
+Docker 新版应用目录与模板：[完整模板参数](docker-source-template-current.png) · [镜像全文简介](docker-image-description-current.png)。公开模板截图也使用合成文件与响应，仅展示交互。
+
+Docker 容器管理：[资源与重启策略](docker-container-settings-current.png) · [容器网络](docker-container-networks-current.png)，均为合成环境。
+
+应用商店截图已更新图标、左对齐筛选栏与浮层目录菜单。应用标识属于各应用项目；公开应用源图标仅在本机获取和缓存，内置补充图标的来源与许可证见 release/THIRD-PARTY.txt。
+
+Docker 线上镜像的紧凑工具栏：[电脑界面](docker-online-images-current.png) · [手机界面](docker-online-mobile-current.png)。
+
+Docker 应用安装：[分项确认](docker-install-confirm-current.png) · [安装任务状态](docker-app-installing-current.png)。截图使用合成配置与安装状态，不含真实用户资源。
+
+Docker 分组容器详情：[状态与信息](docker-container-overview-current.png) · [实时监控](docker-container-monitor-current.png) · [端口与存储卷](docker-container-storage-current.png) · [手机详情](docker-container-overview-mobile-current.png)。均来自合成环境。
+
+Docker 已安装应用：[访问范围与端口设置](docker-app-access-current.png)，展示单端口简化应用的确认部署入口，使用合成环境。

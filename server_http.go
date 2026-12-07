@@ -10,17 +10,20 @@ import (
 func (s *server) httpHandler() *http.ServeMux {
 	browser := s.browser
 	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", serviceHealth)
 	mux.HandleFunc("/files/", browser.local)
 	mux.HandleFunc("/notes/", s.notesPage)
 	mux.HandleFunc("/api/", s.guard(s.api))
 	mux.HandleFunc("/server-download", s.serverDownload)
 	mux.HandleFunc("/server-terminal", s.serverSocket)
+	mux.HandleFunc("/docker-terminal", s.dockerSocket)
+	mux.HandleFunc("/docker-download", s.dockerDownload)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		p := r.URL.Path
-		serverAsset := p == "/servers.html" || p == "/servers.js" || p == "/servers.css" || p == "/server-terminal.js" || p == "/server-terminal.css" || p == "/file-code-editor.js"
+		serverAsset := p == "/docker.html" || p == "/docker.js" || p == "/docker-workbench.js" || p == "/docker-container.js" || p == "/docker-inspector.js" || p == "/docker-advanced.js" || p == "/docker-discovery.js" || p == "/docker.css" || p == "/servers.html" || p == "/servers.js" || p == "/servers.css" || p == "/server-terminal.js" || p == "/server-terminal.css" || p == "/file-code-editor.js"
 		if p == "/" {
 			if r.URL.Query().Get("session") != s.token {
 				http.Error(w, "请使用程序启动时提供的链接", 403)
@@ -33,7 +36,7 @@ func (s *server) httpHandler() *http.ServeMux {
 			http.NotFound(w, r)
 			return
 		}
-		if (p == "/index.html" || p == "/schedules.html" || p == "/servers.html") && r.URL.Query().Get("session") != s.token {
+		if (p == "/index.html" || p == "/schedules.html" || p == "/servers.html" || p == "/docker.html") && r.URL.Query().Get("session") != s.token {
 			http.Error(w, "无效会话", 403)
 			return
 		}
@@ -42,9 +45,12 @@ func (s *server) httpHandler() *http.ServeMux {
 			http.NotFound(w, r)
 			return
 		}
-		if p == "/schedules.html" || p == "/servers.html" {
+		if p == "/schedules.html" || p == "/servers.html" || p == "/docker.html" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if p == "/servers.html" {
+			if p == "/servers.html" || p == "/docker.html" {
+				if p == "/docker.html" {
+					b = sharedSettingsHTML(b)
+				}
 				nonce := randomID()
 				wsOrigin := strings.Replace(strings.Replace(browserRequestOrigin(r), "https://", "wss://", 1), "http://", "ws://", 1)
 				w.Header().Set("Content-Security-Policy", strings.Replace(w.Header().Get("Content-Security-Policy"), "connect-src 'self'", "connect-src 'self' "+wsOrigin, 1))

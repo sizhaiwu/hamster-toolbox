@@ -38,6 +38,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'UI tests failed. No release was published.' }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\package-check.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'Packaging safety checks failed. No release was published.' }
+    & (Join-Path $repo 'tests\release-security-check.ps1')
 
     Assert-ReleaseGoNotices $repo
 
@@ -122,7 +123,7 @@ try {
     }
     $update = Join-Path $stage 'update'
     New-Item -ItemType Directory -Path $update | Out-Null
-    foreach ($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','start-toolbox.cmd','tools-manifest.json','VERSION.txt','release-info.json','LICENSE','QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt')) { Copy-Item -LiteralPath (Join-Path $payload $name) -Destination $update }
+    foreach ($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','start-toolbox.cmd','tools-manifest.json','VERSION.txt','release-info.json','LICENSE','QUICKSTART.txt','THIRD-PARTY.txt','GO-DEPENDENCIES.txt','TERMINAL-LICENSES.txt')) { Copy-Item -LiteralPath (Join-Path $payload $name) -Destination $update }
     Copy-Item -LiteralPath (Join-Path $repo 'release\UPDATE.txt') -Destination $update
     Copy-Item -LiteralPath (Join-Path $payload 'desktop-client-info.json') -Destination $update
     Copy-Item -LiteralPath $desktopComponent.Root -Destination (Join-Path $update 'desktop-runtime') -Recurse
@@ -145,15 +146,9 @@ try {
         ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name) | Set-Content -LiteralPath ($destination+'.sha256') -Encoding ASCII
     }
 
-    Write-Host '[6/6] Updating the local executable (previous copy is preserved)...'
-    $localExe = Join-Path $repo 'hamster-toolbox.exe'
-    if (Test-Path -LiteralPath $localExe) {
-        Move-Item -LiteralPath $localExe -Destination (Join-Path $repo ('hamster-toolbox-before-'+[guid]::NewGuid().ToString('N')+'.exe'))
-    }
-    Copy-Item -LiteralPath $exe -Destination $localExe
-    $localDesktop=Join-Path $repo 'hamster-toolbox-desktop.exe'
-    if (Test-Path -LiteralPath $localDesktop) { Move-Item -LiteralPath $localDesktop -Destination (Join-Path $repo ('hamster-desktop-before-'+[guid]::NewGuid().ToString('N')+'.exe')) }
-    Copy-Item -LiteralPath $desktopExe -Destination $localDesktop
+    Write-Host '[6/6] Updating the local application and matching desktop runtime...'
+    . (Join-Path $repo 'release\local-update-support.ps1')
+    $null=Update-HamsterLocalRelease $repo $payload
     Write-Host ''
     foreach ($file in $published) { Write-Host ('READY: '+$file) }
     Write-Host 'Full 7z/setup: complete offline distribution. Optional ZIP: -PortableZip. Update ZIP includes the desktop runtime but excludes media tools.'

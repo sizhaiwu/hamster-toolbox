@@ -12,7 +12,7 @@ if(launch){
  if(!app.requestSingleInstanceLock())app.quit();else{
  const originFor=contents=>scopes.get(contents)||launch.origin;
  const focus=win=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus()}};
- const external=url=>{if(policy.externalAllowed(url))shell.openExternal(url).catch(()=>{})};
+ const external=(url,contents)=>{if(policy.externalAllowed(url)||(contents&&policy.dockerExternalAllowed(url,contents.getURL(),originFor(contents))))shell.openExternal(url).catch(error=>{const parent=contents&&BrowserWindow.fromWebContents(contents);void dialog.showMessageBox(parent||main,{type:'error',message:'无法在浏览器中打开链接',detail:error.message+'\n可复制应用地址后手动打开。'}).catch(()=>{})})};
  const stateFile=path.join(launch.profile,'window.json');
  function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error('服务响应过大'))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(data.trim()||'服务请求失败'));return}try{resolve(JSON.parse(data))}catch{reject(Error('服务响应无效'))}})});req.setTimeout(5000,()=>req.destroy(Error('无法连接工具箱，请检查启动终端')));req.on('error',reject);req.end(body)})}
  const backend=(action,extra={},address)=>request('/api/desktop-client',{Action:action,...extra},address);
@@ -115,9 +115,9 @@ if(launch){
  }
  app.on('web-contents-created',(_event,contents)=>{
   contents.on('will-attach-webview',event=>event.preventDefault());
-  contents.on('will-navigate',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url)}});
+  contents.on('will-navigate',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url,contents)}});
   contents.on('will-redirect',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents)))event.preventDefault()});
-  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url);return {action:'deny'}});
+  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url,contents);return {action:'deny'}});
   contents.on('did-create-window',win=>attach(win,originFor(contents)));
  });
  app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed)stopTray();launch=next;if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});

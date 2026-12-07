@@ -62,6 +62,7 @@ func (s *server) serverManager() *serverManager {
 	return s.servers
 }
 func (s *server) closeServers() {
+	s.closeDocker("")
 	s.serversMu.Lock()
 	m := s.servers
 	s.serversMu.Unlock()

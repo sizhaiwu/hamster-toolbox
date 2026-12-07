@@ -215,7 +215,7 @@
   el('clearThumbnailCache').onclick=async()=>{el('clearThumbnailCache').disabled=true;try{if(!generalAPI)throw Error('请从资源管理器打开设置后清理');await generalAPI('cache-clear');el('generalSettingsStatus').textContent='缩略图缓存已清空';}catch(e){el('generalSettingsStatus').textContent='清理失败：'+e.message}finally{el('clearThumbnailCache').disabled=false}};
   window.toolboxFeedback = {
     init(settings, persistSettings, toolLabel,requestAPI) {
-      if(requestAPI){generalAPI=requestAPI;refreshGeneralSettings=async()=>window.toolboxFeedback.init(await requestAPI('settings'),persistSettings,toolLabel,requestAPI);window.toolboxNetworkSettings?.configure({read:()=>requestAPI('sharing-status'),save:body=>requestAPI('sharing-save',body),list:body=>requestAPI('sharing-folders',body)});}
+      if(requestAPI){generalAPI=requestAPI;refreshGeneralSettings=async()=>window.toolboxFeedback.init(await requestAPI('settings'),persistSettings,toolLabel,requestAPI);window.toolboxNetworkSettings?.configure({read:()=>requestAPI('sharing-status'),save:body=>requestAPI('sharing-save',body),security:body=>requestAPI('workspace-security',body),list:body=>requestAPI('sharing-folders',body)});}
       for(const key of Object.keys(prefs)){if(key==='ImagePreviewMode'||key==='VideoPreviewMode')prefs[key]=['current','floating','desktop','mpv'].includes(settings[key])?settings[key]:defaultMediaPreview;else if(settings[key]!=null && settings[key]!=='' && settings[key]!==0 || settings[key]===false || key==='ThumbnailCacheMB'&&settings[key]===0)prefs[key]=settings[key];if(el(key).type==='checkbox')el(key).checked=prefs[key];else el(key).value=prefs[key];}applyGeneralStyle();
       save = persistSettings; label = toolLabel; initialized = true;
       openLinkedSettings();

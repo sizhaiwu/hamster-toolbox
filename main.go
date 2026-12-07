@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -42,6 +45,9 @@ type state struct {
 	Operation             *toolbox.OperationProgress `json:",omitempty"`
 }
 type server struct {
+	stopping  atomic.Bool
+	dockerMu  sync.Mutex
+	docker    *dockerManager
 	serversMu sync.Mutex
 	servers   *serverManager
 	scheduler *scheduleManager
@@ -121,7 +127,11 @@ func (s *server) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.Header.Get("X-Toolbox-Token") != s.token {
+		if s.taskRoot().stopping.Load() {
+			http.Error(w, "工具箱正在退出，请稍后重新启动", http.StatusServiceUnavailable)
+			return
+		}
+		if s.token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Toolbox-Token")), []byte(s.token)) != 1 || !workspaceSameOrigin(r) {
 			http.Error(w, "无效会话，请从启动时的页面打开", 403)
 			return
 		}
@@ -134,6 +144,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" {
 		http.Error(w, "POST required", 405)
+		return
+	}
+	if r.URL.Path == "/api/docker" || strings.HasPrefix(r.URL.Path, "/api/docker/") {
+		s.dockerAPI(w, r)
 		return
 	}
 	if r.URL.Path == "/api/servers" || strings.HasPrefix(r.URL.Path, "/api/servers/") {
@@ -149,6 +163,8 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/api/workspace-security":
+		s.workspaceSecurityAPI(w, r)
 	case "/api/desktop-client":
 		s.desktopClientAPI(w, r)
 	case "/api/autostart":
@@ -591,6 +607,8 @@ func main() {
 		os.Exit(code)
 	}
 	port := flag.Int("port", 0, "本地监听端口，0 为自动分配")
+	container := flag.Bool("container", os.Getenv("HAMSTER_CONTAINER") == "1", "容器模式：监听所有容器网卡；仅将管理端口发布到宿主机回环地址")
+	healthcheck := flag.Bool("healthcheck", false, "检查本机 -port 指定的服务健康状态并退出")
 	noOpen := flag.Bool("no-open", false, "不自动打开浏览器")
 	tray := flag.Bool("tray", desktopMode == "true", "在系统托盘运行（Windows）")
 	dataDir := flag.String("data", "", "任务日志目录")
@@ -598,6 +616,17 @@ func main() {
 	checkTools := flag.Bool("check-tools", false, "检查随包依赖并输出 JSON")
 	selfTest := flag.Bool("self-test", false, "在临时目录测试随包组件，不启动界面")
 	flag.Parse()
+	if *healthcheck {
+		if err := checkServiceHealth(*port); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *container {
+		*noOpen, *tray = true, false
+		_ = os.Setenv("HAMSTER_CONTAINER", "1")
+	}
 	if *showVersion {
 		fmt.Printf("Hamster Toolbox %s (%s)\n", appVersion, appInfo()["Platform"])
 		return
@@ -658,6 +687,16 @@ func main() {
 		return
 	}
 	defer releaseDesktop()
+	releaseData, lockErr := acquireDataDirectory(*dataDir)
+	if lockErr != nil {
+		if *tray {
+			desktopError(lockErr.Error())
+			return
+		}
+		fmt.Fprintln(os.Stderr, lockErr)
+		os.Exit(1)
+	}
+	defer releaseData()
 	toolbox.ProtectDataDirectory(*dataDir)
 	color, restoreConsole := enableConsoleColor()
 	defer restoreConsole()
@@ -671,7 +710,7 @@ func main() {
 	if sharingErr == nil {
 		sharingErr = browser.startSavedSharing()
 	}
-	listener, e := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	listener, e := net.Listen("tcp", managementAddress(*port, *container))
 	if e != nil {
 		if *tray {
 			desktopError(fmt.Sprintf("无法开启本机端口 %d：%v", *port, e))
@@ -685,39 +724,38 @@ func main() {
 	defer s.closeServers()
 	s.scheduler.start()
 	defer s.scheduler.stop()
-	url := "http://" + listener.Addr().String() + "/?session=" + s.token
+	url := managementURL(listener.Addr().(*net.TCPAddr).Port, s.token)
 	browserMessage := "已跳过自动打开 · 请使用下方链接"
 	var browserErr error
 	if !*noOpen {
 		browserMessage, browserErr = s.openInterface(url)
 	}
 	console.ready(url, s.dataDir, browserMessage, browserErr, sharingErr, browser)
-	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	s.desktopShutdown = func() { httpServer.Close(); listener.Close() }
+	if *container {
+		console.status("33", "容器模式", "管理接口监听容器网卡；请仅映射到宿主机 127.0.0.1，勿直接公开管理端口或会话链接")
+	}
+	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	s.desktopShutdown = func() { s.drainHTTP(httpServer) }
 	if *tray {
 		if e := runDesktopTray(url, s, httpServer, listener); e != nil {
 			desktopError(e.Error())
 		}
-		listener.Close()
-		browser.mu.Lock()
-		sharedServer := browser.server
-		browser.mu.Unlock()
-		if sharedServer != nil {
-			sharedServer.Close()
-		}
-		// Let completed-task journaling and cancelled file transfers finish
-		// their cleanup before a normal tray exit terminates the process.
-		s.scheduler.stop()
-		s.taskWait.Wait()
-		browser.operations.Lock()
-		browser.operations.Unlock()
+		s.drainHTTP(httpServer)
+		s.finishServiceShutdown()
 		return
 	}
-	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), os.Interrupt)
+	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopInterrupt()
-	go func() { <-interrupt.Done(); s.scheduler.stop(); httpServer.Close() }()
+	httpStopped := make(chan struct{})
+	go func() { <-interrupt.Done(); s.drainHTTP(httpServer); close(httpStopped) }()
 	if e := httpServer.Serve(listener); e != nil && e != http.ErrServerClosed {
 		console.status("31", "服务停止", e.Error())
 		os.Exit(1)
 	}
+	if interrupt.Err() != nil {
+		<-httpStopped
+	} else {
+		s.drainHTTP(httpServer)
+	}
+	s.finishServiceShutdown()
 }

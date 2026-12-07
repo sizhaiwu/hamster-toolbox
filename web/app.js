@@ -14,6 +14,7 @@ const tools = [
   ['dedupe', '文件去重', '使用 Video Duplicate Finder 查找重复或相似的视频和图片，支持打开本地软件与下载指引。']
 ];
 const toolIconPaths={
+  docker:['m12 3 9 5v8l-9 5-9-5V8Z','m3 8 9 5 9-5m-9 5v8M7.5 5.5l9 5'],
   servers:['M3 4h18v16H3Z','m7 9 3 3-3 3m6 1h4'],
   notes:['M5 3h10l4 4v14H5Z','M15 3v5h4M9 12h6M9 16h6'],
   files:['M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v11H3Z','M7 10h3v3H7Zm7 0h3v3h-3ZM7 16h10'],
@@ -49,6 +50,7 @@ const boolKeys = ['FormatCleanOther','ExtractDeleteSource','ArchiveMarker','Recu
 const imageFormatExtensions = '.jpg .jpeg .jpe .jfif .png .webp'.split(' ');
 const jpegFormats = ['.jpg', '.jpeg', '.jpe', '.jfif'];
 const token = new URLSearchParams(location.search).get('session');
+$('openDocker').href='/docker.html?session='+encodeURIComponent(token||'');
 $('openServers').href='/servers.html?session='+encodeURIComponent(token||'');
 $('openSchedules').href='/schedules.html?session='+encodeURIComponent(token||'');
 $('openNotes').href='/notes/?session='+encodeURIComponent(token||'');
@@ -586,7 +588,7 @@ for(const group of toolGroups){
  function persistGroup(){navGroupsState[group.id]=section.open;try{localStorage.setItem('hamster.nav.groups.v1',JSON.stringify(navGroupsState))}catch{}}
  summary.addEventListener('click',event=>{event.preventDefault();section.open=!section.open;persistGroup()});section.addEventListener('toggle',persistGroup);$('nav').append(section);
 }
-toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'),$('openServers'));
+toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'),$('openServers'),$('openDocker'));
 for (const t of tools) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = t[0];
   const icon = document.createElement('span');icon.className='tool-nav-icon';icon.append(toolNavIcon(t[0]));icon.setAttribute('aria-hidden','true');b.title=t[2];const name=document.createElement('span');name.className='tool-nav-label';name.textContent=t[1];const status=document.createElement('span');status.className='tool-task-badge';status.hidden=true;status.setAttribute('aria-live','off');b.append(icon,name,status); b.onclick = () => selectTool(t[0]); toolGroups.find(g=>g.tools.includes(t[0])).body.append(b);
@@ -1165,3 +1167,6 @@ $('openNotes').firstElementChild.replaceChildren(toolNavIcon('notes'));
 if(window.hamsterDesktop){window.addEventListener('hamster-desktop-path',event=>showMessage(event.detail));window.addEventListener('hamster-desktop-foreground',()=>poll())}
 
 $('openServers').firstElementChild.replaceChildren(toolNavIcon('servers'));
+
+$('openDocker').firstElementChild.replaceChildren(toolNavIcon('docker'));
+(async function pollDockerTasks(){try{const response=await fetch('/api/docker',{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'X-Hamster-Poll':'1'},body:JSON.stringify({Action:'jobs',HostID:''})});if(response.ok){const tasks=await response.json(),active=tasks.filter(t=>t.Status==='running').length;$('dockerTaskBadge').hidden=!active;$('dockerTaskBadge').textContent=active+' 运行中'}}catch{}setTimeout(pollDockerTasks,document.hidden?12000:5000)})();

@@ -12,9 +12,13 @@
 | 看输入与处理结果 | [各工具示例](examples.md) |
 | 直接动手体验 | [体验素材](../samples/README.md) |
 | 安装、托盘、自启和检查更新 | [启动与安装](installation.md) |
+| 将工具箱部署为容器 | [Docker 部署](docker-deployment.md) |
+| 查看本次安全审查与剩余告警 | [安全检查记录](security-review.md) |
+| 发版前核对实际产物与剩余风险 | [发版验收清单](release-readiness.md) |
 | 整理、压缩、打包与解压 | [使用指南](usage.md) |
 | 定时运行脚本或访问链接 | [计划任务](schedules.md) |
 | 连接服务器、使用终端和管理远程文件 | [终端](servers.md) |
+| 管理本机与远程容器、部署 Compose 应用 | [Docker 管理](docker.md) |
 | 检查失败、中断后继续处理 | [任务历史与定向重扫](task-history.md) |
 | 加密保存富文本、Markdown、图片与文件 | [私密笔记](private-notes.md) |
 | 浏览磁盘、操作文件、共享目录 | [资源管理器](file-browser.md) |
@@ -28,7 +32,9 @@
 | 解决常见问题 | [常见问题](faq.md) |
 | 了解文件保护与组件 | [安全](safety.md) · [外部组件](dependencies.md) |
 | Windows、Linux 与 macOS 差异 | [平台支持](platforms.md) |
-| 最新正式版说明 | [v0.2.9](releases/0.2.9.md) |
+| 下一版变化与升级注意（未发布） | [发布预告](releases/next.md) |
+| 最新正式版说明 | [v0.3.0](releases/0.3.0.md) |
+| 上一正式版说明 | [v0.2.9](releases/0.2.9.md) |
 | 历史正式版说明 | [v0.2.8](releases/0.2.8.md) · [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
 
 ## 参与开发
@@ -37,5 +43,6 @@
 | --- | --- |
 | 源码、构建与贡献 | [开发说明](development.md) |
 | 开发测试 | [测试指南](testing.md) |
+| 增补应用、图标与独立更新目录 | [应用目录维护](../catalog/README.md) |
 | 完整包、更新包和 GitHub 发布 | [打包说明](packaging.md) |
 | Logo 与应用图标 | [品牌素材](brand/README.md) |

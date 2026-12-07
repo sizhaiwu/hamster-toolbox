@@ -29,12 +29,13 @@ type workspaceSession struct {
 	notes         *server
 }
 type remoteWorkspace struct {
-	mu       sync.Mutex
-	owner    *server
-	handler  http.Handler
-	sessions map[string]*workspaceSession
-	attempts map[string]loginWindow
-	slots    chan struct{}
+	mu           sync.Mutex
+	owner        *server
+	handler      http.Handler
+	sessions     map[string]*workspaceSession
+	attempts     map[string]loginWindow
+	factorWindow loginWindow
+	slots        chan struct{}
 }
 
 func newRemoteWorkspace(owner *server, handler http.Handler) *remoteWorkspace {
@@ -89,7 +90,7 @@ func (a *remoteWorkspace) session(r *http.Request, tag string) *workspaceSession
 	}
 	// A background task-status poll must not keep an abandoned admin page
 	// authenticated indefinitely.
-	passiveSchedule := r.URL.Path == "/api/schedules" && r.Header.Get("X-Hamster-Poll") == "1"
+	passiveSchedule := (r.URL.Path == "/api/schedules" || r.URL.Path == "/api/docker") && r.Header.Get("X-Hamster-Poll") == "1"
 	if r.URL.Path != "/api/state" && r.URL.Path != "/admin/status" && r.URL.Path != "/api/version-update" && !passiveSchedule {
 		s.last = now
 		if s.timer != nil {
@@ -103,11 +104,11 @@ func workspaceSameOrigin(r *http.Request) bool {
 	return (origin == "" || origin == browserRequestOrigin(r)) && (site == "" || site == "same-origin" || site == "none")
 }
 func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cfg sharingConfig) bool {
-	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") {
-		http.Error(w, "桌面客户端仅限服务端电脑本机管理", 403)
+	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") || r.URL.Path == "/api/workspace-security" {
+		http.Error(w, "此管理功能仅限服务端电脑本机操作", 403)
 		return true
 	}
-	scheduleRoute := r.URL.Path == "/api/schedules" || strings.HasPrefix(r.URL.Path, "/schedules.") || strings.HasPrefix(r.URL.Path, "/schedule-") || r.URL.Path == "/api/servers" || strings.HasPrefix(r.URL.Path, "/api/servers/") || strings.HasPrefix(r.URL.Path, "/servers.") || strings.HasPrefix(r.URL.Path, "/server-terminal.") || r.URL.Path == "/server-download" || r.URL.Path == "/server-terminal"
+	scheduleRoute := r.URL.Path == "/api/docker" || strings.HasPrefix(r.URL.Path, "/api/docker/") || strings.HasPrefix(r.URL.Path, "/docker.") || r.URL.Path == "/docker-workbench.js" || r.URL.Path == "/docker-container.js" || r.URL.Path == "/docker-inspector.js" || r.URL.Path == "/docker-advanced.js" || r.URL.Path == "/docker-discovery.js" || r.URL.Path == "/docker-terminal" || r.URL.Path == "/docker-download" || r.URL.Path == "/api/schedules" || strings.HasPrefix(r.URL.Path, "/schedules.") || strings.HasPrefix(r.URL.Path, "/schedule-") || r.URL.Path == "/api/servers" || strings.HasPrefix(r.URL.Path, "/api/servers/") || strings.HasPrefix(r.URL.Path, "/servers.") || strings.HasPrefix(r.URL.Path, "/server-terminal.") || r.URL.Path == "/server-download" || r.URL.Path == "/server-terminal"
 	isAdminPath := strings.HasPrefix(r.URL.Path, "/admin/")
 	if !cfg.WorkspaceEnabled || b.workspace == nil {
 		if scheduleRoute {
@@ -149,7 +150,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		return true
 	}
 	s := a.session(r, b.cookieTag)
-	if s != nil && s.hash != cfg.WorkspaceHash {
+	if s != nil && s.hash != workspaceAuthVersion(cfg) {
 		s = nil
 	}
 	if s == nil {
@@ -223,7 +224,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 		return true
 	}
 	// Expose only the remote CSRF capability in navigation URLs, never the local token.
-	page := r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/schedules.html" || r.URL.Path == "/servers.html"
+	page := r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/files/" || r.URL.Path == "/notes/" || r.URL.Path == "/notes/notes.html" || r.URL.Path == "/schedules.html" || r.URL.Path == "/servers.html" || r.URL.Path == "/docker.html"
 	if page && r.Method == "GET" && r.URL.Query().Get("session") != s.csrf {
 		u := *r.URL
 		q := u.Query()
@@ -315,6 +316,7 @@ func (b *fileBrowser) workspaceLogin(w http.ResponseWriter, r *http.Request, cfg
 		http.Error(w, "无效请求", 403)
 		return
 	}
+	defer requestReadDeadline(w, r, 10*time.Second)()
 	a := b.workspace
 	ip := browserClientIP(r)
 	now := time.Now()
@@ -349,31 +351,79 @@ func (b *fileBrowser) workspaceLogin(w http.ResponseWriter, r *http.Request, cfg
 		http.Error(w, "正在验证其他请求，请稍后重试", 429)
 		return
 	}
-	var req struct{ Password string }
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil || len(req.Password) > 512 {
+	var req struct{ Password, Code string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil || len(req.Password) > 512 || len(req.Code) > 128 {
 		http.Error(w, "管理员口令无效", 400)
 		return
 	}
-	salt, _ := hex.DecodeString(cfg.WorkspaceSalt)
-	expected, _ := hex.DecodeString(cfg.WorkspaceHash)
-	if validateWorkspaceConfig(cfg) != nil || subtle.ConstantTimeCompare(sharePassword(req.Password, salt, 600000), expected) != 1 {
-		http.Error(w, "管理员口令不正确", 401)
+	if !workspacePasswordOK(cfg, req.Password) {
+		http.Error(w, "管理员口令或验证码不正确", http.StatusUnauthorized)
 		return
 	}
+	b.configuration.Lock()
+	defer b.configuration.Unlock()
 	b.mu.Lock()
-	valid := b.config.WorkspaceEnabled && b.config.WorkspaceHash == cfg.WorkspaceHash && b.config.WorkspaceHTTP == cfg.WorkspaceHTTP
+	current := b.config
 	b.mu.Unlock()
-	if !valid {
-		http.Error(w, "设置已修改，请重新登录", 401)
+	if !current.WorkspaceEnabled || workspaceAuthVersion(current) != workspaceAuthVersion(cfg) || current.WorkspaceHTTP != cfg.WorkspaceHTTP {
+		http.Error(w, "设置已修改，请重新登录", http.StatusUnauthorized)
 		return
+	}
+	a.mu.Lock()
+	full := len(a.sessions) >= 32
+	a.mu.Unlock()
+	if full {
+		http.Error(w, "登录设备过多，请退出其他设备后重试", 429)
+		return
+	}
+	if current.WorkspaceMFA != "" {
+		if strings.TrimSpace(req.Code) == "" {
+			send(w, map[string]bool{"TwoFactorRequired": true})
+			return
+		}
+		a.mu.Lock()
+		if time.Since(a.factorWindow.Start) > time.Minute {
+			a.factorWindow = loginWindow{Start: time.Now()}
+		}
+		a.factorWindow.Count++
+		limited := a.factorWindow.Count > 10
+		a.mu.Unlock()
+		if limited {
+			http.Error(w, "验证码尝试过于频繁，请一分钟后重试", http.StatusTooManyRequests)
+			return
+		}
+		value, err := b.decodeWorkspaceMFA(current)
+		if err != nil {
+			http.Error(w, "安全验证配置不可用，请在服务端本机检查", http.StatusServiceUnavailable)
+			return
+		}
+		if !verifyWorkspaceMFA(&value, req.Code, time.Now()) {
+			http.Error(w, "管理员口令或验证码不正确；动态码不可重复使用", http.StatusUnauthorized)
+			return
+		}
+		current.WorkspaceMFA, err = b.encodeWorkspaceMFA(value)
+		if err != nil {
+			http.Error(w, "无法保存安全验证状态，请稍后重试", http.StatusServiceUnavailable)
+			return
+		}
+		if err = b.persistWorkspaceSecurity(current); err != nil {
+			http.Error(w, "无法保存安全验证状态，本次未登录", http.StatusServiceUnavailable)
+			return
+		}
 	}
 	id := randomID()
 	csrf := randomID()
 	n := &server{dataDir: a.owner.dataDir, notes: &notesMemory{idle: notesIdle}, notesDraftName: "draft-remote-" + id + ".json"}
 	a.mu.Lock()
-	session := &workspaceSession{hash: cfg.WorkspaceHash, csrf: csrf, last: now, expires: now.Add(8 * time.Hour), notes: n}
+	if len(a.sessions) >= 32 {
+		a.mu.Unlock()
+		http.Error(w, "登录设备过多，请退出其他设备后重试", 429)
+		return
+	}
+	session := &workspaceSession{hash: workspaceAuthVersion(current), csrf: csrf, last: now, expires: now.Add(8 * time.Hour), notes: n}
 	session.ctx, session.cancel = context.WithCancel(context.Background())
 	session.closeSSH = func() {
+		a.owner.closeDocker(csrf)
 		a.owner.serversMu.Lock()
 		m := a.owner.servers
 		a.owner.serversMu.Unlock()

@@ -2,6 +2,9 @@
 (()=>{
  'use strict';
  const paths={
+  help:'M9 8a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3v1M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
+  cube:'m12 3 9 5v8l-9 5-9-5V8Zm-9 5 9 5 9-5m-9 5v8',image:'M3 3h18v18H3Zm0 13 6-6 5 5 3-3 4 4M16 7h.01',disk:'M5 4h14l3 11v5H2v-5Zm-3 11h20M16 18h.01M19 18h.01',
+  menu:'M4 6h16M4 12h16M4 18h16',connect:'m9 4 11 8-11 8Z',terminal:'m4 6 6 6-6 6m9 0h7',layers:'m12 3 10 5-10 5L2 8Zm-9 10 9 5 9-5M3 18l9 4 9-4',link:'M9 8h-2a4 4 0 0 0 0 8h2m6-8h2a4 4 0 0 1 0 8h-2M8 12h8',
   settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z',
   add:'M12 5v14M5 12h14',edit:'m15 4 5 5M4 20l4-1L20 7l-3-3L5 16Z',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7',
   save:'M5 3h12l4 4v14H3V3Zm2 0v6h10V3M7 21v-8h10v8',close:'m6 6 12 12M6 18 18 6',check:'m5 12 4 4L19 6',unlock:'M6 10h12v11H6Zm2 0V6a4 4 0 0 1 8 0m-4 9v2',

@@ -1,0 +1,13 @@
+# Optional Linux host media mount. Use only with explicit ownership/permissions.
+# docker compose -f compose.yaml -f deploy/compose.host-files.example.yaml up -d --build
+services:
+  toolbox:
+    volumes:
+      - type: bind
+        source: "${MEDIA_PATH:?Set MEDIA_PATH to an existing media directory}"
+        target: /workspace/media
+        read_only: true
+        bind:
+          create_host_path: false
+# To process files, explicitly set read_only: false after checking host write
+# permissions for UID/GID 10001; do not recursively chown existing resources.

@@ -1,0 +1,18 @@
+# Allowlist source only: never send local secrets, executable bundles or caches
+# to a Docker daemon, including a remote builder.
+**
+!/*.go
+!/go.mod
+!/go.sum
+!/VERSION
+!/LICENSE
+!/native_controls.lua
+!/internal/
+!/internal/**
+!/web/
+!/web/**
+!/catalog/
+!/catalog/docker-apps.json
+!/release/
+!/release/GO-DEPENDENCIES.txt
+**/*_test.go

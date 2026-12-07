@@ -471,6 +471,10 @@ func (m *serverManager) advancedAPI(w http.ResponseWriter, r *http.Request, owne
 			}
 			return true
 		}
+		if t.client == nil {
+			fail(w, errors.New("端口转发仅用于 SSH 连接"))
+			return true
+		}
 		if q.Action == "forward-add" {
 			f, e := t.addForward(q.Forward)
 			if e != nil {

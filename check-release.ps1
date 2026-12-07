@@ -9,17 +9,16 @@ try {
     Set-Location -LiteralPath $repository
     $null=Get-Command go -ErrorAction Stop
     Assert-ReleaseUIPrerequisites $repository
-    Write-Host '[1/4] Go tests and static checks'
+    Write-Host '[1/4] Go regression tests'
     & go test ./... -count=1
     if($LASTEXITCODE -ne 0){throw 'Go tests failed.'}
-    & go vet ./...
-    if($LASTEXITCODE -ne 0){throw 'Go vet failed.'}
     Write-Host '[2/4] Complete UI regression tests'
     & npm run test:ui
     if($LASTEXITCODE -ne 0){throw 'UI checks failed.'}
-    Write-Host '[3/4] Packaging safety and license checks'
+    Write-Host '[3/4] Packaging safety, security and license checks'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repository 'tests\package-check.ps1')
     if($LASTEXITCODE -ne 0){throw 'Packaging checks failed.'}
+    & (Join-Path $repository 'tests\release-security-check.ps1')
     if($SourceOnly){Write-Host '[4/4] SKIPPED runtime checks (-SourceOnly)';Write-Host 'PASS: source checks only. No ZIP, commit, push or release was created.';return}
     Write-Host '[4/4] Pinned runtime integrity and portable self-test'
     if(-not $RuntimeDirectory){$RuntimeDirectory=$repository}

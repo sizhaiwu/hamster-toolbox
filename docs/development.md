@@ -38,7 +38,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\prepare-tools.ps1
 | `file_browser*.go`、`file_sharing*.go` | 浏览、文件操作、媒体缓存、共享与来源权限 |
 | `native_player*.go`、平台辅助文件 | mpv 启动与受限 IPC、系统应用和文件操作 |
 | `schedules*.go`、`web/schedule*` | 计划任务调度、执行、日志、脚本库、导入导出与界面 |
-| `servers*.go`、`web/servers*` | SSH 连接、流式终端、SFTP、加密连接配置与终端界面 |
+| `servers*.go`、`web/servers*` | 本机 Shell、SSH 连接、流式终端、SFTP、加密连接配置与终端界面 |
 | `desktop-client`、`desktop_client.go` | 内置桌面运行时、受限桥接、生命周期与独立预览 |
 | `native_controls.lua` | 随程序嵌入的 mpv 控件、AB 快捷键和标记 |
 | `web` | 工具箱、资源管理器、播放器与共享设置界面 |
@@ -66,3 +66,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\prepare-tools.ps1
 ## 终端前端构建
 
 运行 `npm ci --ignore-scripts` 后，使用 `npm run build:server-terminal` 更新离线终端 JS、CSS 和 `release/TERMINAL-LICENSES.txt`。构建器为 xterm 动态样式附加页面 CSP nonce；升级依赖后应检查终端文字、颜色和尺寸。编辑器继续使用 `npm run build:file-editor` 构建。
+
+## Docker 工作空间
+
+`docker_*.go` 提供引擎传输、加密配置、后台任务、Compose、交互式验证与流式传输，`web/docker.*` 提供基础页面，`web/docker-workbench.js` 提供应用商店、已安装应用、仓库及设置交互。复用 SSH、命名管道、WebSocket、代码编辑器和通用设置，无额外 Docker SDK 依赖。Docker 自身与 Compose 插件由目标主机提供。接口必须经过本机会话或完整远程管理员适配器，不能向普通共享访客开放；任务日志、上传及连接需要保持独立的数量/容量/超时限制。
+
+应用商店元数据在 `catalog/docker-apps.json`，通过 `go:embed` 提供离线起始清单；`docker_catalog.go` 校验与更新，`docker_app_sources.go` 独立解析公开应用数据并适配按需下载的模板，`web/docker-discovery.js` 管理目录、简介与模板流程。YAML 使用 `go.yaml.in/yaml/v3` 解析，模板不包含在分发包；不依赖宝塔服务端代码，也不执行主机安装脚本。第三方模板及业务数据的许可与工具箱 MIT 代码分开。
+
+Docker 容器设置与网络操作位于 `docker_container.go` / `web/docker-container.js`，连接及资源注册由 `docker_lifecycle.go` 与后台任务锁协调。Compose 私有仓库采用按任务独立的 CLI 登录配置，并过滤与项目环境同名的进程变量。真实隔离验收见 `docker_lifecycle_integration_test.go`，默认不执行真实部署。
+
+应用目录的字段、维护步骤、图标许可与独立发布方式见 [应用目录维护](../catalog/README.md)。完整卸载在 `docker_app_uninstall.go`：仅在 Compose down 成功后移除加密配置，保留数据卷；不要以直接删除记录代替卸载。

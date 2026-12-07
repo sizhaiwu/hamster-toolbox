@@ -13,6 +13,7 @@
 | 当前工具 | 需要的程序 |
 | --- | --- |
 | 目录统计命名、批量重命名、目录批量编号 | 无 |
+| Docker 管理 | 目标主机需有 Docker Engine；本机提供按系统下载安装入口，Compose 一并配置，组件不打入工具箱包体；SSH 主机按官方说明安装 |
 | 终端（SSH / SFTP） | 程序已内置，无需另外安装终端客户端；目标服务器需开启 SSH / SFTP |
 | 媒体信息命名 | FFprobe |
 | 清理元数据（仅图片） | ExifTool |
@@ -76,3 +77,5 @@ PDF 标题采用中文字体栅格渲染，保持长目录名可换行；PDF 不
 已有工作区指定的外部程序不会因为 `tools` 更新自动切换。要使用随包新版，请在相应工具中点击“自动查找”，确认组件路径位于当前工具箱的 `tools` 目录；刷新页面后再重新扫描。
 
 “文件去重”为可选的 Video Duplicate Finder 本地软件入口，可通过页面前往 [官方 Releases](https://github.com/0x90d/videoduplicatefinder/releases) 下载 GUI-win-x64.zip。它的文件不会随工具箱捆绑，也不计入内置组件完整性检查；无此软件时，其余工具仍可正常使用。
+
+Docker Compose 模板解析使用 [go.yaml.in/yaml/v3](https://pkg.go.dev/go.yaml.in/yaml/v3)（MIT / Apache-2.0），许可随 Go 依赖声明保留。应用清单及模板可在线更新，模板按需下载，不增加安装包中的应用镜像体积；首次安装应用需要联网，镜像和数据由 Docker 管理。

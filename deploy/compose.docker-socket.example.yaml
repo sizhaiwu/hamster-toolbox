@@ -1,0 +1,30 @@
+# Advanced, OPTIONAL: grants control of the host Docker daemon (root-equivalent).
+# Prefer a separately configured SSH Docker host when this is unnecessary.
+# DOCKER_DATA_PATH must be an absolute NEW directory, writable by UID 10001.
+# Matching host/container paths are required for Compose bind mounts.
+# docker compose -f compose.yaml -f deploy/compose.docker-socket.example.yaml up -d
+services:
+  toolbox:
+    image: hamster-toolbox:docker-tools
+    build:
+      target: docker-tools
+    group_add:
+      - "${DOCKER_GID:?Set DOCKER_GID to the group owning the Docker socket}"
+    command: ["-container", "-no-open", "-port", "8790", "-data", "${DOCKER_DATA_PATH:?Set an absolute Docker data directory}"]
+    environment:
+      HOME: "${DOCKER_DATA_PATH:?}/home"
+      XDG_CONFIG_HOME: "${DOCKER_DATA_PATH:?}/config"
+      XDG_CACHE_HOME: "${DOCKER_DATA_PATH:?}/cache"
+    volumes:
+      - type: bind
+        source: "${DOCKER_DATA_PATH:?}"
+        target: "${DOCKER_DATA_PATH:?}"
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+# :ro protects the socket file; it does NOT make Docker API calls read-only.

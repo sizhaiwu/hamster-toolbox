@@ -17,6 +17,7 @@ type sshRequest struct {
 	Forward                                             sshForwardSpec
 	Enabled                                             bool
 	Action, ID, Path, Name, Text, Version, Target, Data string
+	Shell                                               string
 	Profile                                             sshProfile
 	ClearCredentials                                    bool
 	Cols, Rows                                          int
@@ -67,7 +68,7 @@ func (s *server) serversAPI(w http.ResponseWriter, r *http.Request) {
 		for _, p := range m.store.Profiles {
 			profiles = append(profiles, publicProfile(p))
 		}
-		send(w, map[string]any{"Profiles": profiles, "Commands": m.store.Commands, "Sessions": m.sessionInfos(owner)})
+		send(w, map[string]any{"LocalShells": localTerminalShells(), "Profiles": profiles, "Commands": m.store.Commands, "Sessions": m.sessionInfos(owner)})
 	case "sessions":
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -147,6 +148,15 @@ func (s *server) serversAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		send(w, map[string]string{"Fingerprint": fingerprint})
+	case "local-connect":
+		t, e := m.connectLocal(r.Context(), owner, q.Shell, q.Cols, q.Rows)
+		if e != nil {
+			fail(w, e)
+			return
+		}
+		info := t.info()
+		info.StreamURL = m.socketTicket(t)
+		send(w, info)
 	case "connect":
 		p, e := m.profile(q.ID)
 		if e != nil {
@@ -213,13 +223,7 @@ func (s *server) serversAPI(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			timer := time.AfterFunc(15*time.Second, func() { m.drop(t) })
-			e = t.shell.WindowChange(q.Rows, q.Cols)
-			if e == nil {
-				t.mu.Lock()
-				t.cols = q.Cols
-				t.rows = q.Rows
-				t.mu.Unlock()
-			}
+			e = t.resize(q.Cols, q.Rows)
 			timer.Stop()
 			if e != nil {
 				fail(w, errors.New("无法调整终端尺寸"))

@@ -293,7 +293,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 		desktopCall("TranslateMessage", uintptr(unsafe.Pointer(&message)))
 		desktopCall("DispatchMessageW", uintptr(unsafe.Pointer(&message)))
 	}
-	service.Close()
+	s.drainHTTP(service)
 	select {
 	case err := <-serveErr:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {

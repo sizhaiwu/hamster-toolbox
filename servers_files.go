@@ -80,6 +80,9 @@ func remoteSSHName(n string) error {
 	return nil
 }
 func (t *sshTerminal) withFiles(ctx context.Context, timeout time.Duration, fn func(context.Context, *sftp.Client) error) error {
+	if t.client == nil {
+		return errors.New("本机文件请通过工具箱资源管理器操作；SFTP 仅用于 SSH 连接")
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	select {
@@ -198,6 +201,10 @@ func sshWrite(sc *sftp.Client, p string, src io.Reader, overwrite bool, version 
 	return sc.Rename(tmp, p)
 }
 func (m *serverManager) fileAction(w http.ResponseWriter, r *http.Request, t *sshTerminal, q sshRequest) {
+	if t.client == nil {
+		fail(w, errors.New("本机文件请通过工具箱资源管理器操作；SFTP 仅用于 SSH 连接"))
+		return
+	}
 	if q.Action == "download" {
 		p, e := remoteSSHPath(q.Path)
 		if e != nil {

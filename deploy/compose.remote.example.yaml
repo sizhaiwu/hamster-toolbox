@@ -1,0 +1,7 @@
+# Optional HTTPS reverse proxy entry. Publish ONLY the sharing port, never 8790.
+# First configure sharing + administrator password from the local management URL.
+# docker compose -f compose.yaml -f deploy/compose.remote.example.yaml up -d
+services:
+  toolbox:
+    ports:
+      - "127.0.0.1:18788:18788"

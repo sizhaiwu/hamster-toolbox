@@ -12,6 +12,18 @@ function Expect-Failure([scriptblock]$Action, [string]$Message) {
     if (-not $failed) { throw ('Expected failure: '+$Message) }
 }
 try {
+    . (Join-Path $repository 'release\local-update-support.ps1')
+    $localPayload=Join-Path $testRoot 'local-payload'
+    $localTarget=Join-Path $testRoot 'local-target'
+    foreach($base in @($localPayload,$localTarget)){
+        New-Item -ItemType Directory -Path (Join-Path $base 'desktop-runtime') -Force|Out-Null
+        $label=if($base -eq $localPayload){'new'}else{'old'}
+        foreach($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','desktop-client-info.json','desktop-runtime/runtime-fixture.txt')){[IO.File]::WriteAllText((Join-Path $base $name),$label)}
+    }
+    if(-not(Update-HamsterLocalRelease $localTarget $localPayload)){throw 'Idle local release update was skipped.'}
+    foreach($name in @('hamster-toolbox.exe','hamster-toolbox-desktop.exe','desktop-client-info.json','desktop-runtime/runtime-fixture.txt')){if([IO.File]::ReadAllText((Join-Path $localTarget $name)) -ne 'new'){throw 'Local launchers and runtime were not updated together.'}}
+    $localPrevious=@(Get-ChildItem (Join-Path $localTarget 'work') -Directory|ForEach-Object {Join-Path $_.FullName 'previous'})
+    if($localPrevious.Count -ne 1 -or [IO.File]::ReadAllText((Join-Path $localPrevious[0] 'hamster-toolbox.exe')) -ne 'old'){throw 'Previous local release was not preserved.'}
     . (Join-Path $repository 'release\windows-icon-support.ps1')
     $iconFixture=Join-Path $testRoot 'desktop-icon.exe'
     Copy-Item -LiteralPath (Get-Command powershell.exe -ErrorAction Stop).Source -Destination $iconFixture

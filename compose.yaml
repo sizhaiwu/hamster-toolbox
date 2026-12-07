@@ -1,0 +1,34 @@
+services:
+  toolbox:
+    image: hamster-toolbox:local
+    pull_policy: build
+    build:
+      context: .
+    init: true
+    restart: unless-stopped
+    ports:
+      # The session URL is a local-owner credential. Do not publish publicly.
+      - "127.0.0.1:8790:8790"
+    environment:
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - toolbox_data:/data
+      - toolbox_files:/workspace
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  toolbox_data:
+  toolbox_files:

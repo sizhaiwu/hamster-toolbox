@@ -13,12 +13,13 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
 
 func cliMain(args []string) int {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	return runCLI(ctx, args, os.Stdin, os.Stdout, os.Stderr)
 }

@@ -116,13 +116,7 @@ func (s *server) serverSocket(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				timer := time.AfterFunc(15*time.Second, func() { m.drop(t) })
-				e = t.shell.WindowChange(q.Rows, q.Cols)
-				if e == nil {
-					t.mu.Lock()
-					t.cols = q.Cols
-					t.rows = q.Rows
-					t.mu.Unlock()
-				}
+				e = t.resize(q.Cols, q.Rows)
 				timer.Stop()
 				if e != nil {
 					return
