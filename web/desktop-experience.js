@@ -3,7 +3,15 @@
  const bridge=window.hamsterDesktop;if(!bridge)return;
  bridge.terminalFocus?.(false).catch(()=>{});
  let settings={},saving=false,lastWorkspace='',workspaceTimer,findOpen=false,foreground=true;
- const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
+ function copy(node,source,values={}){
+  if(window.hamsterPresentation)window.hamsterPresentation.setText(node,source,values);
+  else node.textContent=source.replace(/\{([a-z]+)\}/g,(token,key)=>values[key]??token);
+ }
+ function copyAttribute(node,name,source){
+  if(window.hamsterPresentation)window.hamsterPresentation.setAttribute(node,name,source);
+  else node.setAttribute(name,source);
+ }
+ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)copy(n,text);if(cls)n.className=cls;return n};
  const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;return b};
 
  const panel=node('section',undefined,'desktop-options');panel.id='desktopExperienceSettings';panel.append(node('strong','桌面窗口'));
@@ -16,23 +24,41 @@
  panel.append(node('small','工作区只记住页面、目录和编辑文件位置。笔记仍需解锁；未保存内容请先保存。'));
  const settingsMessage=node('small');settingsMessage.setAttribute('role','status');panel.append(settingsMessage,button('桌面快捷键',showHelp));
  function sync(value){settings=value;for(const [key,input]of Object.entries(controls)){if(input.type==='checkbox')input.checked=Boolean(value[key]);else input.value=String(value[key]);input.disabled=saving}window.toolboxDesktopBackgroundSaving=settings.backgroundSaving&&(!foreground||document.hidden)}
- async function save(change){if(saving)return;const before=settings;saving=true;sync(before);settingsMessage.textContent='正在保存…';try{sync(await bridge.saveSettings(change));settingsMessage.textContent='已自动保存'}catch(error){sync(before);settingsMessage.textContent='保存失败：'+error.message}finally{saving=false;sync(settings)}}
+ async function save(change){if(saving)return;const before=settings;saving=true;sync(before);copy(settingsMessage,'正在保存…');try{sync(await bridge.saveSettings(change));copy(settingsMessage,'已自动保存')}catch(error){sync(before);copy(settingsMessage,'保存失败：{error}',{error:error.message})}finally{saving=false;sync(settings)}}
  let helper;
- function showHelp(){if(!helper){helper=node('dialog',undefined,'desktop-help');helper.append(node('h2','桌面快捷键'));const table=node('table');for(const [label,key]of [['放大界面','Ctrl + +'],['缩小界面','Ctrl + -'],['恢复默认缩放','Ctrl + 0'],['查找当前页面','Ctrl + F'],['刷新页面','F5 / Ctrl + R'],['全屏 / 退出全屏','F11'],['快捷键说明','F1'],['视频：暂停 / 快进退','空格 / ← →'],['视频：音量 / 静音 / 全屏','↑ ↓ / M / F'],['图片：旋转 / 适应窗口','R / Shift+R / 0'],['关闭查找栏 / 弹窗','Esc']]){const row=node('tr');row.append(node('td',label),node('td',key));table.append(row)}helper.append(table,button('关闭',()=>helper.close()));document.body.append(helper)}if(!helper.open)helper.showModal()}
- const find=node('div',undefined,'desktop-find');find.hidden=true;find.setAttribute('role','search');const term=node('input');term.type='text';term.autocomplete='off';term.spellcheck=false;term.placeholder='查找当前页面，Enter 查找';term.setAttribute('aria-label','查找当前页面');const count=node('small','Enter 查找');
+ const shortcuts=[
+  ['放大界面','Ctrl + +'],['缩小界面','Ctrl + -'],['恢复默认缩放','Ctrl + 0'],
+  ['查找当前页面','Ctrl + F'],['刷新页面','F5 / Ctrl + R'],['全屏 / 退出全屏','F11'],['快捷键说明','F1'],
+  ['视频：暂停 / 快进退','空格 / ← →'],['视频：音量 / 静音 / 全屏','↑ ↓ / M / F'],
+  ['图片：旋转 / 适应窗口','R / Shift+R / 0'],['关闭查找栏 / 弹窗','Esc']
+ ];
+ function showHelp(){
+  if(!helper){
+   helper=node('dialog',undefined,'desktop-help');helper.append(node('h2','桌面快捷键'));
+   const table=node('table');
+   for(const [label,key]of shortcuts){
+    const row=node('tr');row.append(node('td',label),node('td',key));table.append(row);
+   }
+   helper.append(table,button('关闭',()=>helper.close()));document.body.append(helper);
+  }
+  if(!helper.open)helper.showModal();
+ }
+ const find=node('div',undefined,'desktop-find');find.hidden=true;find.setAttribute('role','search');const term=node('input');term.type='text';term.autocomplete='off';term.spellcheck=false;
+ copyAttribute(term,'placeholder','查找当前页面，Enter 查找');copyAttribute(term,'aria-label','查找当前页面');
+ const count=node('small','Enter 查找');
  let findRevision=0,findComposing=false,findWantedFocus=false;
  const cancelSearch=()=>{findRevision++};
  const retainFindFocus=()=>{if(findOpen&&findWantedFocus&&!findComposing&&document.activeElement!==term){const start=term.selectionStart,end=term.selectionEnd;term.focus({preventScroll:true});if(start!==null&&end!==null)term.setSelectionRange(start,end)}};
  const search=async forward=>{
   if(!findOpen||findComposing)return;const revision=++findRevision,text=term.value;
-  try{if(text.trim()){await bridge.find(text,forward,revision)}else{await bridge.stopFind();if(revision===findRevision)count.textContent='0 / 0'}}
-  catch(error){if(findOpen&&revision===findRevision)count.textContent=error.message}
+  try{if(text.trim()){await bridge.find(text,forward,revision)}else{await bridge.stopFind();if(revision===findRevision)copy(count,'0 / 0')}}
+  catch(error){if(findOpen&&revision===findRevision)copy(count,error.message)}
   if(revision===findRevision)retainFindFocus();
  };
  // Native find moves Chromium's selection/focus. Never call it (including
  // stopFindInPage) while the user is typing or selecting an IME candidate.
  // Enter/buttons explicitly submit the completed query instead.
- const queryChanged=()=>{cancelSearch();count.textContent='Enter 查找'};
+ const queryChanged=()=>{cancelSearch();copy(count,'Enter 查找')};
  const closeFind=()=>{cancelSearch();find.hidden=true;findOpen=false;findComposing=false;findWantedFocus=false;bridge.stopFind().catch(()=>{})};
  find.append(term,count,button('查找',()=>search(true)),button('上一处',()=>search(false)),button('下一处',()=>search(true)),button('关闭',closeFind));document.body.append(find);
  term.onfocus=()=>{findWantedFocus=true};
@@ -44,9 +70,9 @@
  window.addEventListener('blur',()=>{findWantedFocus=false});
  function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]')].at(-1);(modal||document.body).append(find);const selectText=!findOpen||document.activeElement!==term;find.hidden=false;findOpen=true;findWantedFocus=true;term.focus();if(selectText)term.select()}
  bridge.onChange(sync);bridge.onCommand(command=>{
-  if(command.action==='settings'){document.getElementById('openGeneralSettings')?.click();document.getElementById('generalTabPlayback')?.click()}
+ if(command.action==='settings')document.getElementById('openGeneralSettings')?.click();
   if(command.action==='find')showFind();if(command.action==='shortcuts')showHelp();
-  if(command.action==='find-result'&&findOpen&&!findComposing&&(command.revision===undefined||command.revision===findRevision)){count.textContent=command.activeMatchOrdinal+' / '+command.matches;retainFindFocus()}
+  if(command.action==='find-result'&&findOpen&&!findComposing&&(command.revision===undefined||command.revision===findRevision)){copy(count,'{match} / {total}',{match:command.activeMatchOrdinal,total:command.matches});retainFindFocus()}
   if(command.action==='background'){foreground=false;window.toolboxDesktopBackgroundSaving=Boolean(command.saving);window.dispatchEvent(new Event('hamster-desktop-background'));captureWorkspace()}
   if(command.action==='foreground'){foreground=true;window.toolboxDesktopBackgroundSaving=false;window.dispatchEvent(new Event('hamster-desktop-foreground'))}
  });
@@ -61,7 +87,7 @@
  const targetFor=event=>event.target.closest?.('#entries,#Root,#ArchiveExtras,#form');
  document.addEventListener('dragover',event=>{if(!event.dataTransfer?.types?.includes('Files'))return;const target=targetFor(event);if(!target)return;if(target.closest('#entries')&&!window.toolboxDesktopWorkspace)return;event.preventDefault();event.dataTransfer.dropEffect=event.shiftKey?'move':'copy';dragTarget?.classList.remove('desktop-drop-target');dragTarget=target;target.classList.add('desktop-drop-target')},true);
  document.addEventListener('dragleave',event=>{if(!event.relatedTarget){dragTarget?.classList.remove('desktop-drop-target');dragTarget=null}},true);
- document.addEventListener('drop',async event=>{dragTarget?.classList.remove('desktop-drop-target');dragTarget=null;if(!event.dataTransfer?.files?.length)return;const target=targetFor(event);if(!target)return;event.preventDefault();event.stopImmediatePropagation();const files=Array.from(event.dataTransfer.files),shiftKey=event.shiftKey;try{const items=await bridge.droppedPaths(files);if(target.closest('#entries'))window.dispatchEvent(new CustomEvent('hamster-desktop-drop',{detail:{items,shiftKey}}));else{const input=target.closest('#ArchiveExtras')||document.getElementById('Root');if(!input||input.disabled)throw Error('当前工具暂不能修改路径');if(input.id==='ArchiveExtras')input.value=[input.value,...items.filter(i=>!i.Dir).map(i=>i.Path)].filter(Boolean).join('\n');else{if(items.length!==1)throw Error('输入目录一次只接收一个文件夹或文件');const item=items[0];input.value=item.Dir?item.Path:item.Path.slice(0,Math.max(item.Path.lastIndexOf('\\'),item.Path.lastIndexOf('/'))+1)}input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();settingsMessage.textContent='已填写拖入路径，请扫描预览后执行。';window.dispatchEvent(new CustomEvent('hamster-desktop-path',{detail:input.id==='ArchiveExtras'?'已加入附加文件。':'已填写输入目录；拖入文件时使用其所在目录，请扫描预览核对范围。'}))}}catch(error){showError(error.message)}},true);
- function showError(message){const d=node('dialog',undefined,'desktop-help');d.append(node('h3','拖入文件'),node('p',message),button('关闭',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()}
- bridge.settings().then(value=>{sync(value);const host=document.getElementById('generalStartup');if(host)host.append(panel);queueWorkspace()}).catch(()=>{});
+ document.addEventListener('drop',async event=>{dragTarget?.classList.remove('desktop-drop-target');dragTarget=null;if(!event.dataTransfer?.files?.length)return;const target=targetFor(event);if(!target)return;event.preventDefault();event.stopImmediatePropagation();const files=Array.from(event.dataTransfer.files),shiftKey=event.shiftKey;try{const items=await bridge.droppedPaths(files);if(target.closest('#entries'))window.dispatchEvent(new CustomEvent('hamster-desktop-drop',{detail:{items,shiftKey}}));else{const input=target.closest('#ArchiveExtras')||document.getElementById('Root');if(!input||input.disabled)throw Error('当前工具暂不能修改路径');if(input.id==='ArchiveExtras')input.value=[input.value,...items.filter(i=>!i.Dir).map(i=>i.Path)].filter(Boolean).join('\n');else{if(items.length!==1)throw Error('输入目录一次只接收一个文件夹或文件');const item=items[0];input.value=item.Dir?item.Path:item.Path.slice(0,Math.max(item.Path.lastIndexOf('\\'),item.Path.lastIndexOf('/'))+1)}input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();copy(settingsMessage,'已填写拖入路径，请扫描预览后执行。');window.dispatchEvent(new CustomEvent('hamster-desktop-path',{detail:input.id==='ArchiveExtras'?'已加入附加文件。':'已填写输入目录；拖入文件时使用其所在目录，请扫描预览核对范围。'}))}}catch(error){showError(error.message)}},true);
+ function showError(message){const d=node('dialog',undefined,'desktop-help'),detail=node('p');copy(detail,message);d.append(node('h3','拖入文件'),detail,button('关闭',()=>d.close()));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()}
+ bridge.settings().then(value=>{sync(value);const host=document.getElementById('generalWindow');if(host)host.append(panel);queueWorkspace()}).catch(()=>{});
 })();

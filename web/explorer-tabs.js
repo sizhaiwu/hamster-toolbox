@@ -31,32 +31,33 @@ function allowedLocation(location){
 function restoreHistoryLocation(value){
   const result={root:value.root,path:value.path,offset:Number.isInteger(value.offset)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,value.offset)):0,scroll:Number.isFinite(value.scroll)?Math.max(0,Math.min(20000000,value.scroll)):0};
   if(typeof value.search==='string')result.search=value.search.slice(0,256);
-  if(['name','modified','size'].includes(value.sort))result.sort=value.sort;
+  result.recursive=value.recursive===true;
+  if(validExplorerSort(value.sort))result.sort=value.sort;
   if(['asc','desc'].includes(value.order))result.order=value.order;
-  if(['grid','list'].includes(value.view))result.view=value.view;
+  if(validExplorerLayout(value.view))result.view=value.view;
   if([50,100,200,500,1000].includes(value.pageSize))result.pageSize=value.pageSize;
   return result;
 }
 function newTabState(location={root,path}){
-  return {id:tabID(),root:location.root,path:location.path,back:[],forward:[],search:'',sort:defaultSort,order:defaultOrder,view,offset:0,scroll:0};
+  return {id:tabID(),root:location.root,path:location.path,back:[],forward:[],search:'',recursive:false,sort:defaultSort,order:defaultOrder,view,offset:0,scroll:0};
 }
 function rememberTab(){
   const tab=activeTab();if(!tab)return;
   const scroll=scrollRestorePending?.tab===activeFileTab?scrollRestorePending.value:loading?tab.scroll:Math.max(0,window.scrollY||0);
   if(!loading)captureDirectorySelection(tab);
-  Object.assign(tab,{root,path,back:history.slice(-maxTabHistory),forward:future.slice(-maxTabHistory),search:$('search').value.slice(0,256),sort:$('sort').value,order:$('order').value,view,offset,scroll});
+  Object.assign(tab,{root,path,back:history.slice(-maxTabHistory),forward:future.slice(-maxTabHistory),search:$('search').value.slice(0,256),recursive:$('searchRecursive').checked,sort:sortKey,order:sortOrder,view,offset,scroll});
 }
 let serverWorkspaceTimer;
 function persistTabs(flush=false){
   if(!activeFileTab)return;
   if(window.hamsterDesktop)window.dispatchEvent(new Event('hamster-desktop-workspace'));
   try{
-    const saved=fileTabs.map(({id,root,path,back,forward,search,sort,order,view,offset,scroll})=>({id,root,path,back,forward,search,sort,order,view,offset,scroll}));
+    const saved=fileTabs.map(({id,root,path,back,forward,search,recursive,sort,order,view,offset,scroll})=>({id,root,path,back,forward,search,recursive,sort,order,view,offset,scroll}));
     let value=JSON.stringify({version:1,active:activeFileTab,tabs:saved});
     if(value.length>1024*1024)value=JSON.stringify({version:1,active:activeFileTab,tabs:saved.map(tab=>({...tab,back:[],forward:[]}))});
     tabStorage().setItem(workspaceKey(),value);workspaceStorageOK=true;
     if(local&&window.toolboxSettings?.RestoreTabs&&!window.toolboxDesktopMedia?.standalone){
-      const workspace={version:1,active:activeFileTab,tabs:saved.map(({id,root,path,search,sort,order,view,offset,scroll})=>({id,root,path,search,sort,order,view,offset,scroll}))};clearTimeout(serverWorkspaceTimer);
+      const workspace={version:1,active:activeFileTab,tabs:saved.map(({id,root,path,search,recursive,sort,order,view,offset,scroll})=>({id,root,path,search,recursive,sort,order,view,offset,scroll}))};clearTimeout(serverWorkspaceTimer);
       if(flush){fetch(endpoint('api/preferences'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify({workspace}),keepalive:true}).catch(()=>{})}
       else serverWorkspaceTimer=setTimeout(()=>savePreferences({workspace}),300);
     }
@@ -79,9 +80,10 @@ function restoreTabs(){
           tab.back=Array.isArray(item.back)?item.back.filter(allowedLocation).slice(-maxTabHistory).map(restoreHistoryLocation):[];
           tab.forward=Array.isArray(item.forward)?item.forward.filter(allowedLocation).slice(-maxTabHistory).map(restoreHistoryLocation):[];
           tab.search=typeof item.search==='string'?item.search.slice(0,256):'';
-          tab.sort=['name','modified','size'].includes(item.sort)?item.sort:'name';
+          tab.recursive=item.recursive===true;
+          tab.sort=validExplorerSort(item.sort)?item.sort:'name';
           tab.order=['asc','desc'].includes(item.order)?item.order:tab.sort==='name'?'asc':'desc';
-          tab.view=item.view==='list'?'list':'grid';
+          tab.view=validExplorerLayout(item.view)?item.view:view;
           tab.offset=Number.isInteger(item.offset)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,item.offset)):0;
           tab.scroll=Number.isFinite(item.scroll)?Math.max(0,Math.min(20000000,item.scroll)):0;
           fileTabs.push(tab);
@@ -105,14 +107,17 @@ function locationDetails(location){
     if(/^[\\/]{2}/.test(location.path)){anchor='\\\\'+parts.slice(0,2).join('\\');folders=parts.slice(2)}
     else{anchor=parts[0]?.toUpperCase()||'';folders=parts.slice(1)}
   }
-  const name=folders.at(-1)||(local?(location.path?(windows?anchor+'\\':'/'):'此电脑'):anchor);
+  const name=folders.at(-1)||(isExplorerNetworkServer(location.path)?parts[0]:local?(location.path?(windows?anchor+'\\':'/'):'此电脑'):anchor);
   const normalized=windows?location.path.replace(/[\\/]+/g,'/').replace(/\/+$/,'').toLowerCase():location.path.replace(/\/+$/,'')||'/';
   return {name,anchor,parents:folders.slice(0,-1),key:JSON.stringify([location.root||'',normalized]),title:local?(location.path||'此电脑'):anchor+(location.path?'/'+location.path:''),windows};
 }
-function locationDisplay(location,peers){
+function locationDisplay(location,peers,{showDuplicateDrive=false}={}){
   const current=locationDetails(location),nameKey=name=>current.windows?name.toLowerCase():name;
   const matches=peers.map(locationDetails).filter(item=>nameKey(item.name)===nameKey(current.name));
-  if(matches.every(item=>item.key===current.key))return {...current,context:''};
+  if(matches.every(item=>item.key===current.key)){
+    const showDrive=showDuplicateDrive&&matches.length>1&&current.windows&&/^[A-Z]:$/.test(current.anchor);
+    return {...current,context:showDrive?current.anchor:''};
+  }
   const context=(item,depth)=>{
     const parents=item.parents.slice(-depth),tail=depth?parents.join(item.windows?'\\':'/'):'';
     if(!tail)return item.anchor||'此电脑';
@@ -130,7 +135,6 @@ function labelLocation(target,display,prefix=''){
   if(display.context){const context=document.createElement('span');context.className='location-context';context.textContent=display.context;target.append(context)}
   target.title=display.title;
 }
-function tabTitle(tab){const display=locationDisplay(tab,fileTabs);return display.name+(display.context?' · '+display.context:'')}
 function revealActiveFileTab(){
   const strip=$('fileTabs'),current=document.getElementById(activeFileTab);if(!current)return;
   const box=current.parentElement.getBoundingClientRect(),area=strip.getBoundingClientRect();if(box.left<area.left)strip.scrollLeft-=area.left-box.left;else if(box.right>area.right)strip.scrollLeft+=box.right-area.right;
@@ -139,9 +143,14 @@ function renderTabs(){
   const strip=$('fileTabs');strip.replaceChildren();
   for(const tab of fileTabs){
     const wrap=document.createElement('div');wrap.className='browser-tab'+(tab.id===activeFileTab?' active':'');wrap.setAttribute('role','presentation');
-    const display=locationDisplay(tab,fileTabs),label=button('',()=>{if(!navigationSortClickBlocked())switchFileTab(tab.id)},'tab-label');labelLocation(label,display);wrap.classList.toggle('has-location',Boolean(display.context));
+    setExplorerDropFolder(wrap,tab.path,tab.root);
+    const display=locationDisplay(tab,fileTabs,{showDuplicateDrive:true});
+    const title=display.name+(display.context?' · '+display.context:'');
+    const label=button('',()=>{if(!navigationSortClickBlocked())switchFileTab(tab.id)},'tab-label');
+    labelLocation(label,display);wrap.classList.toggle('has-location',Boolean(display.context));
+    if(/^[A-Z]:$/.test(display.context))label.querySelector('.location-context').classList.add('drive-context');
     label.id=tab.id;label.setAttribute('role','tab');label.setAttribute('aria-selected',String(tab.id===activeFileTab));label.setAttribute('aria-controls','entries');label.tabIndex=tab.id===activeFileTab?0:-1;
-    label.setAttribute('aria-label',tabTitle(tab));
+    label.setAttribute('aria-label',title);
     label.onauxclick=e=>{if(e.button===1){e.preventDefault();closeFileTab(tab.id)}};
     label.onkeydown=e=>{
       if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){showFileTabContext(e,tab.id,label);return}
@@ -151,8 +160,8 @@ function renderTabs(){
       if(e.key==='Home')target=fileTabs[0];if(e.key==='End')target=fileTabs.at(-1);
       if(target){e.preventDefault();switchFileTab(target.id).then(()=>document.getElementById(target.id)?.focus())}
     };
-    const close=button('×',()=>closeFileTab(tab.id),'tab-close');close.setAttribute('aria-label','关闭标签页 '+tabTitle(tab));close.title=fileTabs.length===1?'至少保留一个标签页':'关闭标签页';close.disabled=mutating||fileTabs.length===1;label.disabled=mutating;
-    const more=button('···',event=>showFileTabContext(event,tab.id,label),'tab-more');more.title='标签页操作';more.setAttribute('aria-label','标签页操作 '+tabTitle(tab));more.disabled=mutating;
+    const close=button('×',()=>closeFileTab(tab.id),'tab-close');close.setAttribute('aria-label','关闭标签页 '+title);close.title=fileTabs.length===1?'至少保留一个标签页':'关闭标签页';close.disabled=mutating||fileTabs.length===1;label.disabled=mutating;
+    const more=button('···',event=>showFileTabContext(event,tab.id,label),'tab-more');more.title='标签页操作';more.setAttribute('aria-label','标签页操作 '+title);more.disabled=mutating;
     wrap.oncontextmenu=event=>showFileTabContext(event,tab.id,label);
     bindNavigationSort(wrap,'tabs',tab.id,'x',moveFileTab,()=>mutating);
     wrap.append(label,more,close);strip.append(wrap);
@@ -179,12 +188,15 @@ async function closeRelatedFileTabs(id,rightOnly=false){
 async function switchFileTab(id,{remember=true}={}){
   if(mutating){say('请等待当前文件操作结束后再切换标签。',true);return}
   const next=fileTabs.find(tab=>tab.id===id);if(!next)return;
+  if(sizeSaveTimer)saveExplorerSize();
   if(remember)rememberTab();
+  closeExplorerPathMenu();closeExplorerPathEditor();
   clearTimeout(searchTimer);navigationAbort?.abort();requestID++;loading=false;
   for(const dialog of document.querySelectorAll('dialog[open]:not(#taskResultDialog):not(#generalSettingsDialog)'))dialog.close();
   clearViewer();closeNav();selection.clear();selectionMode=false;selectionAnchor='';
   activeFileTab=id;root=next.root;path=next.path;history=[...next.back];future=[...next.forward];view=next.view;offset=next.offset;rows=[];total=0;parent='';
-  $('search').value=next.search;$('sort').value=next.sort;$('order').value=next.order;
+  $('search').value=next.search;$('searchRecursive').checked=next.recursive;sortKey=next.sort;sortOrder=next.order;updateExplorerSearchScope();
+  applyLayoutSnapshot(rememberedLayout(root,path)||{...defaultExplorerLayout(),view,sort:sortKey,order:sortOrder});
   $('location').value=local?path:(boot.Roots.find(item=>item.ID===root)?.Name||'共享目录')+(path?'/'+path:'');
   renderTabs();render();breadcrumb();side();persistTabs();
   const navigationRevision=requestID+1;

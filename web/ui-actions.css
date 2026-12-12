@@ -6,15 +6,10 @@ button#openGeneralSettings.toolbox-settings-entry:hover{background:var(--ui-acce
 button#openGeneralSettings.toolbox-settings-entry .ui-action-icon{width:18px;height:18px}
 .aside-foot>button#openGeneralSettings.toolbox-settings-entry{width:100%;margin-top:12px}
 .sidebar-bottom>button#openGeneralSettings.toolbox-settings-entry{width:100%;margin-top:8px}
-#generalSettingsDialog{width:560px;max-width:calc(100vw - 24px);max-height:85dvh;padding:24px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-surface);color:var(--ui-text);box-shadow:var(--ui-dialog-shadow);font:14px/1.6 var(--ui-font,system-ui);box-sizing:border-box}
 #generalSettingsDialog button{min-height:36px;padding:6px 10px;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-surface);color:var(--ui-text);font:600 calc(14px * var(--user-font-scale,1))/1.5 var(--ui-font,system-ui)}
 #generalSettingsDialog button:hover{background:var(--ui-accent-soft)}
 #generalSettingsDialog input,#generalSettingsDialog select{font-family:var(--ui-font,system-ui);font-weight:400;color:var(--ui-text);background:var(--ui-surface);border-color:var(--ui-line);border-radius:8px}
 #generalSettingsDialog label,#generalSettingsDialog label.check{color:var(--ui-text)}
-#generalSettingsDialog .general-settings-tabs button{min-width:0;white-space:normal;gap:4px;padding:6px 4px;font-size:calc(13px * var(--user-font-scale,1));line-height:1.5}
-#generalSettingsDialog .general-settings-tabs button{background:transparent;border-color:transparent}
-#generalSettingsDialog .general-settings-tabs button[aria-selected=true]{background:var(--ui-surface);border-color:var(--ui-line);color:var(--ui-accent)}
-#generalSettingsDialog .general-settings-tabs .ui-action-icon{width:14px;height:14px}
 .task-row-actions>button.ui-action-button{gap:3px;padding:3px 6px;font-size:13px}
 @media(max-width:760px){.editor-actions .ui-action-icon{width:14px;height:14px}.editor-actions button.ui-action-button{gap:4px}}
-@media(max-width:600px){#generalSettingsDialog{padding:20px}#generalSettingsDialog .general-settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}#generalSettingsDialog .general-settings-tabs button{min-width:0;white-space:normal;padding:7px 5px;font-size:calc(13px * var(--user-font-scale,1))}#generalSettingsDialog :is(input:not([type=checkbox]),select){font-size:max(16px,calc(15px * var(--user-font-scale,1)))!important}}
+@media(max-width:600px){#generalSettingsDialog :is(input:not([type=checkbox]),select){font-size:max(16px,calc(15px * var(--user-font-scale,1)))!important}}

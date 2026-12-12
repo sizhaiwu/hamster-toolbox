@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -70,6 +71,21 @@ func (s *server) desktopCanExit() bool {
 	r.taskDispatchMu.Lock()
 	defer r.taskDispatchMu.Unlock()
 	return r.allTasksIdle() && r.desktopBackgroundIdle()
+}
+
+func (s *server) prepareDesktopUpdate(explicit bool, clientPID uint32) error {
+	if s.applicationUpdates != nil {
+		err := s.applicationUpdates.launchOnExit(explicit, clientPID)
+		if err != nil && !explicit {
+			s.applicationUpdates.recordLaunchFailure(err)
+			return nil
+		}
+		return err
+	}
+	if explicit {
+		return errors.New("此启动方式不支持安装升级包")
+	}
+	return nil
 }
 func (s *server) beginDesktopExit() bool {
 	r := s.taskRoot()

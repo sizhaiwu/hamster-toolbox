@@ -23,7 +23,7 @@ func (s *server) httpHandler() *http.ServeMux {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		p := r.URL.Path
-		serverAsset := p == "/docker.html" || p == "/docker.js" || p == "/docker-workbench.js" || p == "/docker-container.js" || p == "/docker-inspector.js" || p == "/docker-advanced.js" || p == "/docker-discovery.js" || p == "/docker.css" || p == "/servers.html" || p == "/servers.js" || p == "/servers.css" || p == "/server-terminal.js" || p == "/server-terminal.css" || p == "/file-code-editor.js"
+		serverAsset := workspacePresentationAsset(strings.TrimPrefix(p, "/")) || p == "/docker.html" || p == "/docker.js" || p == "/docker-workbench.js" || p == "/docker-container.js" || p == "/docker-inspector.js" || p == "/docker-advanced.js" || p == "/docker-discovery.js" || p == "/docker.css" || p == "/servers.html" || p == "/servers.js" || p == "/servers.css" || p == "/server-terminal.js" || p == "/server-terminal.css" || p == "/file-code-editor.js"
 		if p == "/" {
 			if r.URL.Query().Get("session") != s.token {
 				http.Error(w, "请使用程序启动时提供的链接", 403)
@@ -66,6 +66,10 @@ func (s *server) httpHandler() *http.ServeMux {
 			w.Header().Set("Content-Type", brandType)
 		} else {
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		}
+		if strings.HasSuffix(p, ".html") {
+			b = workspacePresentationHTML(s.dataDir, b)
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		w.Write(b)
 	})

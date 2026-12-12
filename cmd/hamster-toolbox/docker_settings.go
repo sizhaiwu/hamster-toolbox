@@ -206,11 +206,13 @@ func (m *dockerManager) settingsAPI(w http.ResponseWriter, r *http.Request, owne
 		probeErr := e.json(probe, "GET", "/info", nil, &info, false)
 		cancel()
 		notice := ""
+		noticeDetail := ""
 		if probeErr != nil {
 			notice = "引擎暂不可用，仍可恢复配置后重启。"
 		}
 		if invalid {
-			notice = "无法读取现有配置，已禁止保存覆盖；可恢复上次备份或在原生设置修复：" + readError.Error()
+			noticeDetail = readError.Error()
+			notice = "无法读取现有配置，已禁止保存覆盖；可恢复上次备份或在原生设置修复：" + noticeDetail
 		}
 		storage := ""
 		if info != nil {
@@ -227,7 +229,7 @@ func (m *dockerManager) settingsAPI(w http.ResponseWriter, r *http.Request, owne
 			}
 		}
 		_, backupErr := access.read(access.filename + ".hamster-backup")
-		send(w, map[string]any{"Settings": current, "File": access.filename, "Storage": storage, "Desktop": desktop, "HasBackup": backupErr == nil, "Notice": notice, "Invalid": invalid, "RequiresRestart": true})
+		send(w, map[string]any{"Settings": current, "File": access.filename, "Storage": storage, "Desktop": desktop, "HasBackup": backupErr == nil, "Notice": notice, "NoticeDetail": noticeDetail, "Invalid": invalid, "RequiresRestart": true})
 		return
 	}
 	if q.Action == "engine-restart" {

@@ -122,7 +122,49 @@ func BrowserFragmentedMP4(input *os.File) bool {
 	return false
 }
 
-func StreamBrowserMedia(ctx context.Context, program string, input *os.File, info BrowserMediaInfo, start float64, forceConvert bool, output io.Writer) error {
+type BrowserPlaybackMode string
+
+const (
+	BrowserPlaybackAuto         BrowserPlaybackMode = "auto"
+	BrowserPlaybackConvert      BrowserPlaybackMode = "convert"
+	BrowserPlaybackLow360       BrowserPlaybackMode = "low-360"
+	BrowserPlaybackLowBandwidth BrowserPlaybackMode = "low"
+	BrowserPlaybackLow720       BrowserPlaybackMode = "low-720"
+)
+
+func (mode BrowserPlaybackMode) Valid() bool {
+	return mode == BrowserPlaybackAuto || mode == BrowserPlaybackConvert || mode.LowBandwidth()
+}
+
+func (mode BrowserPlaybackMode) LowBandwidth() bool {
+	return mode == BrowserPlaybackLow360 || mode == BrowserPlaybackLowBandwidth || mode == BrowserPlaybackLow720
+}
+
+func (mode BrowserPlaybackMode) lowBandwidthProfile() (width, height, videoKbps, audioKbps int) {
+	switch mode {
+	case BrowserPlaybackLow360:
+		return 640, 360, 300, 48
+	case BrowserPlaybackLow720:
+		return 1280, 720, 1000, 96
+	default:
+		return 854, 480, 500, 64
+	}
+}
+
+func (mode BrowserPlaybackMode) lowBandwidthEncoderArgs() []string {
+	width, height, videoKbps, audioKbps := mode.lowBandwidthProfile()
+	scale := fmt.Sprintf("scale=w='min(%d,iw)':h='min(%d,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", width, height)
+	videoRate := strconv.Itoa(videoKbps) + "k"
+	return []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
+		"-crf", "26", "-maxrate", videoRate, "-bufsize", videoRate, "-pix_fmt", "yuv420p",
+		"-vf", scale, "-fpsmax", "24", "-threads", "2", "-g", "24",
+		"-c:a", "aac", "-b:a", strconv.Itoa(audioKbps) + "k", "-ac", "1"}
+}
+
+func StreamBrowserMedia(ctx context.Context, program string, input *os.File, info BrowserMediaInfo, start float64, mode BrowserPlaybackMode, output io.Writer) error {
+	if !mode.Valid() {
+		return errors.New("播放模式无效")
+	}
 	if start < 0 || math.IsNaN(start) || math.IsInf(start, 0) {
 		return errors.New("播放时间无效")
 	}
@@ -132,22 +174,31 @@ func StreamBrowserMedia(ctx context.Context, program string, input *os.File, inf
 	args := browserSafeInputArgs()
 	// Allow a short startup buffer, then read near playback speed instead of
 	// decoding the entire file at maximum speed while other media needs CPU/I/O.
-	args = append(args, "-readrate", "1.15", "-readrate_initial_burst", "3")
+	if mode.LowBandwidth() {
+		// A little extra buffer helps a mobile connection recover from jitter.
+		args = append(args, "-readrate", "1.35", "-readrate_initial_burst", "5")
+	} else {
+		args = append(args, "-readrate", "1.15", "-readrate_initial_burst", "3")
+	}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	args = append(args, "-i", "fd:", "-map", "0:v:0?", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
-	if info.CopyVideo() && !forceConvert {
-		args = append(args, "-c:v", "copy")
+	if mode.LowBandwidth() {
+		args = append(args, mode.lowBandwidthEncoderArgs()...)
 	} else {
-		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", "-threads", "2", "-g", "60")
+		if info.CopyVideo() && mode == BrowserPlaybackAuto {
+			args = append(args, "-c:v", "copy")
+		} else {
+			args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", "-threads", "2", "-g", "60")
+		}
+		if info.AudioCodec == "aac" && info.AudioChannels <= 2 && mode == BrowserPlaybackAuto {
+			args = append(args, "-c:a", "copy", "-bsf:a", "aac_adtstoasc")
+		} else {
+			args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
+		}
 	}
-	if info.AudioCodec == "aac" && info.AudioChannels <= 2 && !forceConvert {
-		args = append(args, "-c:a", "copy", "-bsf:a", "aac_adtstoasc")
-	} else {
-		args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
-	}
-	args = append(args, "-avoid_negative_ts", "make_zero", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "1000000", "-f", "mp4", "pipe:1")
+	args = append(args, "-avoid_negative_ts", "make_zero", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "1000000", "-flush_packets", "1", "-f", "mp4", "pipe:1")
 	cmd := exec.CommandContext(ctx, program, args...)
 	hideWindow(cmd)
 	cmd.Stdin = input
@@ -164,4 +215,35 @@ func StreamBrowserMedia(ctx context.Context, program string, input *os.File, inf
 		return fmt.Errorf("兼容播放失败：%w %s", err, stderr.String())
 	}
 	return nil
+}
+
+// BrowserHLSSegment encodes a short, independently playable MPEG-TS segment.
+// Only the already-open file is inherited, as with the streaming MP4 path.
+func BrowserHLSSegment(ctx context.Context, program string, input *os.File, start, duration float64, mode BrowserPlaybackMode) ([]byte, error) {
+	if !mode.LowBandwidth() || start < 0 || start > 7*24*3600 || math.IsNaN(start) || !(duration > 0 && duration <= 7) {
+		return nil, errors.New("播放分段无效")
+	}
+	if _, err := input.Seek(0, 0); err != nil {
+		return nil, err
+	}
+	args := append(browserSafeInputArgs(), "-ss", strconv.FormatFloat(start, 'f', 3, 64), "-i", "fd:",
+		"-t", strconv.FormatFloat(duration, 'f', 3, 64), "-map", "0:v:0", "-map", "0:a:0?",
+		"-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	args = append(args, mode.lowBandwidthEncoderArgs()...)
+	args = append(args, "-avoid_negative_ts", "make_zero", "-muxdelay", "0", "-f", "mpegts", "pipe:1")
+	cmd := exec.CommandContext(ctx, program, args...)
+	hideWindow(cmd)
+	cmd.Stdin = input
+	out, stderr := &thumbnailBuffer{limit: 4 << 20}, &thumbnailBuffer{limit: 4096}
+	cmd.Stdout, cmd.Stderr = out, stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("无法生成低带宽播放分段：%w %s", err, stderr.String())
+	}
+	if out.Len() == 0 || out.Len() == out.limit {
+		return nil, errors.New("低带宽播放分段大小无效")
+	}
+	return out.Bytes(), nil
 }

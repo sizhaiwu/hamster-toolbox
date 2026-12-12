@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -47,6 +49,94 @@ func TestBrowserNaturalOrderingAndDirection(t *testing.T) {
 	// Numeric runs are compared without overflowing a machine integer.
 	if !toolbox.BrowserNameLess("file9.jpg", "file10000000000000000000000000000.jpg") {
 		t.Fatal("long numeric names")
+	}
+}
+
+func TestBrowserMetadataOrdering(t *testing.T) {
+	older, newer := time.Unix(1000, 0), time.Unix(2000, 0)
+	for _, test := range []struct {
+		key, nameA, nameB string
+		kindA, kindB      string
+		metaA, metaB      *browserSortMetadata
+	}{
+		{key: "type", nameA: "z.mp3", nameB: "a.png", kindA: "audio", kindB: "image"},
+		{key: "extension", nameA: "z.GIF", nameB: "a.webp"},
+		{key: "created", nameA: "z", nameB: "a", metaA: &browserSortMetadata{Created: &older}, metaB: &browserSortMetadata{Created: &newer}},
+		{key: "attributes", nameA: "z", nameB: "a", metaA: &browserSortMetadata{}, metaB: &browserSortMetadata{Attributes: browserAttributeReadOnly | browserAttributeHidden}},
+		{key: "image-size", nameA: "z.png", nameB: "a.png", metaA: &browserSortMetadata{Width: 20, Height: 5}, metaB: &browserSortMetadata{Width: 16, Height: 16}},
+	} {
+		for _, order := range []string{"asc", "desc"} {
+			entries := []browserEntry{{Name: test.nameB, Kind: test.kindB, SortMetadata: test.metaB}, {Name: test.nameA, Kind: test.kindA, SortMetadata: test.metaA}, {Name: "folder", Dir: true}}
+			unknownLast := test.key == "created" || test.key == "image-size"
+			if unknownLast {
+				entries = append(entries, browserEntry{Name: "unknown"})
+			}
+			sortBrowserEntries(entries, test.key, order)
+			first := test.nameA
+			if order == "desc" {
+				first = test.nameB
+			}
+			if !entries[0].Dir || entries[1].Name != first || unknownLast && entries[len(entries)-1].Name != "unknown" {
+				t.Fatal(test.key, order, entries)
+			}
+		}
+	}
+	if browserSortExtension(browserEntry{Name: ".env"}) != "" {
+		t.Fatal("a leading dot is not an extension")
+	}
+}
+
+func TestBrowserImageSortBeforePagination(t *testing.T) {
+	dir := t.TempDir()
+	for width := 1; width <= 52; width++ {
+		file, err := os.Create(filepath.Join(dir, fmt.Sprintf("%02d.png", 53-width)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(file, image.NewGray(image.Rect(0, 0, width, 1))); err != nil {
+			file.Close()
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "00.png"), []byte("damaged image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	for _, test := range []struct {
+		offset, firstWidth int
+		order              string
+	}{{0, 1, "asc"}, {50, 51, "asc"}, {50, 2, "desc"}} {
+		w := explorerSettingsRequest(b, "list", map[string]any{"Path": dir, "Sort": "image-size", "Order": test.order, "PageSize": 50, "Offset": test.offset}, true)
+		var page struct {
+			Entries []browserEntry
+			Total   int
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != 53 || len(page.Entries) == 0 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		first := page.Entries[0]
+		if first.SortMetadata == nil || first.SortMetadata.Width != test.firstWidth || first.Version == "" {
+			t.Fatal(test, first)
+		}
+		if test.offset == 50 && page.Entries[2].Name != "00.png" {
+			t.Fatal("unknown image dimensions must remain at the end", page.Entries)
+		}
+	}
+	scope, err := toolbox.NewBrowserScope(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("POST", "/files/api/list", nil)
+	shared, err := b.readDirectoryListing(request, scope.Root, scope, "", false, false, false, false, "image-size")
+	if err != nil || len(shared) != 53 {
+		t.Fatal(len(shared), err)
+	}
+	sortBrowserEntries(shared, "image-size", "asc")
+	if shared[0].Path != "52.png" || shared[0].SortMetadata == nil || shared[0].SortMetadata.Width != 1 {
+		t.Fatal("shared sorting must retain relative paths and actual dimensions", shared[0])
 	}
 }
 

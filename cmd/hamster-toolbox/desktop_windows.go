@@ -186,6 +186,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 		}
 		// Recheck after the modal: another browser tab may have started a task.
 		if s.beginDesktopExit() {
+			_ = s.prepareDesktopUpdate(false, 0)
 			desktopCall("DestroyWindow", hwnd)
 		} else {
 			desktopMessage(hwnd, "有新任务正在执行，请先完成或取消。", 0x40)

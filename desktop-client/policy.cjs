@@ -29,4 +29,5 @@ function trayAddress(address,destination){
  if(!Object.hasOwn(paths,destination)||base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.username||base.password||!/^[a-f0-9]{32,128}$/.test(base.searchParams.get('session')||''))throw Error('托盘入口无效');
  const target=new URL(paths[destination],base);target.searchParams.set('session',base.searchParams.get('session'));return target.href;
 }
-module.exports={samePage,windowBounds,displayBounds,trustedPage,launchArguments,navigationAllowed,externalAllowed,dockerExternalAllowed,webPreferences,permissionAllowed,trayAddress};
+function validExplorerSort(value){return ['name','modified','type','size','created','extension','attributes','image-size'].includes(value)}
+module.exports={samePage,windowBounds,displayBounds,trustedPage,launchArguments,navigationAllowed,externalAllowed,dockerExternalAllowed,webPreferences,permissionAllowed,trayAddress,validExplorerSort};

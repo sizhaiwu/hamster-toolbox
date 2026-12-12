@@ -114,6 +114,7 @@ type browserMediaState struct {
 	info                              *browserMediaCache[toolbox.BrowserMediaInfo]
 	thumbnails, images                *browserMediaCache[[]byte]
 	hover                             *browserMediaCache[[]byte]
+	hls                               *browserMediaCache[[]byte]
 }
 
 func (b *fileBrowser) mediaState() *browserMediaState {
@@ -123,6 +124,7 @@ func (b *fileBrowser) mediaState() *browserMediaState {
 		b.media = &browserMediaState{probeSlots: make(chan struct{}, 2), playSlots: make(chan struct{}, 2), imageSlots: make(chan struct{}, 2), info: newBrowserMediaCache[toolbox.BrowserMediaInfo](1024, 1024), thumbnails: newBrowserMediaCache[[]byte](128, 16<<20), images: newBrowserMediaCache[[]byte](12, 32<<20)}
 		b.media.hoverSlots = make(chan struct{}, 1)
 		b.media.hover = newBrowserMediaCache[[]byte](24, 16<<20)
+		b.media.hls = newBrowserMediaCache[[]byte](48, 24<<20)
 	}
 	return b.media
 }
@@ -227,8 +229,8 @@ func (s *browserStreamWriter) Write(data []byte) (int, error) {
 	return n, err
 }
 func (b *fileBrowser) playBrowserMedia(w http.ResponseWriter, r *http.Request, f *os.File, st os.FileInfo, local bool) {
-	mode := r.URL.Query().Get("mode")
-	if mode != "auto" && mode != "convert" {
+	mode := toolbox.BrowserPlaybackMode(r.URL.Query().Get("mode"))
+	if !mode.Valid() {
 		fail(w, errors.New("播放模式无效"))
 		return
 	}
@@ -245,17 +247,21 @@ func (b *fileBrowser) playBrowserMedia(w http.ResponseWriter, r *http.Request, f
 		fail(w, errors.New("请选择视频文件"))
 		return
 	}
+	state := b.mediaState()
 	if r.Method == "HEAD" {
+		if mode.LowBandwidth() && len(state.playSlots) == cap(state.playSlots) {
+			http.Error(w, "转码繁忙，请关闭其他兼容或低带宽预览后重试", http.StatusTooManyRequests)
+			return
+		}
 		w.Header().Set("Content-Type", "video/mp4")
 		w.Header().Set("Accept-Ranges", "none")
 		return
 	}
-	state := b.mediaState()
 	select {
 	case state.playSlots <- struct{}{}:
 		defer func() { <-state.playSlots }()
 	default:
-		http.Error(w, "兼容播放已达到 2 路，请关闭其他预览后重试", http.StatusTooManyRequests)
+		http.Error(w, "转码已达到 2 路，请关闭其他兼容或低带宽预览后重试", http.StatusTooManyRequests)
 		return
 	}
 	info, err := b.probeBrowserMedia(r.Context(), f, st)
@@ -270,7 +276,7 @@ func (b *fileBrowser) playBrowserMedia(w http.ResponseWriter, r *http.Request, f
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Hour)
 	defer cancel()
 	stream := &browserStreamWriter{w: w}
-	err = toolbox.StreamBrowserMedia(ctx, b.thumbnailProgram(), f, info, start, mode == "convert", stream)
+	err = toolbox.StreamBrowserMedia(ctx, b.thumbnailProgram(), f, info, start, mode, stream)
 	if err != nil && !stream.started {
 		browserFail(w, local, err)
 	}

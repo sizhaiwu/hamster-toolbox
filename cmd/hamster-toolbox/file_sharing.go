@@ -435,6 +435,7 @@ func (b *fileBrowser) saveSharing(r *http.Request) error {
 		b.media.images.clear()
 		b.media.info.clear()
 		b.media.hover.clear()
+		b.media.hls.clear()
 	}
 	b.mu.Unlock()
 	if old != nil {

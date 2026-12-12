@@ -51,36 +51,38 @@ type server struct {
 	servers   *serverManager
 	scheduler *scheduleManager
 
-	taskOwner        *server
-	tasksMu          sync.Mutex
-	taskDispatchMu   sync.Mutex
-	tasks            map[string]*server
-	completedTasks   []toolTaskSummary
-	taskExecutor     taskExecutor
-	reserved         *toolbox.Config
-	browser          *fileBrowser
-	mu               sync.Mutex
-	state            state
-	plan             *toolbox.Plan
-	cancel           context.CancelFunc
-	token            string
-	dataDir          string
-	settingsMu       sync.Mutex
-	passwordsMu      sync.Mutex
-	historyMu        sync.Mutex
-	desktopClosing   bool
-	desktopTray      bool
-	desktopTrayOwner desktopTrayOwnership
-	desktopShutdown  func()
-	desktopClientMu  sync.Mutex
-	desktopClient    *desktopClientManager
-	taskWait         sync.WaitGroup
-	autostartMu      sync.Mutex
-	autostart        *autostartManager
-	updates          *releaseChecker
-	notesInitMu      sync.Mutex
-	notes            *notesMemory
-	notesDraftName   string
+	taskOwner                *server
+	tasksMu                  sync.Mutex
+	taskDispatchMu           sync.Mutex
+	tasks                    map[string]*server
+	completedTasks           []toolTaskSummary
+	taskExecutor             taskExecutor
+	reserved                 *toolbox.Config
+	browser                  *fileBrowser
+	mu                       sync.Mutex
+	state                    state
+	plan                     *toolbox.Plan
+	cancel                   context.CancelFunc
+	token                    string
+	dataDir                  string
+	settingsMu               sync.Mutex
+	passwordsMu              sync.Mutex
+	historyMu                sync.Mutex
+	desktopClosing           bool
+	desktopTray              bool
+	desktopTrayOwner         desktopTrayOwnership
+	desktopShutdown          func()
+	desktopClientMu          sync.Mutex
+	desktopClient            *desktopClientManager
+	taskWait                 sync.WaitGroup
+	autostartMu              sync.Mutex
+	autostart                *autostartManager
+	updates                  *releaseChecker
+	applicationUpdates       *applicationUpdate
+	applicationUpdateContext context.Context
+	notesInitMu              sync.Mutex
+	notes                    *notesMemory
+	notesDraftName           string
 }
 
 func (s *server) line(m string) {
@@ -184,6 +186,8 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		send(w, appInfo())
 	case "/api/version-update":
 		s.versionUpdateAPI(w, r)
+	case "/api/application-update":
+		s.applicationUpdateAPI(w, r)
 	case "/api/defaults":
 		send(w, struct {
 			toolbox.Config
@@ -256,6 +260,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 	case "/api/ui-settings":
 		var change struct {
 			CloseDialogOnBackdrop *bool
+			UILanguage            *string
+			UITheme               *string
+			UIAccent              *string
+			UIFont                *string
 			BrowserAutoPlay       *bool
 			BrowserMuted          *bool
 			RememberPlayback      *bool
@@ -281,6 +289,22 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, fmt.Errorf("默认播放器无效"))
 			return
 		}
+		if change.UILanguage != nil && !validUILanguage(*change.UILanguage) {
+			fail(w, fmt.Errorf("界面语言无效"))
+			return
+		}
+		if change.UITheme != nil && !validUITheme(*change.UITheme) {
+			fail(w, fmt.Errorf("界面主题无效"))
+			return
+		}
+		if change.UIAccent != nil && !validUIAccent(*change.UIAccent) {
+			fail(w, fmt.Errorf("强调色无效"))
+			return
+		}
+		if change.UIFont != nil && !validUIFont(*change.UIFont) {
+			fail(w, fmt.Errorf("界面字体无效"))
+			return
+		}
 		for _, mode := range []*string{change.ImagePreviewMode, change.VideoPreviewMode} {
 			if mode != nil && !validMediaPreviewMode(*mode) {
 				fail(w, fmt.Errorf("默认预览方式无效"))
@@ -298,6 +322,18 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		s.settingsMu.Lock()
 		p, e := s.loadPreferences()
 		if e == nil {
+			if change.UILanguage != nil {
+				p.UILanguage = *change.UILanguage
+			}
+			if change.UITheme != nil {
+				p.UITheme = *change.UITheme
+			}
+			if change.UIAccent != nil {
+				p.UIAccent = *change.UIAccent
+			}
+			if change.UIFont != nil {
+				p.UIFont = *change.UIFont
+			}
 			if change.SidebarCollapsed != nil {
 				p.SidebarCollapsed = *change.SidebarCollapsed
 			}
@@ -594,6 +630,13 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "apply-app-update" {
+		if err := applyApplicationUpdate(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if len(os.Args) > 1 && os.Args[1] == "cli" {
 		release, _, err := prepareDesktop("", false, true)
@@ -735,6 +778,11 @@ func main() {
 	}
 	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	s.desktopShutdown = func() { s.drainHTTP(httpServer) }
+	updateContext, cancelUpdates := context.WithCancel(context.Background())
+	defer cancelUpdates()
+	s.applicationUpdateContext = updateContext
+	s.applicationUpdates = newApplicationUpdate(s.dataDir, publicReleaseChecker)
+	go s.applicationUpdates.run(updateContext)
 	if *tray {
 		if e := runDesktopTray(url, s, httpServer, listener); e != nil {
 			desktopError(e.Error())

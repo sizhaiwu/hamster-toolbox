@@ -4,7 +4,8 @@ param(
     [switch]$UpdateOnly,
     [switch]$Installer,
     [switch]$PortableZip,
-    [string]$ISCC = ''
+    [string]$ISCC = '',
+    [string]$UpdateSigningKey = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,10 @@ $repo = $PSScriptRoot
 if ($Installer) { $ISCC = Resolve-InnoCompiler $ISCC $repo }
 if (-not $Version) { $Version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$') { throw 'Version must look like 0.1.0 or 0.1.0-beta.1' }
+if ($UpdateSigningKey) {
+    if (-not $Installer -or $Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Update signing requires a stable Windows installer build.' }
+    $UpdateSigningKey = (Get-Item -LiteralPath $UpdateSigningKey -ErrorAction Stop).FullName
+}
 if ($env:OS -ne 'Windows_NT') { throw 'Run this packaging script on Windows x64.' }
 $null = Get-Command go -ErrorAction Stop
 Assert-ReleaseUIPrerequisites $repo
@@ -58,6 +63,11 @@ try {
     $exe = Join-Path $payload 'hamster-toolbox.exe'
     $flags = '-s -w -X main.appVersion=' + $Version + ' -X main.buildTime=' + $buildTime + ' -X main.toolsManifestSHA256=' + $manifestHash
     $flags += ' -X main.desktopBundleSHA256='+$desktopComponent.SHA256
+    if ($UpdateSigningKey) {
+        $updatePublicKey = (& go run ./cmd/hamster-update-sign -key $UpdateSigningKey | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $updatePublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { throw 'Could not read the public update key.' }
+        $flags += ' -X main.applicationUpdateKey=' + $updatePublicKey
+    }
     @{Version=$Version;SHA256=$desktopComponent.SHA256;Bytes=$desktopComponent.Bytes;Runtime=$desktopComponent.Runtime}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $payload 'desktop-client-info.json') -Encoding UTF8
     & go build -buildvcs=false -trimpath -ldflags $flags -o $exe ./cmd/hamster-toolbox
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
@@ -135,8 +145,18 @@ try {
         Write-Host 'Building the optional Windows installer...'
         $installerArtifact=Build-HamsterInstaller $repo $payload $Version $stage ($packageName+'-setup') $ISCC
         $artifacts += $installerArtifact
+        if ($UpdateSigningKey) {
+            & go run ./cmd/hamster-update-sign -key $UpdateSigningKey -version $Version -installer $installerArtifact
+            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the automatic update manifest.' }
+            $updateManifest = Join-Path $stage ('hamster-toolbox-'+$Version+'-windows-update.json')
+            $artifacts += @($updateManifest, ($updateManifest+'.sig'))
+        }
     }
     $published = @()
+    foreach ($artifact in $artifacts) {
+        $destination = Join-Path $dist ([IO.Path]::GetFileName($artifact))
+        if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath ($destination+'.sha256'))) { throw ('Release already exists: '+$destination) }
+    }
     foreach ($artifact in $artifacts) {
         $name = [IO.Path]::GetFileName($artifact)
         $destination = Join-Path $dist $name

@@ -32,6 +32,7 @@ function Build-HamsterDesktopClient([string]$Repository,[string]$Version,[string
     New-Item -ItemType Directory -Path $app -Force | Out-Null
     foreach($file in @('main.cjs','policy.cjs','experience.cjs','preload.cjs','media.cjs')){Copy-Item -LiteralPath (Join-Path $Repository ('desktop-client\'+$file)) -Destination $app}
     Copy-Item -LiteralPath (Join-Path $Repository 'web\favicon.ico') -Destination $app
+    Copy-Item -LiteralPath (Join-Path $Repository 'web\favicon-32.png') -Destination $app
     Copy-Item -LiteralPath (Join-Path $Repository 'LICENSE') -Destination (Join-Path $app 'LICENSE')
     $packageJSON=@{name='hamster-toolbox-desktop-client';version=$Version;main='main.cjs';productName=(-join [char[]](0x4ed3,0x9f20,0x5de5,0x5177,0x7bb1));license='MIT'} | ConvertTo-Json
     [IO.File]::WriteAllText((Join-Path $app 'package.json'),$packageJSON,[Text.UTF8Encoding]::new($false))

@@ -16,6 +16,7 @@
 | 查看本次安全审查与剩余告警 | [安全检查记录](security-review.md) |
 | 发版前核对实际产物与剩余风险 | [发版验收清单](release-readiness.md) |
 | 整理、压缩、打包与解压 | [使用指南](usage.md) |
+| 切换界面语言、主题、强调色和字号 | [通用设置](usage.md#通用设置与任务提醒) |
 | 定时运行脚本或访问链接 | [计划任务](schedules.md) |
 | 连接服务器、使用终端和管理远程文件 | [终端](servers.md) |
 | 管理本机与远程容器、部署 Compose 应用 | [Docker 管理](docker.md) |
@@ -33,8 +34,8 @@
 | 了解文件保护与组件 | [安全](safety.md) · [外部组件](dependencies.md) |
 | Windows、Linux 与 macOS 差异 | [平台支持](platforms.md) |
 | 下一版变化与升级注意（未发布） | [发布预告](releases/next.md) |
-| 最新正式版说明 | [v0.3.0](releases/0.3.0.md) |
-| 上一正式版说明 | [v0.2.9](releases/0.2.9.md) |
+| 最新正式版说明 | [v0.3.1](releases/0.3.1.md) |
+| 上一正式版说明 | [v0.3.0](releases/0.3.0.md) · [v0.2.9](releases/0.2.9.md) |
 | 历史正式版说明 | [v0.2.8](releases/0.2.8.md) · [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
 
 ## 参与开发

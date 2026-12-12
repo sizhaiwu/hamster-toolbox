@@ -10,6 +10,10 @@ import (
 )
 
 type preferences struct {
+	UILanguage            string `json:",omitempty"`
+	UITheme               string `json:",omitempty"`
+	UIAccent              string `json:",omitempty"`
+	UIFont                string `json:",omitempty"`
 	DesktopLaunch         string `json:",omitempty"`
 	CloseDialogOnBackdrop *bool  `json:",omitempty"`
 	BrowserAutoPlay       *bool  `json:",omitempty"`
@@ -49,6 +53,18 @@ func (s *server) loadPreferences() (preferences, error) {
 	}
 	if e = json.Unmarshal(b, &p); e != nil {
 		return p, fmt.Errorf("设置文件损坏，未覆盖原文件：%w", e)
+	}
+	if !validUILanguage(p.UILanguage) {
+		p.UILanguage = ""
+	}
+	if !validUITheme(p.UITheme) {
+		p.UITheme = ""
+	}
+	if !validUIAccent(p.UIAccent) {
+		p.UIAccent = ""
+	}
+	if !validUIFont(p.UIFont) {
+		p.UIFont = ""
 	}
 	if p.Workspaces == nil {
 		p.Workspaces = map[string]toolbox.Config{}

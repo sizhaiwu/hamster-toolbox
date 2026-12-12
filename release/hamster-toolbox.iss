@@ -152,7 +152,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then begin
+  if (CurStep = ssPostInstall) and (Pos('/HAMSTERUPDATE', Uppercase(GetCmdTail)) = 0) then begin
     if WizardIsTaskSelected('autostart') then begin
       if not OwnStartupEntry then
         if not RegWriteStringValue(HKCU, StartupRunKey, StartupValue,

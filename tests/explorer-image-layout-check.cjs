@@ -14,6 +14,10 @@ function geometry(img,stage,size={w:600,h:400,nw:1200,nh:800}){
  const footer=t.d.querySelector('.viewer-footer'),header=t.d.querySelector('.viewer-header'),originalZoom=$('zoomIn');
  assert.equal($('viewerSurface').style.getPropertyValue('--viewer-header-height'),'72px');const headerObserver=observers.find(observer=>observer.target===header);assert(headerObserver,'one persistent header observer tracks wrapped controls');
  assert(header.contains($('viewerTools')),'image controls share the top bar');assert(footer.hidden,'no image footer consumes viewing space');assert($('viewerImageHint').contains($('viewerHint')),'hints move into the top-bar help popover');
+ for(const id of ['zoomOut','zoomIn','zoomFit','zoomActual','rotateLeft','rotateRight','viewerPrevious','viewerNext','viewerQueueClose']){
+  assert($(id).querySelector('svg[aria-hidden=true]'),id+' has a decorative icon');
+  assert($(id).getAttribute('aria-label')||$(id).textContent.trim(),id+' keeps an accessible name');
+ }
  $('viewerImageHelp').querySelector('summary').click();assert($('viewerImageHelp').open);$('viewerImageHelp').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert(!$('viewerImageHelp').open);assert($('viewer').open,'closing help does not close preview');
  $('viewerImageHelp').querySelector('summary').click();d.dispatchEvent(new w.MouseEvent('pointerdown',{bubbles:true}));assert(!$('viewerImageHelp').open);
  w.dispatchEvent(new w.Event('resize'));assert.equal(img.style.width,'','zero intrinsic dimensions must not trigger layout');

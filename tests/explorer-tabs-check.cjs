@@ -9,11 +9,11 @@ const add=async t=>{const count=t.d.querySelectorAll('#fileTabs [role=tab]').len
 
 (async()=>{
  const first=setup(true);await ready(first,'');await go(first,'E:\\albums');
- first.$('view').click();first.$('search').value='示例';first.$('search').dispatchEvent(new first.w.Event('input'));await wait(()=>active(first).search==='示例','saved search');
+ first.d.querySelector('.layout-shortcut[data-layout=list]').click();first.$('search').value='示例';first.$('search').dispatchEvent(new first.w.Event('input'));first.$('searchRecursive').click();await wait(()=>active(first).search==='示例'&&active(first).recursive,'saved search and scope');
  await add(first);await go(first,'E:\\videos');const secondID=state(first).active,firstID=state(first).tabs[0].id;
  await go(first,'E:\\videos\\clips');first.$('back').click();await ready(first,'E:\\videos');assert.equal(first.$('forward').disabled,false);first.$('forward').click();await ready(first,'E:\\videos\\clips');
- first.d.getElementById(firstID).click();await ready(first,'E:\\albums');assert.equal(first.$('search').value,'示例');assert.equal(first.$('entries').classList.contains('list'),true);assert.equal(first.$('forward').disabled,true,'history from another tab must not leak');
- first.d.getElementById(secondID).click();await ready(first,'E:\\videos\\clips');assert.equal(first.$('search').value,'','new tabs start without the previous tab search');
+ first.d.getElementById(firstID).click();await ready(first,'E:\\albums');assert.equal(first.$('search').value,'示例');assert(first.$('searchRecursive').checked);assert(first.calls.filter(c=>c.route==='list').at(-1).body.Recursive);assert.equal(first.$('entries').classList.contains('list'),true);assert.equal(first.$('forward').disabled,true,'history from another tab must not leak');
+ first.d.getElementById(secondID).click();await ready(first,'E:\\videos\\clips');assert.equal(first.$('search').value,'','new tabs start without the previous tab search');assert(!first.$('searchRecursive').checked);
  const saved=first.w.sessionStorage.getItem(key);assert(!/Password|Version|selection|owner-only-token/.test(saved),'workspace must not store credentials, file references or selections');first.dom.window.close();
  const restored=setup(true,{workspace:saved});await ready(restored,'E:\\videos\\clips');assert.equal(restored.d.querySelectorAll('#fileTabs [role=tab]').length,2);assert.equal(state(restored).active,secondID);restored.$('back').click();await ready(restored,'E:\\videos');
  restored.d.querySelector('.browser-tab.active .tab-close').click();await ready(restored,'E:\\albums');assert.equal(restored.d.querySelectorAll('#fileTabs [role=tab]').length,1);assert.equal(restored.$('search').value,'示例');assert.equal(restored.d.querySelector('.tab-close').disabled,true);assert.equal(restored.errors.length,0);restored.dom.window.close();

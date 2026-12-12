@@ -149,7 +149,11 @@ func (s *server) serversAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		send(w, map[string]string{"Fingerprint": fingerprint})
 	case "local-connect":
-		t, e := m.connectLocal(r.Context(), owner, q.Shell, q.Cols, q.Rows)
+		if q.Path != "" && (!desktopLoopback(r) || r.Context().Value(serverOwnerKey{}) != nil) {
+			http.Error(w, "仅限工具箱所在电脑在指定目录打开终端", http.StatusForbidden)
+			return
+		}
+		t, e := m.connectLocal(r.Context(), owner, q.Shell, q.Path, q.Cols, q.Rows)
 		if e != nil {
 			fail(w, e)
 			return

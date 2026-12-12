@@ -1,0 +1,134 @@
+/* Shared dark workspace palette. Editors, media and terminals retain their own palettes. */
+:root[data-ui-theme=dark]{
+  color-scheme:dark;
+  --ui-canvas:#111820;
+  --ui-sidebar:#161f29;
+  --ui-surface:#1c2732;
+  --ui-raised:#253440;
+  --ui-text:#e4edf4;
+  --ui-muted:#a8bbc9;
+  --ui-line:#364756;
+  --ui-accent:#337c66;
+  --ui-accent-hover:#286b56;
+  --ui-accent-soft:#234639;
+  --ui-link:#96dfc0;
+  --ui-focus:#8acfb4;
+  --ui-danger:#f6a299;
+  --ui-dialog-shadow:0 20px 70px #0009;
+  --line:var(--ui-line);
+  --border:var(--ui-line);
+  background:var(--ui-canvas);color:var(--ui-text);
+}
+:root:not(:lang(zh)) #viewer.viewer-compact .viewer-more-panel #mediaFullscreen{
+  padding-inline:3px;font-size:calc(11px * var(--user-font-scale,1));
+}
+:root:not(:lang(zh)) #viewer.viewer-compact .viewer-more-files{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+
+/* Presets supply a button color and derive readable interaction colors per theme. */
+:root[data-ui-accent=blue]{--selected-accent:#285ea8}
+:root[data-ui-accent=violet]{--selected-accent:#6c47a0}
+:root[data-ui-accent=orange]{--selected-accent:#9b4a17}
+:root[data-ui-accent=rose]{--selected-accent:#993852}
+:root[data-ui-accent=slate]{--selected-accent:#4d6174}
+:root[data-ui-accent]:not([data-ui-accent=green]){
+  --ui-accent:var(--selected-accent);
+  --ui-accent-hover:color-mix(in srgb,var(--ui-accent),black 16%);
+  --ui-accent-soft:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-surface));
+  --ui-focus:color-mix(in srgb,var(--ui-accent),#e1efff 20%);
+  --ui-link:var(--ui-accent);
+}
+:root[data-ui-theme=dark][data-ui-accent]:not([data-ui-accent=green]){
+  --ui-accent-soft:color-mix(in srgb,var(--ui-accent) 33%,var(--ui-surface));
+  --ui-link:color-mix(in srgb,var(--ui-accent),white 66%);
+  --ui-focus:var(--ui-link);
+}
+:root[data-ui-font=sans]{--ui-font:system-ui,"Microsoft YaHei UI","PingFang SC",sans-serif}
+:root[data-ui-font=serif]{--ui-font:Georgia,"Noto Serif CJK SC",SimSun,"Songti SC",serif}
+:root[data-ui-font=mono]{--ui-font:Consolas,"Cascadia Mono","Noto Sans Mono CJK SC",monospace}
+:root[data-ui-font]:not([data-ui-font=default]) :is(body,button,input,select,textarea):not(.xterm *,.cm-editor *){font-family:var(--ui-font)}
+:root[data-ui-accent]:not([data-ui-accent=green]) :is(.primary,#fileActions #upload,.file-actions #upload){background-color:var(--ui-accent);border-color:var(--ui-accent)}
+:root[data-ui-accent]:not([data-ui-accent=green]) :is(#nav button.active,#dockerNav button[aria-pressed=true],.browser-tab.active,.workspace-back.active,.entry.selected){
+  background-color:var(--ui-accent-soft);border-color:var(--ui-accent);color:var(--ui-link);
+}
+:root[data-ui-accent]:not([data-ui-accent=green]) :is(button,a,input,select,summary):focus-visible{outline-color:var(--ui-focus)}
+#generalSettingsDialog .settings-accent-sample{width:18px;height:18px;flex:none;border-radius:50%;background:var(--ui-accent)}
+[data-ui-theme=dark] body:not(.desktop-media-window){
+  background:var(--ui-canvas);color:var(--ui-text);
+}
+[data-ui-theme=dark] :is(h1,h2,h3,h4,header b,label,summary):not(.viewer *,.cm-editor *, .xterm *){
+  color:var(--ui-text);
+}
+[data-ui-theme=dark] :is(p,small,.hint,.settings-card-note,.eyebrow,.navlabel):not(.viewer *, .xterm *, .ProseMirror *){
+  color:var(--ui-muted);
+}
+[data-ui-theme=dark] a:not(.viewer *,.ProseMirror *){color:var(--ui-link)}
+[data-ui-theme=dark] :is(aside,#sidebar,#toolboxSidebar,#notesSidebar,#serverSidebar){
+  background:var(--ui-sidebar);color:var(--ui-text);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(
+  .card,.task-panel,.server-card,.remote-entry,.dependency-card,.app-card,.registry-card,.docker-metric,
+  .task-card,.schedule-tabs,.toolbar,.sticky-navigation,.sticky-navigation .tabs-row,.list-header,
+  .entry,.version-actions,.sharing-settings,.share-card,.share-section,.share-savebar,.search-scope,.view-options,
+  .context-menu,.context-submenu,.unlock-card,.editor,.editor-tools,.pane-heading,.note-list,
+  .workspace-notes>header,.workspace-terminal>main>header,.workspace-terminal .session-toolbar,.workspace-terminal #filePane
+):not(.viewer *,.cm-editor *,.ProseMirror *){
+  background-color:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] dialog:not(.viewer){
+  background-color:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] dialog:not(.viewer)::backdrop{background:#070c13bf}
+[data-ui-theme=dark] :is(.brand,.brand strong,#sidebar .brand,#toolboxSidebar .brand,.entry-title,.entry-meta,.entry-date,.workspace-brand){
+  color:var(--ui-text);
+}
+[data-ui-theme=dark] :is(#nav button,#nav>a,#roots button,#favorites button,.sidebar-button,button.entry-open){
+  background:transparent;color:var(--ui-text);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(button,input:not([type=checkbox],[type=range]),select,textarea,.button-link):not(
+  .viewer *, .floating-window *, .cm-editor *, .xterm *, .ProseMirror *, .primary, .danger, .entry-open
+){
+  background-color:var(--ui-raised);color:var(--ui-text);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(input,textarea)::placeholder{color:var(--ui-muted)}
+[data-ui-theme=dark] :is(button:not(:disabled):hover,.entry.selected,.browser-tab.active,#nav button.active,#nav>a.active,.workspace-schedule-sidebar nav button.active):not(.viewer *,.floating-window *,.cm-editor *,.xterm *,.ProseMirror *,.primary,.danger){
+  background-color:var(--ui-accent-soft);color:var(--ui-link);
+}
+[data-ui-theme=dark] :is(.primary,button.primary){background-color:var(--ui-accent);border-color:var(--ui-accent);color:#fff}
+[data-ui-theme=dark] :is(.primary,button.primary):not(:disabled):hover{background-color:var(--ui-accent-hover)}
+[data-ui-theme=dark] :is(.danger,.error){color:var(--ui-danger)}
+[data-ui-theme=dark] :is(th,td,tr):not(.viewer *,.ProseMirror *){
+  color:var(--ui-text);background-color:var(--ui-surface);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(.notice:not(.error),.ready-note,.task-result-heading,.share-enabled-card,.share-status,#statusBadge){
+  color:var(--ui-link);background-color:var(--ui-accent-soft);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(.error,.notice.error,#message.error,#notice.error){
+  color:var(--ui-danger);background-color:#4b282c;border-color:#804249;
+}
+[data-ui-theme=dark] #generalSettingsDialog .general-settings-tabs button{background:transparent;border-color:transparent}
+[data-ui-theme=dark] #generalSettingsDialog .general-settings-tabs button:is(:hover,[aria-selected=true]){
+  background:var(--ui-accent-soft);color:var(--ui-link);
+}
+[data-ui-theme=dark] #generalSettingsDialog .settings-row input[role=switch]{background:var(--ui-line)}
+[data-ui-theme=dark] #generalSettingsDialog .settings-row input[role=switch]:checked{background:var(--ui-accent)}
+[data-ui-theme=dark] #generalUpdate .desktop-client-actions a{color:var(--ui-link)}
+[data-ui-theme=dark] :is(.workspace-return,.workspace-back,.folder-actions,.section-title,.sticky-navigation .tabs-row){
+  border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(.section-title,#generalSettingsTitle,#nav .tool-nav-items>a,#openGeneralSettings.toolbox-settings-entry){
+  color:var(--ui-text);
+}
+[data-ui-theme=dark] :is(.grid .entry-icon,.explorer-search,.layout-actions,#tool-number){
+  background:var(--ui-raised);color:var(--ui-muted);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] .explorer-search #search{background:transparent}
+[data-ui-theme=dark] .explorer-search :is(#searchIcon,.search-scope-control){color:var(--ui-muted)}
+[data-ui-theme=dark] .search-scope:hover .search-scope-control{background:var(--ui-raised)}
+[data-ui-theme=dark] .search-scope input:checked+.search-scope-control{
+  color:var(--ui-link);background:var(--ui-accent-soft);border-color:var(--ui-line);
+}
+[data-ui-theme=dark] :is(#roots .active,#statusBadge,#dockerNav button[aria-pressed=true]){
+  background-color:var(--ui-accent-soft);color:var(--ui-link);
+}

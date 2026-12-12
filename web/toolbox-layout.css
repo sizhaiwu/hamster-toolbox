@@ -138,7 +138,7 @@ dialog label{font-size:14px}dialog .hint{font-size:13px}textarea{font-size:14px;
 @media(pointer:coarse){#nav button,#nav>a{min-height:44px}.toolbox-nav-close{min-width:40px;min-height:40px}}
 @media(prefers-reduced-motion:reduce){#toolboxSidebar{transition:none}}
 .general-settings-link{width:100%;margin-top:12px;font-size:14px;font-weight:600;min-height:38px}
-#generalSettingsDialog{width:480px}#generalSettingsDialog h3{font-size:16px;margin:0 0 16px}#generalSettingsDialog .check{margin:16px 0;font-size:15px}#generalSettingsStatus{min-height:24px;overflow-wrap:anywhere}
+#generalSettingsDialog h3{font-size:16px;margin:0 0 16px}#generalSettingsDialog .check{margin:16px 0;font-size:15px}
 .task-result-dialog{width:460px;padding:24px}.task-result-heading{display:flex;align-items:center;gap:12px}.task-result-heading h2{font-size:21px;margin:0;line-height:1.5}
 #taskResultIcon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:50%;background:#e6f4ec;color:#288254;font-size:23px}
 .task-result-dialog[data-kind=warning] #taskResultIcon{background:#fff2d9;color:#a46a14}.task-result-dialog[data-kind=error] #taskResultIcon{background:#fdece8;color:#b6483c}

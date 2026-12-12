@@ -12,11 +12,13 @@ if(process.isMainFrame){
   mediaReady:()=>ipcRenderer.invoke('hamster:media','ready'),
   getMediaHistory:value=>ipcRenderer.invoke('hamster:media','history-get',value),setMediaHistory:value=>ipcRenderer.invoke('hamster:media','history-set',value),clearMediaHistory:()=>ipcRenderer.invoke('hamster:media','history-clear'),focusMedia:()=>ipcRenderer.invoke('hamster:media','focus'),
   settings:()=>call('settings'),saveSettings:value=>call('settings-save',value),
+  installUpdate:()=>call('install-update'),
   terminalFocus:value=>call('terminal-focus',value),
   openTerminalWindow:id=>call('terminal-window',id),pinTerminalWindow:value=>call('terminal-pin',value),
   readTerminalClipboard:()=>call('terminal-clipboard-read'),writeTerminalClipboard:value=>call('terminal-clipboard-write',value),
   zoom:value=>call('zoom',value),find:(text,forward=true,revision=0)=>call('find',{text,forward,revision}),stopFind:()=>call('find-stop'),
   droppedPaths:files=>call('drop-paths',Array.from(files).map(file=>webUtils.getPathForFile(file)).filter(Boolean)),
+  ...(process.platform==='win32'&&{startFileDrag:items=>call('file-drag',items)}),
   workspace:state=>call('workspace',state),restoreWorkspace:()=>call('workspace-get'),
   onChange:callback=>{const listener=(_event,state)=>callback(state);ipcRenderer.on('hamster:desktop-state',listener);return()=>ipcRenderer.removeListener('hamster:desktop-state',listener)},
   onCommand:callback=>{const listener=(_event,command)=>callback(command);ipcRenderer.on('hamster:desktop-command',listener);return()=>ipcRenderer.removeListener('hamster:desktop-command',listener)}

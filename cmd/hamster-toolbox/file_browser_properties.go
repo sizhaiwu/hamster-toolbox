@@ -61,7 +61,10 @@ func (b *fileBrowser) resourceDirectorySize(w http.ResponseWriter, r *http.Reque
 }
 
 func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request, local bool) {
-	var req struct{ Path, Version string }
+	var req struct {
+		Path, Version string
+		Columns       []string
+	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if d.Decode(&req) != nil {
@@ -103,6 +106,41 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 		name = "共享根目录"
 	}
 	kind := browserFileKind(f, st)
+	if len(req.Columns) != 0 {
+		if len(req.Columns) > 3 {
+			browserFail(w, local, errors.New("列信息请求无效"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		metadata := map[string]any{}
+		for _, column := range req.Columns {
+			switch column {
+			case "created", "attributes", "image-size":
+			default:
+				browserFail(w, local, errors.New("列信息请求无效"))
+				return
+			}
+			program := ""
+			if column == "image-size" && kind == "image" {
+				program = b.imageThumbnailProgram()
+			}
+			value := b.listingSortMetadata(ctx, column, p, kind, program, st)
+			if value == nil {
+				continue
+			}
+			switch column {
+			case "created":
+				metadata["Created"] = value.Created
+			case "attributes":
+				metadata["Attributes"] = value.Attributes
+			case "image-size":
+				metadata["Width"], metadata["Height"] = value.Width, value.Height
+			}
+		}
+		send(w, metadata)
+		return
+	}
 	result := map[string]any{"Name": name, "Path": display, "Kind": kind, "Dir": st.IsDir(), "Size": st.Size(), "Modified": st.ModTime(), "Permissions": st.Mode().String()}
 	addNativeFileProperties(f, result)
 	if st.Mode().IsRegular() {

@@ -18,7 +18,7 @@ import (
 func TestLocalTerminalDisconnectCleansChildren(t *testing.T) {
 	m := newServerManager(t.TempDir())
 	defer m.closeOwner("")
-	session, e := m.connectLocal(context.Background(), "child-qa", "powershell", 100, 30)
+	session, e := m.connectLocal(context.Background(), "child-qa", "powershell", "", 100, 30)
 	if e != nil {
 		t.Fatal(e)
 	}

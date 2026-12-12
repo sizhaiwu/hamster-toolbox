@@ -183,6 +183,9 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Action, Mode, ClientID string
 		Paths                  []string
+		Items                  []struct{ Path, Version string }
+		InstallUpdate          bool
+		ClientPID              uint32
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 	d := json.NewDecoder(r.Body)
@@ -244,6 +247,34 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		send(w, items)
 		return
+	case "file-drag-paths":
+		if r.Context().Value(serverOwnerKey{}) != nil {
+			http.Error(w, "只能从本机桌面资源管理器发起文件拖放", http.StatusForbidden)
+			return
+		}
+		if s.browser == nil || len(req.Items) == 0 || len(req.Items) > 1000 {
+			fail(w, errors.New("请选择文件或文件夹，单次最多拖放 1000 项"))
+			return
+		}
+		paths := make([]string, 0, len(req.Items))
+		for _, item := range req.Items {
+			if !filepath.IsAbs(item.Path) || item.Version == "" {
+				fail(w, errors.New("选择已过期，请刷新目录后重新选择"))
+				return
+			}
+			if err := s.browser.checkPropertyReference(item.Path, item.Version); err != nil {
+				fail(w, err)
+				return
+			}
+			info, err := os.Stat(item.Path)
+			if err != nil || !info.IsDir() && !info.Mode().IsRegular() {
+				fail(w, errors.New("只能拖放可访问的普通文件和文件夹"))
+				return
+			}
+			paths = append(paths, filepath.Clean(item.Path))
+		}
+		send(w, paths)
+		return
 	case "background":
 		if !s.clientManager().supported {
 			fail(w, errors.New("此平台暂不支持系统托盘"))
@@ -255,6 +286,10 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		send(w, map[string]bool{"OK": true})
 		return
 	case "exit-check":
+		if req.InstallUpdate && (s.applicationUpdates == nil || !s.applicationUpdates.snapshot().Ready) {
+			fail(w, errors.New("升级包还没有准备好"))
+			return
+		}
 		send(w, map[string]bool{"CanExit": s.desktopCanExit()})
 		return
 	case "exit":
@@ -264,6 +299,13 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.beginDesktopExit() {
 			fail(w, errors.New("工具箱任务仍在执行，请等待完成或取消；可先退出到系统托盘"))
+			return
+		}
+		if err := s.prepareDesktopUpdate(req.InstallUpdate, req.ClientPID); err != nil {
+			s.mu.Lock()
+			s.desktopClosing = false
+			s.mu.Unlock()
+			fail(w, err)
 			return
 		}
 		send(w, map[string]bool{"OK": true})

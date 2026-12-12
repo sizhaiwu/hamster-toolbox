@@ -14,14 +14,23 @@
   upload:'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',download:'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5',
   folder:'M3 6h7l2 3h9v11H3Z',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6',refresh:'M20 7V3l-4 4a8 8 0 1 0 3 10M20 3h-5',
   play:'m8 4 12 8-12 8Z',stop:'M5 5h14v14H5Z',pause:'M7 4v16M17 4v16',copy:'M8 8h13v13H8ZM16 8V3H3v13h5',
-  expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',split:'M3 4h18v16H3Zm9 0v16',book:'M12 5v16M12 5C8 2 3 3 3 3v16s5-1 9 2c4-3 9-2 9-2V3s-5-1-9 2',
+  expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',collapse:'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5',split:'M3 4h18v16H3Zm9 0v16',book:'M12 5v16M12 5C8 2 3 3 3 3v16s5-1 9 2c4-3 9-2 9-2V3s-5-1-9 2',
   calendar:'M3 6h18v15H3ZM3 10h18M8 3v5M16 3v5M7 14h3M14 14h3M7 17h3',select:'M4 4h6v6H4Zm10 0h6v6h-6ZM4 14h6v6H4Zm10 3 2 2 5-6',
-  volume:'m3 9 4 0 5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',network:'M9 3h6v5H9ZM2 16h6v5H2Zm14 0h6v5h-6M12 8v4M5 16v-4h14v4',
+  volume:'m3 9 4 0 5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',mute:'m3 9 4 0 5-5v16l-5-5H3Zm13 0 6 6m0-6-6 6',network:'M9 3h6v5H9ZM2 16h6v5H2Zm14 0h6v5h-6M12 8v4M5 16v-4h14v4',
+  zoomIn:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6m-3-3v6',
+  zoomOut:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6',
+  fitImage:'M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 8h10v8H7Z',
+  actualPixels:'M3 3h18v18H3ZM6 10l2-2v8m4-6h.01m-.01 4h.01M15 10l2-2v8',
   power:'M12 2v10M6 5a9 9 0 1 0 12 0',desktop:'M3 3h18v14H3ZM12 17v4M7 21h10',globe:'M2 12h20M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 0c6 6 6 14 0 20-6-6-6-14 0-20',
   attachment:'m8 13 7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L13 2',tag:'m3 3 8 0 10 10-8 8L3 11Zm4 4h.01',left:'m14 5-7 7 7 7',right:'m10 5 7 7-7 7',up:'m5 14 7-7 7 7',disk:'M4 3h16v18H4ZM7 7h10M7 16h.01M12 16h5',
-  code:'m8 5-7 7 7 7m8-14 7 7-7 7m-3-17-2 20'
+  code:'m8 5-7 7 7 7m8-14 7 7-7 7m-3-17-2 20',pin:'m15 3 6 6-3 1-3 4v3L7 9h3l4-3 1-3ZM3 21l8-8'
  };
  const observed=new WeakSet();
+ function icon(kind){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','ui-action-icon');path.setAttribute('d',paths[kind]);svg.append(path);
+  return svg;
+ }
  function decorate(button){
   let kind=button.dataset.actionIcon;if(kind==='lock'&&button.textContent.trim().startsWith('解锁'))kind='unlock';if(!paths[kind])return;
   button.classList.add('ui-action-button');
@@ -29,13 +38,12 @@
   const text=button.textContent.trim();
   if(/^[‹✕×]$/.test(text)){button.setAttribute('aria-label',button.getAttribute('aria-label')||button.title||'关闭');button.textContent=''}
   else if(/^[＋⚙]\s*/.test(text))button.textContent=text.replace(/^[＋⚙]\s*/,'');
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');
-  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','ui-action-icon');path.setAttribute('d',paths[kind]);svg.append(path);button.prepend(svg);
+  button.prepend(icon(kind));
  }
  const observer=new MutationObserver(records=>{const pending=new Set();for(const record of records){if(record.target.matches?.('button[data-action-icon]'))pending.add(record.target);for(const element of record.addedNodes)if(element.nodeType===1){if(element.matches('button[data-action-icon]'))pending.add(element);element.querySelectorAll('button[data-action-icon]').forEach(b=>pending.add(b))}}pending.forEach(watch)});
  function watch(button){decorate(button);if(!observed.has(button)){observed.add(button);observer.observe(button,{childList:true})}}
  document.querySelectorAll('button[data-action-icon]').forEach(watch);
  // Watch only small action lists, never editor contents, note titles or terminal output.
  for(const id of ['jobs','libraryCards']){const container=document.getElementById(id);if(container)observer.observe(container,{childList:true,subtree:true})}
- window.toolboxActions={decorate:watch};
+ window.toolboxActions={decorate:watch,icon};
 })();

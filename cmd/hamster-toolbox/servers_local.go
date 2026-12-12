@@ -89,7 +89,7 @@ func (w localTerminalOutput) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-func (m *serverManager) connectLocal(ctx context.Context, owner, shell string, cols, rows int) (*sshTerminal, error) {
+func (m *serverManager) connectLocal(ctx context.Context, owner, shell, directory string, cols, rows int) (*sshTerminal, error) {
 	select {
 	case m.pending <- struct{}{}:
 		defer func() { <-m.pending }()
@@ -109,6 +109,21 @@ func (m *serverManager) connectLocal(ctx context.Context, owner, shell string, c
 	}
 	if e := ctx.Err(); e != nil {
 		return nil, e
+	}
+	if directory != "" {
+		var e error
+		directory, e = browseLocalDirectory(directory)
+		if e != nil {
+			return nil, fmt.Errorf("无法打开终端目录：%w", e)
+		}
+		if selected.ID == "cmd" && strings.HasPrefix(directory, `\\`) {
+			return nil, errors.New("CMD 无法直接在网络共享目录启动，请使用 PowerShell")
+		}
+	} else {
+		directory, _ = os.UserHomeDir()
+		if info, err := os.Stat(directory); err != nil || !info.IsDir() {
+			directory, _ = os.Getwd()
+		}
 	}
 	if cols < 20 || cols > 500 {
 		cols = 100
@@ -137,10 +152,7 @@ func (m *serverManager) connectLocal(ctx context.Context, owner, shell string, c
 		}
 	}
 	cmd := p.Command(executable, args...)
-	cmd.Dir, _ = os.UserHomeDir()
-	if info, err := os.Stat(cmd.Dir); err != nil || !info.IsDir() {
-		cmd.Dir, _ = os.Getwd()
-	}
+	cmd.Dir = directory
 	// Do not leak the toolbox API token or inherited terminal identity into the shell.
 	for _, value := range os.Environ() {
 		key := strings.ToUpper(strings.SplitN(value, "=", 2)[0])

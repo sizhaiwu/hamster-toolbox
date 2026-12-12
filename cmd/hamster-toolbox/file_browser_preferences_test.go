@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,35 @@ import (
 	"sync"
 	"testing"
 )
+
+func TestExplorerSidebarGroupPreferences(t *testing.T) {
+	dir := t.TempDir()
+	b, err := newFileBrowser(dir, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []map[string]any{
+		{"sidebarGroups": map[string]bool{"system": false, "quickAccess": false}},
+		{"sidebarGroups": map[string]bool{"network": true}},
+		{"sidebarCollapsed": true},
+		{"sidebarGroups": map[string]bool{"quickAccess": true}},
+	} {
+		if w := explorerSettingsRequest(b, "preferences", change, true); w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	if w := explorerSettingsRequest(b, "preferences", map[string]any{"sidebarGroups": map[string]bool{"unknown": true}}, true); w.Code != 400 {
+		t.Fatal("unknown sidebar group accepted", w.Code)
+	}
+	restarted, err := newFileBrowser(dir, "new-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || !p.SidebarCollapsed || !maps.Equal(p.SidebarGroups, map[string]bool{"system": false, "network": true, "quickAccess": true}) {
+		t.Fatalf("sidebar group settings were not restored: %+v, %v", p, err)
+	}
+}
 
 func explorerSettingsRequest(b *fileBrowser, route string, body any, owner bool) *httptest.ResponseRecorder {
 	data, _ := json.Marshal(body)
@@ -47,18 +77,86 @@ func TestExplorerGridGapPersistenceAndCompatibility(t *testing.T) {
 			t.Fatal("gap or independent size lost", p, err)
 		}
 	}
+	if w := explorerSettingsRequest(b, "preferences", map[string]any{"photoGap": 0}, true); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	restarted, err := newFileBrowser(dir, "photo-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || p.PhotoGap == nil || *p.PhotoGap != 0 || p.TileGap == nil || *p.TileGap != 32 {
+		t.Fatal("photo spacing must survive restart independently of grid spacing", p, err)
+	}
 	before, err := os.ReadFile(filepath.Join(dir, "explorer.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, gap := range []int{-1, 33} {
-		if w := explorerSettingsRequest(b, "preferences", map[string]any{"tileGap": gap}, true); w.Code != 400 {
-			t.Fatal("invalid gap accepted", w.Code)
+	for _, field := range []string{"tileGap", "photoGap"} {
+		for _, gap := range []int{-1, 33} {
+			if w := explorerSettingsRequest(b, "preferences", map[string]any{field: gap}, true); w.Code != 400 {
+				t.Fatal("invalid gap accepted", field, w.Code)
+			}
 		}
 	}
 	after, err := os.ReadFile(filepath.Join(dir, "explorer.json"))
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("invalid gap changed stored settings", err)
+	}
+}
+
+func TestExplorerLayoutsPersistWithWorkspace(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := newFileBrowser(dir, "owner")
+	workspace := &explorerSavedWorkspace{Version: 1, Active: "tab-photos", Tabs: []explorerSavedTab{
+		{ID: "tab-photos", View: "photos", Sort: "modified", Order: "desc", Search: "假期", Recursive: true},
+		{ID: "tab-columns", View: "columns", Sort: "name", Order: "asc"},
+	}}
+	if w := explorerSettingsRequest(b, "preferences", map[string]any{"view": "compact", "workspace": workspace, "detailsPane": true}, true); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if w := explorerSettingsRequest(b, "preferences", map[string]any{"view": "unknown"}, true); w.Code != 400 {
+		t.Fatal("invalid layout accepted", w.Code)
+	}
+	restarted, _ := newFileBrowser(dir, "new-owner")
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || p.View != "compact" || !p.DetailsPane || p.Workspace == nil || len(p.Workspace.Tabs) != 2 || p.Workspace.Tabs[0].View != "photos" || !p.Workspace.Tabs[0].Recursive || p.Workspace.Tabs[1].View != "columns" {
+		t.Fatal("layout preferences did not survive restart", p, err)
+	}
+	if w := explorerSettingsRequest(restarted, "preferences", map[string]any{"detailsPane": false}, true); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	p, err = restarted.loadExplorerPreferences()
+	if err != nil || p == nil || p.DetailsPane || p.View != "compact" {
+		t.Fatal("closing the pane changed other preferences", p, err)
+	}
+}
+
+func TestExplorerRemembersLayoutsPerFolder(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := newFileBrowser(dir, "owner")
+	photos, docs := filepath.Join(dir, "photos"), filepath.Join(dir, "docs")
+	photoLayout := &explorerLayoutSnapshot{View: "photos", Sort: "modified", Order: "desc", TileSize: 240, TileGap: 16, PhotoGap: 2}
+	docLayout := &explorerLayoutSnapshot{View: "list", Sort: "name", Order: "asc", TileSize: 180, TileGap: 0, PhotoGap: 4}
+	for _, change := range []explorerFolderLayout{{Path: photos, Layout: photoLayout}, {Path: docs, Layout: docLayout}} {
+		if w := explorerSettingsRequest(b, "preferences", map[string]any{"folderLayout": change}, true); w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	if w := explorerSettingsRequest(b, "preferences", map[string]any{"folderLayout": explorerFolderLayout{Path: "relative", Layout: docLayout}}, true); w.Code != 400 {
+		t.Fatal("invalid path accepted", w.Code)
+	}
+	restart, _ := newFileBrowser(dir, "new-owner")
+	p, err := restart.loadExplorerPreferences()
+	if err != nil || p == nil || len(p.FolderLayouts) != 2 || *p.FolderLayouts[0].Layout != *photoLayout || *p.FolderLayouts[1].Layout != *docLayout {
+		t.Fatal("directory layouts did not survive restart", p, err)
+	}
+	if w := explorerSettingsRequest(restart, "preferences", map[string]any{"folderLayout": explorerFolderLayout{Path: photos}, "rememberLayouts": false}, true); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	p, err = restart.loadExplorerPreferences()
+	if err != nil || p == nil || p.RememberLayouts == nil || *p.RememberLayouts || len(p.FolderLayouts) != 1 || p.FolderLayouts[0].Path != docs {
+		t.Fatal("clearing one layout changed another", p, err)
 	}
 }
 
@@ -70,7 +168,7 @@ func TestExplorerPreferencesSurviveRestartAndPartialUpdates(t *testing.T) {
 	}
 	// A currently missing disk/directory must still be saved as a favorite.
 	favorite := filepath.Join(t.TempDir(), "offline-library")
-	w := explorerSettingsRequest(b, "preferences", map[string]any{"favorites": []string{favorite}, "view": "list", "tileSize": 320}, true)
+	w := explorerSettingsRequest(b, "preferences", map[string]any{"favorites": []string{favorite}, "view": "list", "tileSize": 320, "listColumnWidths": map[string]int{"name": 320, "size": 105}}, true)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -81,7 +179,7 @@ func TestExplorerPreferencesSurviveRestartAndPartialUpdates(t *testing.T) {
 		t.Fatal("settings missing after restart", err, w.Body.String())
 	}
 	p := boot.Preferences
-	if p.View != "list" || p.TileSize != 320 || len(p.Favorites) != 1 || p.Favorites[0] != favorite {
+	if p.View != "list" || p.TileSize != 320 || len(p.Favorites) != 1 || p.Favorites[0] != favorite || p.ListColumnWidths["name"] != 320 || p.ListColumnWidths["size"] != 105 {
 		t.Fatal("restart lost preferences", p)
 	}
 	// Independent browser tabs can update different fields without clearing others.
@@ -98,7 +196,7 @@ func TestExplorerPreferencesSurviveRestartAndPartialUpdates(t *testing.T) {
 	}
 	wg.Wait()
 	p, err := restarted.loadExplorerPreferences()
-	if err != nil || p.View != "list" || len(p.Favorites) != 1 || p.Favorites[0] != favorite {
+	if err != nil || p.View != "list" || len(p.Favorites) != 1 || p.Favorites[0] != favorite || p.ListColumnWidths["size"] != 105 {
 		t.Fatal("partial update cleared other fields", p, err)
 	}
 	w = explorerSettingsRequest(restarted, "preferences", map[string]any{"favorites": []string{}}, true)
@@ -165,6 +263,9 @@ func TestExplorerPreferencesGuestIsolationAndValidation(t *testing.T) {
 		map[string]any{"favorites": []string{"relative-directory"}},
 		map[string]any{"favorites": []string{favorite + "\x00"}},
 		map[string]any{"favorites": make([]string, 21)}, map[string]any{"unknown": true},
+		map[string]any{"listColumnWidths": map[string]int{"name": 115}},
+		map[string]any{"listColumnWidths": map[string]int{"size": 1201}},
+		map[string]any{"listColumnWidths": map[string]int{"unknown": 120}},
 	} {
 		if w := explorerSettingsRequest(b, "preferences", body, true); w.Code != 400 {
 			t.Fatal("invalid settings accepted", body, w.Code)

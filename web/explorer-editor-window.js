@@ -26,9 +26,13 @@ function applyEditorWindowRect(rect,remember=true){
 function updateEditorDock(){
  const dock=editorUI('fileEditorDock');dock.hidden=!editorMinimized||!editorTabs.length;
  const dirty=editorTabs.filter(tabDirty).length;
- const label='编辑器 · '+editorTabs.length+' 个文件'+(dirty?' · '+dirty+' 未保存':'')+(savingEditor()?' · 正在保存':'');
- setEditorLabel(editorUI('fileEditorDockLabel'),label);const title='恢复文件编辑器'+(fileEdit?'：'+fileEdit.item.Name:'');
- if(dock.title!==title)dock.title=title;setEditorLabel(editorUI('fileEditorWindowTitle'),fileEdit?.item.Name||'文件编辑器');
+
+ const source=dirty?(savingEditor()?'编辑器 · {count} 个文件 · {dirty} 未保存 · 正在保存':'编辑器 · {count} 个文件 · {dirty} 未保存'):(savingEditor()?'编辑器 · {count} 个文件 · 正在保存':'编辑器 · {count} 个文件');
+ setExplorerCopy(editorUI('fileEditorDockLabel'),source,{count:editorTabs.length,dirty});
+ const name=fileEdit?.item.Name;
+ explorerCopyAttribute(dock,'title',name?'恢复文件编辑器：{name}':'恢复文件编辑器',{name});
+ setExplorerCopy(editorUI('fileEditorWindowTitle'),name?'{name}':'文件编辑器',{name});
+
 }
 function minimizeEditorWindow(){
  const dialog=editorUI('fileEditor');if(!dialog.open||editorUI('fileEditorDiscard').open)return;

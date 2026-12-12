@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {setup,wait}=require('./explorer-check.cjs');
 const go=async(t,path)=>{t.$('location').value=path;t.$('go').click();await wait(()=>!t.$('newFolder').disabled&&t.$('location').value===path,'directory ready')};
 function select(t,index){t.$('entries').children[index].querySelector('.entry-open').click()}
-function menu(t,index,label){t.$('entries').children[index].querySelector('.entry-more').click();const item=[...t.$('contextMenu').children].find(b=>b.textContent===label);assert(item,label+' is available');return item}
+function menu(t,index,label){t.$('entries').children[index].querySelector('.entry-more').click();const item=[...t.$('contextMenu').querySelectorAll('[role=menuitem]')].find(b=>b.textContent===label);assert(item,label+' is available');return item}
 function key(t,key){const event=new t.w.KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true});t.d.dispatchEvent(event);return event}
 (async()=>{
  const t=setup(true);await wait(()=>t.$('entries').children.length,'initial');assert(t.$('paste').disabled);await go(t,'E:\\source');assert(!t.$('paste').hidden);assert(t.$('copy').hidden);
@@ -20,6 +20,104 @@ function key(t,key){const event=new t.w.KeyboardEvent('keydown',{key,ctrlKey:tru
  t.$('location').focus();assert(!key(t,'x').defaultPrevented,'text editing retains normal clipboard shortcuts');assert.equal(t.$('clipboardStatus').textContent,'已复制 1 项');
  t.$('paste').focus();assert(key(t,'v').defaultPrevented);await wait(()=>!t.$('paste').disabled&&t.$('notice').textContent.includes('传输完成'),'keyboard paste');assert.equal(t.errors.length,0);t.dom.window.close();
  const invalid=setup(true,{listHook:({body})=>body.Path?{ok:true,json:async()=>({Path:body.Path,Parent:'',Entries:[{Name:'unavailable.txt',Path:'E:\\demo\\unavailable.txt',Kind:'text'}],Total:1,Offset:0})}:null});await wait(()=>invalid.$('entries').children.length,'invalid ready');await go(invalid,'E:\\demo');menu(invalid,0,'复制').click();assert.match(invalid.$('notice').textContent,/刷新目录/);assert(invalid.$('paste').disabled);invalid.dom.window.close();
- const guest=setup(false);await wait(()=>guest.$('entries').children.length,'guest ready');select(guest,1);assert(guest.$('copy').disabled&&guest.$('cut').disabled&&guest.$('paste').disabled);assert.equal(guest.errors.length,0);guest.dom.window.close();
- console.log('PASS: icon-menu copy feedback, toolbar paste with no blank area, folder-target paste, cut clearing, keyboard/input isolation, invalid selection feedback and read-only permissions');
+ const guest=setup(false);await wait(()=>guest.$('entries').children.length,'guest ready');select(guest,1);assert(guest.$('copy').disabled&&guest.$('cut').disabled&&guest.$('paste').disabled);assert(!guest.$('entries').querySelector('[draggable=true]'));assert.equal(guest.errors.length,0);guest.dom.window.close();
+ const source='E:\\demo',destination=source+'\\相册',nested=destination+'\\子目录',other='D:\\backup';
+ const drag=setup(true,{preferencesStore:{value:{version:1,view:'list',tileSize:180,favorites:[other]}},extraEntries:[{Name:'子目录',Path:nested,Dir:true,Kind:'file'}]});
+ await wait(()=>drag.$('entries').children.length,'drag listing ready');await go(drag,source);
+ const row=path=>[...drag.$('entries').querySelectorAll('.entry')].find(element=>element.dataset.path===path);
+ const sourceFile=row(source+'\\演示.jpg'),fileTwo=row(source+'\\第二张.png'),folder=row(destination),child=row(nested);
+ const requests=()=>drag.calls.filter(c=>c.route==='transfer');
+ const createData=()=>({types:[],setData(type){this.types.push(type)},files:[],items:[]});
+ const send=(el,type,data,options={})=>{
+   const event=new drag.w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:80,clientY:80,...options});
+   Object.defineProperty(event,'dataTransfer',{value:data});el.dispatchEvent(event);return event;
+ };
+ const start=el=>{const data=createData();send(el.querySelector('.entry-open'),'dragstart',data);return data};
+ let data=start(folder);
+ assert(data.types.length);send(child,'dragover',data);assert.equal(data.dropEffect,'none');send(child,'drop',data);assert.equal(requests().length,0,'cannot move a folder into its descendant');
+ data=start(sourceFile);send(folder,'dragover',data);assert.equal(data.dropEffect,'move');assert(folder.classList.contains('explorer-folder-drop-target'));
+ drag.d.dispatchEvent(new drag.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ assert(!folder.classList.contains('explorer-folder-drop-target'));send(folder,'drop',data);assert.equal(requests().length,0,'cancelled drag must not submit');
+ sourceFile.querySelector('.entry-open').click();fileTwo.querySelector('.entry-open').dispatchEvent(new drag.w.MouseEvent('click',{bubbles:true,ctrlKey:true}));
+ drag.$('cut').click();assert.equal(drag.$('clipboardStatus').textContent,'已剪切 2 项');
+ data=start(sourceFile);send(folder,'dragover',data,{ctrlKey:true});assert.equal(data.dropEffect,'copy');
+ assert.match(drag.d.querySelector('.explorer-drag-badge').textContent,/复制 2 项/);
+ send(folder,'drop',data,{ctrlKey:true});
+ await wait(()=>requests().length===2&&drag.$('notice').textContent.includes('传输完成'),'drag selected files');
+ assert.deepEqual(requests().map(c=>[c.body.Action,c.body.Target]),[['copy',destination+'\\演示.jpg'],['copy',destination+'\\第二张.png']]);
+ assert.equal(drag.$('clipboardStatus').textContent,'已剪切 2 项','drag leaves clipboard intact');
+ const favorite=drag.$('favorites').querySelector('[data-drop-folder]');
+ data=start(row(destination));send(favorite,'dragover',data);assert.equal(data.dropEffect,'copy','cross-drive drag copies by default');
+ send(favorite,'dragover',data,{shiftKey:true});assert.equal(data.dropEffect,'move');
+ send(favorite,'drop',data,{shiftKey:true});
+ await wait(()=>requests().length===3&&drag.$('notice').textContent.includes('传输完成'),'drag folder to sidebar');
+ assert.equal(requests()[2].body.Target,other+'\\相册');assert.equal(requests()[2].body.Action,'move');
+ row(source+'\\演示.jpg').querySelector('.entry-open').click();
+ const touch={identifier:4,clientX:60,clientY:80};
+ const touchEvent=(target,type,active=[],changed=[])=>{
+   const event=new drag.w.Event(type,{bubbles:true,cancelable:true});
+   Object.defineProperties(event,{touches:{value:active},changedTouches:{value:changed}});
+   target.dispatchEvent(event);return event;
+ };
+ drag.d.elementFromPoint=()=>row(destination);
+ touchEvent(row(source+'\\演示.jpg').querySelector('.entry-open'),'touchstart',[touch]);
+ touchEvent(drag.d,'touchmove',[{...touch,clientY:110}]);
+ assert(!drag.d.body.classList.contains('explorer-resource-dragging'),'ordinary scrolling never arms a drag');
+ touchEvent(row(source+'\\演示.jpg').querySelector('.entry-open'),'touchstart',[touch]);
+ await wait(()=>drag.d.body.classList.contains('explorer-resource-dragging'),'long press arms a drag');
+ assert(touchEvent(drag.d,'touchmove',[{...touch,clientY:110}]).defaultPrevented);
+ touchEvent(drag.d,'touchend',[],[{...touch,clientY:110}]);
+ await wait(()=>requests().length===4&&drag.$('notice').textContent.includes('传输完成'),'touch long press drop');
+ assert.equal(requests()[3].body.Target,destination+'\\演示.jpg');
+ assert(!drag.d.body.classList.contains('explorer-resource-dragging'));
+ touchEvent(row(destination).querySelector('.entry-open'),'touchstart',[touch]);
+ await wait(()=>drag.d.body.classList.contains('explorer-resource-dragging'),'long press folder arms drag');
+ touchEvent(drag.d,'touchend',[],[touch]);
+ assert(!drag.$('contextMenu').hidden,'stationary long press opens the context menu');
+ assert.equal(requests().length,4,'stationary long press does not move the directory');
+ drag.d.dispatchEvent(new drag.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ drag.$('newTab').click();await wait(()=>drag.$('fileTabs').querySelectorAll('.tab-label').length===2,'second tab opened');
+ await wait(()=>drag.$('cancelSearch').hidden,'second tab listing ready');
+ await go(drag,other);
+ drag.$('fileTabs').querySelector('.tab-label').click();
+ await wait(()=>drag.$('location').value===source&&drag.$('cancelSearch').hidden,'source tab active');
+ const destinationTab=drag.$('fileTabs').querySelector('.browser-tab:not(.active) .tab-label');
+ data=start(row(source+'\\第二张.png'));send(destinationTab,'dragover',data);assert.equal(data.dropEffect,'copy');
+ send(destinationTab,'drop',data);
+ await wait(()=>requests().length===5&&drag.$('notice').textContent.includes('传输完成'),'drop onto inactive tab');
+ assert.equal(requests()[4].body.Target,other+'\\第二张.png');
+ assert.equal(drag.$('location').value,source,'drop does not switch browsing tabs');
+ assert.equal(drag.errors.length,0,drag.errors.join('\n'));drag.dom.window.close();
+ const nativeStarts=[],nativeDropFiles=[];
+ let endNative;
+ const desktop=setup(true,{prepare:w=>{w.hamsterDesktop={
+   startFileDrag:items=>{nativeStarts.push(items);return new Promise(resolve=>{endNative=resolve})},
+   droppedPaths:async files=>{nativeDropFiles.push(...files);return files.map(Path=>({Path}))}
+ }}});
+ await wait(()=>desktop.$('entries').children.length,'desktop listing ready');await go(desktop,source);
+ const nativeEvent=(target,type,data)=>{
+   const event=new desktop.w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:60,clientY:80});
+   Object.defineProperty(event,'dataTransfer',{value:data});target.dispatchEvent(event);return event;
+ };
+ const startNative=index=>nativeEvent(desktop.d.querySelectorAll('.entry-open')[index],'dragstart',createData());
+ assert(startNative(0).defaultPrevented,'delegate folder drag to Windows');
+ assert.deepEqual(Array.from(nativeStarts[0],item=>item.Path),[destination]);
+ desktop.w.dispatchEvent(new desktop.w.Event('blur'));
+ assert(desktop.d.body.classList.contains('explorer-resource-dragging'),'leaving the window does not cancel native drag');
+ endNative(true);
+ await wait(()=>!desktop.d.body.classList.contains('explorer-resource-dragging'),'external drop ends drag session');
+ assert(!desktop.calls.some(c=>c.route==='transfer'),'external drop does not transfer or delete originals');
+ assert(startNative(1).defaultPrevented,'delegate file drag to Windows');
+ const nativeFolder=desktop.d.querySelector('.entry[data-kind=folder]');
+ const incoming={types:['Files'],files:[source+'\\演示.jpg']};
+ nativeEvent(nativeFolder,'dragover',incoming);assert.equal(incoming.dropEffect,'copy','native transport accepts the Windows copy effect');
+ assert.match(desktop.d.querySelector('.explorer-drag-badge').textContent,/移动 1 项/);
+ assert(nativeEvent(nativeFolder,'drop',incoming).defaultPrevented);
+ endNative(true);
+ await wait(()=>desktop.calls.some(c=>c.route==='transfer')&&desktop.$('notice').textContent.includes('传输完成'),'native drop back into Explorer uses internal transfer');
+ assert.equal(desktop.calls.find(c=>c.route==='transfer').body.Action,'move');
+ assert.deepEqual(nativeDropFiles,[source+'\\演示.jpg']);
+ assert(!desktop.calls.some(c=>c.route.startsWith('upload')));
+ assert.equal(desktop.errors.length,0,desktop.errors.join('\n'));desktop.dom.window.close();
+ console.log('PASS: clipboard and permissions, file and folder drag, multiselect, cross-volume policies, invalid target, Escape and touch long press');
 })().catch(e=>{console.error(e);process.exitCode=1;setTimeout(()=>process.exit(1),100)});

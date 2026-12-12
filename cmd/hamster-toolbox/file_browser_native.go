@@ -13,18 +13,31 @@ import (
 
 func (b *fileBrowser) openLocalDirectory(r *http.Request) error {
 	var req struct{ Path string }
-	if json.NewDecoder(r.Body).Decode(&req) != nil || !filepath.IsAbs(req.Path) || strings.ContainsFunc(req.Path, unicode.IsControl) {
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
 		return errors.New("请选择已进入的本机目录")
 	}
-	// A folder-only action: never pass URLs, shell commands or file paths to an OS launcher.
-	f, err := toolbox.BrowseOpen(req.Path)
+	dir, err := browseLocalDirectory(req.Path)
 	if err != nil {
 		return err
 	}
+	return b.openDirectory(dir)
+}
+
+func browseLocalDirectory(path string) (string, error) {
+	if !filepath.IsAbs(path) || strings.ContainsFunc(path, unicode.IsControl) {
+		return "", errors.New("请选择已进入的本机目录")
+	}
+	f, err := toolbox.BrowseOpen(path)
+	if err != nil {
+		return "", err
+	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.IsDir() {
-		return errors.New("只能在本地文件管理器中打开文件夹")
+	if err != nil {
+		return "", err
 	}
-	return b.openDirectory(f.Name())
+	if !info.IsDir() {
+		return "", errors.New("请选择文件夹")
+	}
+	return f.Name(), nil
 }

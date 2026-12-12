@@ -1,0 +1,118 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {setup,wait,activateEntry}=require('./explorer-check.cjs');
+const clip={Name:'slow.mp4',Path:'E:\\demo\\slow.mp4',Kind:'video',Size:100};
+const info={Duration:120,VideoCodec:'h264',AudioCodec:'aac',PixelFormat:'yuv420p',Fragmented:false};
+const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
+const action=(t,label)=>[...t.$('viewer').querySelectorAll('button')].find(b=>b.textContent===label);
+function error(t,media,code){Object.defineProperty(media,'error',{value:{code},configurable:true});media.dispatchEvent(new t.w.Event('error'))}
+async function open(t){await wait(()=>t.$('entries').children.length>0,'listing');if(!t.$('go').hidden){t.$('location').value='E:\\demo';t.$('go').click();await wait(()=>!t.$('newFolder').disabled,'directory')};activateEntry(t.d.querySelectorAll('.entry-open')[4]);await tick();return t.$('viewerBody').querySelector('video')}
+(async()=>{
+ for(const local of [true,false]){
+  const t=setup(local,{remoteAdmin:local,extraEntries:[{...clip,Path:local?clip.Path:'slow.mp4'}],mediaInfo:info});const v=await open(t),source=v.src;
+  for(const event of ['waiting','stalled'])v.dispatchEvent(new t.w.Event(event));
+  Object.defineProperty(v,'readyState',{value:2,configurable:true});v.currentTime=37;v.dispatchEvent(new t.w.Event('timeupdate'));
+  v.currentTime=0;error(t,v,2);await tick();assert.equal(v.src,source,'buffering/network failure keeps the original source');assert.equal(t.calls.filter(c=>c.route==='media-info'&&!c.body.Lightweight).length,0,'network failure must not start FFprobe/transcoding');assert(t.$('viewer').textContent.includes('视频读取中断'));assert.equal(t.$('videoPreviewOptions').hidden,false,'connection errors expose recovery actions');
+  action(t,'重新连接').click();v.dispatchEvent(new t.w.Event('loadedmetadata'));assert.equal(v.currentTime,37,'reconnect restores progress even if the browser reset playback time on error');assert.equal(v.src,source);
+  v.dispatchEvent(new t.w.Event('playing'));assert(action(t,'重新连接').hidden);t.$('viewerClose').click();const calls=v.testPlayCalls;v.dispatchEvent(new t.w.Event('stalled'));assert.equal(v.testPlayCalls,calls);assert.equal(t.errors.length,0);t.dom.window.close();
+ }
+ const korean=setup(false,{extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info});
+ try{
+  for(const file of ['ui-locales','ui-presentation'])korean.w.eval(fs.readFileSync('web/'+file+'.js','utf8'));
+  const ui=korean.w.hamsterPresentation;
+  ui.apply({language:'ko'});
+  const video=await open(korean),source=video.src;
+  const quality=korean.$('viewer').querySelector('.playback-quality');
+  assert.equal(quality.selectedOptions[0].textContent,'원본 화질');
+  error(korean,video,2);
+  await wait(()=>!korean.$('videoPreviewOptions').hidden,'localized warning shows recovery actions');
+  assert.match(korean.$('videoPreviewOptions').textContent,/동영상을 읽는 중 연결이 끊겼습니다/);
+  assert(action(korean,'다시 연결'));
+  ui.apply({language:'en'});
+  assert(action(korean,'Reconnect'));
+  assert.equal(quality.value,'native');
+  assert.equal(video.src,source);
+ }finally{korean.dom.window.close()}
+ const paused=setup(true,{extraEntries:[clip],mediaInfo:info});const pvPaused=await open(paused);
+ pvPaused.paused=true;pvPaused.dispatchEvent(new paused.w.Event('pause'));const previousPlays=pvPaused.testPlayCalls;error(paused,pvPaused,2);action(paused,'重新连接').click();assert.equal(pvPaused.testPlayCalls,previousPlays,'reconnect preserves an explicit pause');paused.dom.window.close();
+ const compatible=setup(false,{extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info});const cv=await open(compatible);error(compatible,cv,4);await wait(()=>cv.src.includes('media-play'),'unsupported codec fallback');cv.currentTime=12;error(compatible,cv,2);await tick();assert.equal(new URL(cv.src).searchParams.get('mode'),'auto','a compatible stream network failure must not escalate to transcoding');action(compatible,'重新连接').click();await wait(()=>new URL(cv.src).searchParams.get('start')==='12.000','compatible reconnect keeps absolute progress');assert.equal(new URL(cv.src).searchParams.get('root'),'share-id');compatible.dom.window.close();
+ const unavailable=setup(false,{extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info,requestHook:r=>r.route==='raw'?{ok:false,status:503}:null});const uv=await open(unavailable);error(unavailable,uv,4);await tick();assert.equal(new URL(uv.src).pathname,'/raw','HTTP failure reported as unsupported source must retain original mode');assert.equal(unavailable.calls.filter(c=>c.route==='media-info'&&!c.body.Lightweight).length,0);assert(unavailable.$('viewer').textContent.includes('视频读取中断'));unavailable.dom.window.close();
+ const expired=setup(false,{extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info,requestHook:r=>r.route==='raw'?{ok:false,status:401}:null});const ev=await open(expired);error(expired,ev,4);await wait(()=>expired.$('viewer').textContent.includes('重新登录'),'expired sessions show the recovery step');assert.equal(new URL(ev.src).pathname,'/raw');expired.dom.window.close();
+ let probeSignal;const hanging=setup(true,{extraEntries:[clip],mediaInfo:info,requestHook:r=>r.route==='raw'?new Promise((_,reject)=>{probeSignal=r.signal;r.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true})}):null});
+ const hv=await open(hanging),schedule=hanging.w.setTimeout.bind(hanging.w);hanging.w.setTimeout=(fn,ms)=>schedule(fn,ms===5000?25:ms);error(hanging,hv,4);await wait(()=>probeSignal?.aborted,'the original source check has a deadline');assert.equal(new URL(hv.src).pathname,'/files/raw');assert.equal(action(hanging,'重新连接').hidden,false);hanging.dom.window.close();
+ const buffered=setup(true,{extraEntries:[clip],mediaInfo:{...info,Fragmented:true}});const bv=await open(buffered);assert.equal(new URL(bv.src).pathname,'/files/raw','fragmented files waiting for data must not be treated as broken');Object.defineProperty(bv,'readyState',{value:1,configurable:true});Object.defineProperty(bv,'duration',{value:120,configurable:true});bv.dispatchEvent(new buffered.w.Event('loadedmetadata'));await tick();assert.equal(new URL(bv.src).pathname,'/files/raw','valid fragmented metadata keeps original playback');Object.defineProperty(bv,'duration',{value:Infinity,configurable:true});bv.dispatchEvent(new buffered.w.Event('durationchange'));await wait(()=>bv.src.includes('media-play'),'a confirmed broken timeline still gets repaired');buffered.dom.window.close();
+ let release;const late=setup(true,{extraEntries:[clip],mediaInfoHook:request=>request.body.Lightweight?new Promise(resolve=>{release=()=>resolve({ok:true,json:async()=>({...info,Fragmented:true})})}):null});const lv=await open(late);Object.defineProperty(lv,'readyState',{value:3,configurable:true});Object.defineProperty(lv,'duration',{value:120,configurable:true});lv.currentTime=9;release();await tick();assert.equal(new URL(lv.src).pathname,'/files/raw','late MP4 detection cannot replace a successfully playing source');late.dom.window.close();
+ let finish;const cancelled=setup(true,{extraEntries:[clip],mediaInfo:info,mediaInfoHook:r=>r.body.Lightweight?null:new Promise(resolve=>{finish=()=>resolve({ok:true,json:async()=>info})})});const pv=await open(cancelled);error(cancelled,pv,3);await wait(()=>finish,'full probe');assert.equal(action(cancelled,'原始播放').hidden,false);action(cancelled,'原始播放').click();finish();await tick();assert.equal(new URL(pv.src).pathname,'/files/raw','an old compatibility request cannot override a newer original-playback choice');cancelled.dom.window.close();
+ let attempts=0;const retry=setup(true,{extraEntries:[clip],mediaInfo:info,mediaInfoHook:r=>r.body.Lightweight?null:(++attempts===1?Promise.reject(Error('temporary network failure')):null)});const rv=await open(retry);error(retry,rv,3);await tick();action(retry,'兼容播放').click();await wait(()=>rv.src.includes('media-play'),'failed metadata request can be retried');assert.equal(attempts,2);retry.dom.window.close();
+ let metadataSignal;const probeTimeout=setup(true,{extraEntries:[clip],mediaInfo:info,mediaInfoHook:r=>r.body.Lightweight?null:new Promise((_,reject)=>{metadataSignal=r.signal;r.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true})})});
+ const tv=await open(probeTimeout),defer=probeTimeout.w.setTimeout.bind(probeTimeout.w);probeTimeout.w.setTimeout=(fn,ms)=>defer(fn,ms===20000?25:ms);error(probeTimeout,tv,3);await wait(()=>probeTimeout.$('viewer').textContent.includes('读取视频信息超时'),'compatibility metadata timeout is actionable');assert(metadataSignal.aborted);assert.equal(new URL(tv.src).pathname,'/files/raw');probeTimeout.dom.window.close();
+ const seek=setup(true,{extraEntries:[clip],mediaInfo:info});const sv=await open(seek);error(seek,sv,3);await wait(()=>sv.src.includes('media-play'),'compatible player ready');const slider=seek.$('viewer').querySelector('.compat-seek input');slider.value='40';slider.dispatchEvent(new seek.w.Event('change'));action(seek,'原始播放').click();await new Promise(resolve=>setTimeout(resolve,300));assert.equal(new URL(sv.src).pathname,'/files/raw','switching to original cancels a queued compatible seek');assert.equal(action(seek,'兼容播放').hidden,false);seek.dom.window.close();
+ const low=setup(false,{
+  extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info,
+  requestHook:r=>r.route==='media-play'?{ok:false,status:429}:null
+ });
+ const lowMedia=await open(low);
+ assert.equal(new URL(lowMedia.src).pathname,'/raw','low bandwidth requires explicit selection');
+ lowMedia.currentTime=11;lowMedia.paused=true;lowMedia.dispatchEvent(new low.w.Event('pause'));
+ const plays=lowMedia.testPlayCalls;
+ const quality=low.$('viewer').querySelector('.playback-quality');
+ assert.equal(quality.parentElement,low.$('viewerQuality'),'quality stays available outside the playback options');
+ assert(!low.$('viewerQuality').hidden&&low.$('videoPreviewOptions').hidden);
+ assert.deepEqual([...quality.options].map(option=>option.value),['','native','low-360','low','low-720']);
+ assert.equal(quality.value,'native');
+ const choose=(value)=>{quality.value=value;quality.dispatchEvent(new low.w.Event('change'))};
+ choose('low');
+ await wait(()=>lowMedia.src.includes('mode=low'),'low bandwidth selected');
+ assert.equal(new URL(lowMedia.src).searchParams.get('start'),'11.000');
+ assert.equal(new URL(lowMedia.src).searchParams.get('root'),'share-id');
+ assert.equal(lowMedia.testPlayCalls,plays,'switching to low bandwidth preserves pause');
+ assert.equal(low.$('viewerVideoOptions').textContent,'低带宽 480p');
+ assert(low.$('viewerVideoOptions').querySelector('svg'),'options button retains its icon after switching quality');
+ lowMedia.currentTime=4;choose('low-720');
+ await wait(()=>lowMedia.src.includes('mode=low-720')&&lowMedia.src.includes('start=15.000'),'increasing quality keeps position');
+ lowMedia.currentTime=2;choose('low-360');
+ await wait(()=>lowMedia.src.includes('mode=low-360')&&lowMedia.src.includes('start=17.000'),'lowering quality keeps position');
+ assert.equal(low.$('viewerVideoOptions').textContent,'低带宽 360p');
+ const lowSlider=low.$('viewer').querySelector('.compat-seek input');
+ lowSlider.value='28';lowSlider.dispatchEvent(new low.w.Event('change'));
+ await wait(()=>lowMedia.src.includes('start=28.000'),'low bandwidth seek stays in the selected mode');
+ lowMedia.currentTime=3;
+ error(low,lowMedia,4);await wait(()=>low.$('viewer').textContent.includes('转码繁忙'),'transcode capacity warning');
+ action(low,'重新连接').click();
+ await wait(()=>lowMedia.src.includes('start=31.000'),'low bandwidth reconnect uses absolute progress');
+ assert.equal(new URL(lowMedia.src).searchParams.get('mode'),'low-360');assert.equal(lowMedia.testPlayCalls,plays);
+ low.$('videoPreviewOptions').querySelector('.video-options-heading button').click();
+ lowMedia.currentTime=2;choose('native');
+ lowMedia.currentTime=0;lowMedia.dispatchEvent(new low.w.Event('loadedmetadata'));
+ assert.equal(new URL(lowMedia.src).pathname,'/raw');assert.equal(lowMedia.currentTime,33);
+ assert.equal(lowMedia.testPlayCalls,plays,'returning to original preserves pause');
+ await Promise.resolve();
+ assert(low.$('videoPreviewOptions').hidden,'returning to original quality keeps options closed');
+ low.$('viewerClose').click();assert.equal(lowMedia.hasAttribute('src'),false);low.dom.window.close();
+ const iphone=setup(false,{extraEntries:[{...clip,Path:'slow.mp4'}],mediaInfo:info});
+ Object.defineProperty(iphone.w.navigator,'userAgent',{value:'iPhone Mobile Safari'});
+ iphone.w.HTMLMediaElement.prototype.canPlayType=type=>type==='application/vnd.apple.mpegurl'?'probably':'';
+ const iosVideo=await open(iphone);
+ iosVideo.currentTime=34;
+ iosVideo.paused=true;
+ iosVideo.dispatchEvent(new iphone.w.Event('pause'));
+ const iosPlays=iosVideo.testPlayCalls;
+ const iosQuality=iphone.$('viewerQuality').querySelector('select');
+ iosQuality.value='low-360';
+ iosQuality.dispatchEvent(new iphone.w.Event('change'));
+ await wait(()=>new URL(iosVideo.src).pathname==='/media-play.m3u8','iPhone uses native HLS for low bandwidth');
+ const iosURL=new URL(iosVideo.src);
+ assert.equal(iosURL.searchParams.get('mode'),'low-360');
+ assert.equal(iosURL.searchParams.get('root'),'share-id');
+ assert.equal(iosURL.searchParams.get('start'),'34.000');
+ assert.equal(iosVideo.testPlayCalls,iosPlays,'HLS quality change preserves pause');
+ iosVideo.currentTime=7;
+ iosQuality.value='native';
+ iosQuality.dispatchEvent(new iphone.w.Event('change'));
+ iosVideo.currentTime=0;
+ iosVideo.dispatchEvent(new iphone.w.Event('loadedmetadata'));
+ assert.equal(new URL(iosVideo.src).pathname,'/raw');
+ assert.equal(iosVideo.currentTime,41,'returning from HLS restores absolute video position');
+ iphone.dom.window.close();
+ console.log('PASS slow remote video: buffering/network isolation, progress-preserving reconnect, compatible-stream retry, late metadata and cancelled/probe-failure recovery');
+})().catch(e=>{console.error(e);process.exitCode=1});

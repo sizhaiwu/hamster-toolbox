@@ -63,7 +63,7 @@ func TestBrowserPlaybackFormatsIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 			var output bytes.Buffer
-			if err := StreamBrowserMedia(ctx, c.FFmpeg, f, info, 0, false, &output); err != nil {
+			if err := StreamBrowserMedia(ctx, c.FFmpeg, f, info, 0, BrowserPlaybackAuto, &output); err != nil {
 				t.Fatal(err)
 			}
 			compatible := filepath.Join(t.TempDir(), "compatible.mp4")
@@ -120,7 +120,79 @@ func TestBrowserPlaybackCancellationIntegration(t *testing.T) {
 	streamCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	writer := &cancellingPlaybackWriter{cancel: stop}
-	if err := StreamBrowserMedia(streamCtx, c.FFmpeg, f, info, 0, false, writer); err == nil || writer.bytes == 0 {
+	if err := StreamBrowserMedia(streamCtx, c.FFmpeg, f, info, 0, BrowserPlaybackLowBandwidth, writer); err == nil || writer.bytes == 0 {
 		t.Fatal("stream did not stop after client cancellation", err)
+	}
+}
+
+func TestBrowserLowBandwidthPlaybackIntegration(t *testing.T) {
+	if os.Getenv("TOOLBOX_INTEGRATION") != "1" {
+		t.Skip("requires FFmpeg and FFprobe")
+	}
+	c := integrationConfig(t)
+	for _, fixture := range []struct {
+		name, source  string
+		mode          BrowserPlaybackMode
+		width, height int
+		maxKbps       float64
+	}{
+		{"360p", "testsrc2=size=1280x720:rate=60", BrowserPlaybackLow360, 640, 360, 420},
+		{"480p", "testsrc2=size=1280x720:rate=60", BrowserPlaybackLowBandwidth, 854, 480, 665},
+		{"720p", "testsrc2=size=1280x720:rate=60", BrowserPlaybackLow720, 1280, 720, 1300},
+		{"small", "testsrc2=size=320x180:rate=12", BrowserPlaybackLowBandwidth, 320, 180, 665},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+			defer cancel()
+			folder := t.TempDir()
+			source := filepath.Join(folder, "source.mp4")
+			if _, err := run(ctx, c.FFmpeg, "-v", "error", "-f", "lavfi", "-i", fixture.source, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "9", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-threads", "2", "-c:a", "aac", "-ac", "2", source); err != nil {
+				t.Fatal(err)
+			}
+			f, err := BrowseOpen(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			info, err := ProbeBrowserMedia(ctx, c.FFprobe, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data bytes.Buffer
+			started := time.Now()
+			if err := StreamBrowserMedia(ctx, c.FFmpeg, f, info, 2, fixture.mode, &data); err != nil {
+				t.Fatal(err)
+			}
+			elapsed := time.Since(started)
+			output := filepath.Join(folder, "low.mp4")
+			if err := os.WriteFile(output, data.Bytes(), 0600); err != nil {
+				t.Fatal(err)
+			}
+			stream, err := BrowseOpen(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			result, err := ProbeBrowserMedia(ctx, c.FFprobe, stream)
+			if err != nil || result.VideoCodec != "h264" || result.AudioCodec != "aac" || result.AudioChannels != 1 || !result.Fragmented {
+				t.Fatal(result, err)
+			}
+			if result.Width > fixture.width || result.Height > fixture.height || result.Width < fixture.width-2 || result.Height < fixture.height-2 {
+				t.Fatalf("unexpected dimensions: %dx%d", result.Width, result.Height)
+			}
+			if result.Duration < 6.8 || result.Duration > 7.3 {
+				t.Fatalf("non-zero start returned %.2fs of a 9s clip", result.Duration)
+			}
+			kbps := float64(data.Len()*8) / result.Duration / 1000
+			if kbps > fixture.maxKbps {
+				t.Fatalf("transcoded stream exceeds bandwidth budget: %.0f kbps", kbps)
+			}
+			sourceStat, err := f.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			sourceKbps := float64(sourceStat.Size()*8) / info.Duration / 1000
+			t.Logf("source %.0f kbps, stream %.0f kbps, %dx%d, produced %.2fs in %s", sourceKbps, kbps, result.Width, result.Height, result.Duration, elapsed.Round(time.Millisecond))
+		})
 	}
 }

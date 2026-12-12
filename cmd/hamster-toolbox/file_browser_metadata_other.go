@@ -1,0 +1,14 @@
+//go:build !windows
+
+package main
+
+import "os"
+
+func browserHiddenAttribute(os.FileInfo) bool { return false }
+
+func browserPlatformSortAttributes(info os.FileInfo) uint8 {
+	if info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+		return browserAttributeExecutable
+	}
+	return 0
+}

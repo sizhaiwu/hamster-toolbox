@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
 
 type directoryListingSnapshot struct {
@@ -17,10 +20,15 @@ type directoryListingSnapshot struct {
 	Modified time.Time
 }
 
-func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, search string, dirs, recursive, force bool) ([]browserEntry, error) {
-	info, err := os.Stat(path)
+func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, search string, dirs, recursive, force, hideHidden bool, sortKey string) ([]browserEntry, error) {
+	directory, err := toolbox.BrowseOpen(path)
 	if err != nil {
 		return nil, err
+	}
+	defer directory.Close()
+	info, err := directory.Stat()
+	if err != nil || !info.IsDir() {
+		return nil, errors.New("不是可读取的目录")
 	}
 	b.mu.Lock()
 	revision := b.revision
@@ -31,7 +39,8 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 	}
 	b.listingMu.Lock()
 	epoch := b.listingEpoch
-	key := fmt.Sprintf("%s|%s|%s|%t|%t|%d|%d", scopeKey, path, search, dirs, recursive, revision, epoch)
+	metadata := browserMetadataSort(sortKey)
+	key := fmt.Sprintf("%s|%s|%s|%t|%t|%t|%s|%d|%d", scopeKey, path, search, dirs, recursive, hideHidden, metadata, revision, epoch)
 	cached, ok := b.listings[key]
 	b.listingMu.Unlock()
 	if !force && ok && time.Since(cached.At) < 5*time.Second && cached.Modified.Equal(info.ModTime()) {
@@ -39,29 +48,41 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 	}
 	items := []browserEntry{}
 	needle := strings.ToLower(search)
+	ctx := r.Context()
+	program := ""
+	if metadata == "image-size" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		program = b.imageThumbnailProgram()
+	}
 	var scan func(string, int) error
 	scan = func(dir string, depth int) error {
-		if err := r.Context().Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if depth > 128 {
 			return nil
 		}
-		f, err := toolbox.BrowseOpen(dir)
-		if err != nil {
-			if depth == 0 {
-				return err
+		f := directory
+		if depth != 0 {
+			var err error
+			f, err = toolbox.BrowseOpen(dir)
+			if err != nil {
+				return nil
 			}
-			return nil
+			defer f.Close()
 		}
-		defer f.Close()
 		for {
 			entries, readErr := f.ReadDir(256)
 			for _, d := range entries {
-				if err := r.Context().Err(); err != nil {
+				if err := ctx.Err(); err != nil {
 					return err
 				}
 				if strings.HasPrefix(d.Name(), ".toolbox-") || d.Type()&os.ModeSymlink != 0 {
+					continue
+				}
+				if hideHidden && strings.HasPrefix(d.Name(), ".") {
 					continue
 				}
 				child := filepath.Join(dir, d.Name())
@@ -79,6 +100,14 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 						continue
 					}
 				}
+				var st os.FileInfo
+				var err error
+				if hideHidden {
+					st, err = d.Info()
+					if err != nil || browserHiddenAttribute(st) {
+						continue
+					}
+				}
 				if recursive && d.IsDir() {
 					if err := scan(child, depth+1); err != nil {
 						return err
@@ -87,11 +116,18 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 				if needle != "" && !strings.Contains(strings.ToLower(d.Name()), needle) {
 					continue
 				}
-				st, err := d.Info()
+				if st == nil {
+					st, err = d.Info()
+				}
 				if err != nil || (!st.IsDir() && !st.Mode().IsRegular()) || dirs && !st.IsDir() {
 					continue
 				}
-				items = append(items, browserEntry{Name: d.Name(), Path: display, Dir: st.IsDir(), Kind: browserPathKind(child, st), Size: st.Size(), Modified: st.ModTime()})
+				kind := browserPathKind(child, st)
+				entry := browserEntry{Name: d.Name(), Path: display, Dir: st.IsDir(), Kind: kind, Size: st.Size(), Modified: st.ModTime()}
+				if metadata != "" {
+					entry.SortMetadata = b.listingSortMetadata(ctx, metadata, child, kind, program, st)
+				}
+				items = append(items, entry)
 			}
 			if readErr == io.EOF {
 				break
@@ -102,7 +138,11 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 		}
 		return nil
 	}
-	if err = scan(path, 0); err != nil {
+	err = scan(path, 0)
+	if metadata == "image-size" && errors.Is(ctx.Err(), context.DeadlineExceeded) && r.Context().Err() == nil {
+		return nil, errors.New("读取图像尺寸超时，请缩小搜索范围或进入更小的目录后重试")
+	}
+	if err != nil {
 		return nil, err
 	}
 	b.listingMu.Lock()

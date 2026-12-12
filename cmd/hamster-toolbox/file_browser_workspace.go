@@ -13,15 +13,16 @@ type explorerSavedWorkspace struct {
 	Tabs    []explorerSavedTab `json:"tabs"`
 }
 type explorerSavedTab struct {
-	ID     string  `json:"id"`
-	Root   string  `json:"root"`
-	Path   string  `json:"path"`
-	Search string  `json:"search"`
-	Sort   string  `json:"sort"`
-	Order  string  `json:"order"`
-	View   string  `json:"view"`
-	Offset int     `json:"offset"`
-	Scroll float64 `json:"scroll"`
+	ID        string  `json:"id"`
+	Root      string  `json:"root"`
+	Path      string  `json:"path"`
+	Search    string  `json:"search"`
+	Recursive bool    `json:"recursive,omitempty"`
+	Sort      string  `json:"sort"`
+	Order     string  `json:"order"`
+	View      string  `json:"view"`
+	Offset    int     `json:"offset"`
+	Scroll    float64 `json:"scroll"`
 }
 
 func validateSavedWorkspace(w *explorerSavedWorkspace) error {
@@ -39,7 +40,7 @@ func validateSavedWorkspace(w *explorerSavedWorkspace) error {
 		if tab.ID == w.Active {
 			active = true
 		}
-		if tab.Sort != "name" && tab.Sort != "modified" && tab.Sort != "size" || tab.Order != "asc" && tab.Order != "desc" || tab.View != "grid" && tab.View != "list" {
+		if !validBrowserSort(tab.Sort) || tab.Order != "asc" && tab.Order != "desc" || !validExplorerLayout(tab.View) {
 			return errors.New("标签显示状态无效")
 		}
 	}

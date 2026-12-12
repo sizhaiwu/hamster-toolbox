@@ -971,6 +971,7 @@ func (s *server) notesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(name, ".html") {
 		b = sharedSettingsHTML(b)
+		b = workspacePresentationHTML(s.dataDir, b)
 		kind = "text/html"
 	}
 	w.Header().Set("Content-Type", kind+"; charset=utf-8")

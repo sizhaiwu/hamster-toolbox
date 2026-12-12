@@ -104,7 +104,7 @@ func workspaceSameOrigin(r *http.Request) bool {
 	return (origin == "" || origin == browserRequestOrigin(r)) && (site == "" || site == "same-origin" || site == "none")
 }
 func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cfg sharingConfig) bool {
-	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") || r.URL.Path == "/api/workspace-security" {
+	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") || r.URL.Path == "/api/workspace-security" || r.URL.Path == "/api/application-update" {
 		http.Error(w, "此管理功能仅限服务端电脑本机操作", 403)
 		return true
 	}
@@ -139,6 +139,9 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 			return true
 		}
 		data, _ := assets.ReadFile("web/" + name)
+		if name == "remote-login.html" {
+			data = workspacePresentationHTML(b.dataDir, data)
+		}
 		w.Header().Set("Content-Type", kind)
 		if r.Method != "HEAD" {
 			w.Write(data)
@@ -219,6 +222,9 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 	}
 	// A remote browser cannot display windows on the host computer.
 	switch r.URL.Path {
+	case "/files/api/system-favorites":
+		http.NotFound(w, r)
+		return true
 	case "/files/api/native-player", "/files/api/open-local", "/files/api/open-with", "/api/dedupe-open":
 		http.Error(w, "远程访问请使用浏览器预览；本机播放器和打开方式仅限服务端电脑本机操作", http.StatusForbidden)
 		return true

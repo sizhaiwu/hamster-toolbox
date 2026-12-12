@@ -11,7 +11,7 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial')
  key(t,'End');assert(t.$('entries').children[3].classList.contains('selected'));
  [...t.$('entries').children].forEach((c,i)=>c.getBoundingClientRect=()=>({left:i%2*160,right:i%2*160+150,top:Math.floor(i/2)*100,bottom:Math.floor(i/2)*100+90,width:150,height:90}));
  opens()[1].click();opens()[1].focus();key(t,'ArrowDown');assert(t.$('entries').children[3].classList.contains('selected'));key(t,'ArrowUp');assert(t.$('entries').children[1].classList.contains('selected'));
- t.$('view').click();opens()[1].click();opens()[1].focus();key(t,'ArrowDown');assert(t.$('entries').children[2].classList.contains('selected'));
+ t.d.querySelector('.layout-shortcut[data-layout=list]').click();opens()[1].click();opens()[1].focus();key(t,'ArrowDown');assert(t.$('entries').children[2].classList.contains('selected'));
  t.$('deleteDialog').showModal();opens()[2].focus();key(t,'F2');assert(!t.$('nameDialog').open);t.$('deleteDialog').close();
  opens()[0].click();opens()[0].focus();key(t,'Enter');await wait(()=>t.$('location').value.endsWith('相册')&&!t.$('newFolder').disabled,'child');t.d.body.focus();key(t,'Backspace');await wait(()=>t.$('location').value==='E:\\demo'&&!t.$('newFolder').disabled,'backspace history');
  await wait(()=>t.d.activeElement===opens()[0],'restored keyboard focus');assert(t.$('entries').children[0].classList.contains('selected'));assert.equal(t.d.querySelectorAll('.entry.selected').length,1);key(t,'ArrowDown');assert(t.$('entries').children[1].classList.contains('selected'),'continue from restored item');

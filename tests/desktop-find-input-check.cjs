@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
-const dom=new JSDOM('<!doctype html><input id="other"><div id="generalStartup"></div>',{url:'http://localhost/',runScripts:'outside-only'}),w=dom.window,d=w.document;
+const dom=new JSDOM('<!doctype html><input id="other"><div id="generalWindow"></div>',{url:'http://localhost/',runScripts:'outside-only'}),w=dom.window,d=w.document;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));let command,calls=[],hold=false,release;
 w.hamsterDesktop={settings:async()=>({zoom:100}),onChange(){},onCommand:fn=>command=fn,stopFind:async()=>calls.push({stop:true}),find:async(text,forward,revision)=>{calls.push({text,forward,revision});d.getElementById('other').focus();if(hold)await new Promise(resolve=>release=resolve);command({action:'find-result',revision,matches:3,activeMatchOrdinal:1});return calls.length}};
 w.eval(fs.readFileSync('web/desktop-experience.js','utf8'));

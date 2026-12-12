@@ -40,7 +40,7 @@ func browserStaticAsset(path string) bool {
 	case "ui-actions.js", "ui-actions.css", "workspace-shell.css", "desktop-media.js", "desktop-media.css", "desktop-experience.js", "desktop-experience.css", "", "explorer.html", "file-code-editor.js", "explorer-editor-window.js", "version-info.js", "network-settings.js", "network-settings.css", "general-settings.css", "task-feedback.js", "explorer-upgrades.js", "explorer.css", "theme.css", "explorer-layout.css", "explorer.js", "explorer-tabs.js", "explorer-media.js", "explorer-shell.js", "explorer-native.js", "explorer-floating.js", "explorer-floating.css":
 		return true
 	}
-	return brandContentType(path) != ""
+	return workspacePresentationAsset(path) || brandContentType(path) != ""
 }
 func (b *fileBrowser) static(w http.ResponseWriter, r *http.Request, path string) {
 	if r.Method != "GET" && r.Method != "HEAD" {
@@ -69,6 +69,7 @@ func (b *fileBrowser) static(w http.ResponseWriter, r *http.Request, path string
 		data = bytes.ReplaceAll(data, []byte("__FILE_EDITOR_NONCE__"), []byte(nonce))
 		w.Header().Set("Content-Security-Policy", strings.Replace(w.Header().Get("Content-Security-Policy"), "style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'", 1))
 		data = sharedSettingsHTML(data)
+		data = workspacePresentationHTML(b.dataDir, data)
 		b.mu.Lock()
 		enabled := b.config.WorkspaceEnabled
 		b.mu.Unlock()
@@ -129,6 +130,8 @@ type browserEntry struct {
 	Dir              bool
 	Size             int64
 	Modified         time.Time
+	Disk             *browserDiskUsage    `json:",omitempty"`
+	SortMetadata     *browserSortMetadata `json:",omitempty"`
 }
 
 func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local bool, path string) {
@@ -136,12 +139,13 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		b.static(w, r, path)
 		return
 	}
-	if path == "raw" || path == "thumb" || path == "text" || path == "media-play" || path == "image-preview" || path == "video-preview" {
+	preview := path == "thumb" || path == "media-play" || path == "media-play.m3u8" || path == "media-play.ts" || path == "image-preview" || path == "video-preview"
+	if preview || path == "raw" || path == "text" {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.Error(w, "GET required", 405)
 			return
 		}
-		if path == "thumb" || path == "media-play" || path == "image-preview" || path == "video-preview" {
+		if preview {
 			site, origin := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Origin")
 			if site != "" && site != "same-origin" && site != "none" || origin != "" && origin != browserRequestOrigin(r) {
 				http.Error(w, "请从工具箱页面预览资源", http.StatusForbidden)
@@ -198,6 +202,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			if err != nil {
 				preferencesError = err.Error()
 			}
+			if preferences != nil {
+				preferences.NetworkLocations = nil
+			}
 			send(w, map[string]any{"Local": true, "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError})
 			return
 		}
@@ -221,7 +228,16 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			fail(w, err)
 			return
 		}
+		preferences.NetworkLocations = nil
 		send(w, preferences)
+	case "api/windows-locations":
+		b.explorerLocationsAPI(w, r, local)
+	case "api/system-favorites":
+		if !local {
+			http.NotFound(w, r)
+			return
+		}
+		send(w, explorerSystemFavorites(r.Context()))
 	case "api/sharing":
 		if !local {
 			http.NotFound(w, r)
@@ -287,15 +303,18 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		http.NotFound(w, r)
 	}
 }
+
+type browserListRequest struct {
+	Path, Search, Sort, Order                     string
+	DirectoriesOnly, Recursive, Force, HideHidden bool
+	Offset, PageSize                              int
+}
+
 func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 	if r.Context().Err() != nil {
 		return
 	}
-	var req struct {
-		Path, Search, Sort, Order         string
-		DirectoriesOnly, Recursive, Force bool
-		Offset, PageSize                  int
-	}
+	var req browserListRequest
 	if json.NewDecoder(r.Body).Decode(&req) != nil {
 		fail(w, errors.New("目录参数无效"))
 		return
@@ -308,30 +327,49 @@ func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 	}
 	if local && req.Path == "" {
 		drives := []browserEntry{}
-		for _, p := range browserLocations() {
-			drives = append(drives, browserEntry{Name: p, Path: p, Dir: true, Kind: "drive"})
+		for _, p := range explorerSystemDrives() {
+			entry := browserEntry{Name: p, Path: p, Dir: true, Kind: "drive"}
+			if !req.DirectoriesOnly {
+				entry.Name = explorerDriveName(p)
+				entry.Disk = browserDriveUsage(p)
+			}
+			drives = append(drives, entry)
 		}
 		sortBrowserEntries(drives, req.Sort, req.Order)
 		send(w, map[string]any{"Path": "", "Parent": "", "Entries": drives, "Total": len(drives), "Offset": 0, "PageSize": req.PageSize, "Order": req.Order})
 		return
 	}
-	p, scope, e := b.resolve(r, local, false, req.Path)
-	if e != nil {
-		browserFail(w, local, e)
+	if local && runtime.GOOS == "windows" && (strings.HasPrefix(strings.ReplaceAll(req.Path, "/", "\\"), "\\\\") || explorerNetworkDrive(req.Path)) {
+		serveExplorerNetworkRead(w, r, func(w http.ResponseWriter, r *http.Request) { b.listDirectory(w, r, local, req) })
 		return
 	}
-	f, e := toolbox.BrowseOpen(p)
-	if e != nil {
-		browserFail(w, local, e)
-		return
+	b.listDirectory(w, r, local, req)
+}
+
+func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, local bool, req browserListRequest) {
+	var server string
+	if local && runtime.GOOS == "windows" {
+		if normalized, parts, err := explorerNetworkPath(req.Path); err == nil && len(parts) == 1 {
+			if !explorerLocationsAllowed(r, local) {
+				http.NotFound(w, r)
+				return
+			}
+			server, req.Path = parts[0], normalized
+		}
 	}
-	defer f.Close()
-	info, e := f.Stat()
-	if e != nil || !info.IsDir() {
-		browserFail(w, local, errors.New("不是可读取的目录"))
-		return
+	var p string
+	var scope *toolbox.BrowserScope
+	var items []browserEntry
+	var e error
+	if server != "" {
+		p = req.Path
+		items, e = explorerWindowsShares(r.Context(), server, req.Search)
+	} else {
+		p, scope, e = b.resolve(r, local, false, req.Path)
+		if e == nil {
+			items, e = b.readDirectoryListing(r, p, scope, req.Search, req.DirectoriesOnly, req.Recursive && req.Search != "", req.Force, req.HideHidden, req.Sort)
+		}
 	}
-	items, e := b.readDirectoryListing(r, p, scope, req.Search, req.DirectoriesOnly, req.Recursive && req.Search != "", req.Force)
 	if e != nil {
 		browserFail(w, local, e)
 		return
@@ -354,7 +392,7 @@ func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 	if end > total {
 		end = total
 	}
-	for i := offset; i < end; i++ {
+	for i := offset; server == "" && i < end; i++ {
 		if r.Context().Err() != nil {
 			return
 		}
@@ -376,8 +414,11 @@ func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 		items[i].Version = version
 	}
 	current, parent := p, filepath.Dir(p)
-	if parent == p {
+	if server != "" || parent == p || local && runtime.GOOS == "windows" && strings.TrimRight(parent, "\\/") == strings.TrimRight(p, "\\/") {
 		parent = ""
+		if _, parts, err := explorerNetworkPath(p); err == nil && len(parts) == 2 && explorerLocationsAllowed(r, local) {
+			parent = "\\\\" + parts[0]
+		}
 	}
 	if !local {
 		current = filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(p, scope.Root), string(filepath.Separator)))
@@ -551,6 +592,10 @@ func (b *fileBrowser) content(w http.ResponseWriter, r *http.Request, local bool
 	}
 	if action == "media-play" {
 		b.playBrowserMedia(w, r, f, st, local)
+		return
+	}
+	if action == "media-play.m3u8" || action == "media-play.ts" {
+		b.playBrowserHLS(w, r, f, st, local, action == "media-play.m3u8")
 		return
 	}
 	if action == "video-preview" {

@@ -1,11 +1,22 @@
 package main
 
 import (
+	"cmp"
 	"errors"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
+
+func validBrowserSort(key string) bool {
+	switch key {
+	case "name", "modified", "type", "size", "created", "extension", "attributes", "image-size":
+		return true
+	}
+	return false
+}
 
 func browserPageSizeValid(size int) bool {
 	switch size {
@@ -18,12 +29,12 @@ func browserListOptions(key, order string, size int) (string, string, int, error
 	if key == "" {
 		key = "name"
 	}
-	if key != "name" && key != "modified" && key != "size" {
+	if !validBrowserSort(key) {
 		return "", "", 0, errors.New("排序方式无效")
 	}
 	if order == "" {
 		order = "asc"
-		if key != "name" {
+		if key == "modified" || key == "created" || key == "size" || key == "image-size" {
 			order = "desc"
 		}
 	}
@@ -44,26 +55,19 @@ func sortBrowserEntries(items []browserEntry, key, order string) {
 		if a.Dir != b.Dir {
 			return a.Dir
 		}
-		compare := 0
-		if key == "size" && a.Size != b.Size {
-			if a.Size < b.Size {
-				compare = -1
-			} else {
-				compare = 1
+		if key == "created" || key == "image-size" {
+			if (a.SortMetadata == nil) != (b.SortMetadata == nil) {
+				return a.SortMetadata != nil
 			}
 		}
-		if key == "modified" && !a.Modified.Equal(b.Modified) {
-			if a.Modified.Before(b.Modified) {
-				compare = -1
-			} else {
-				compare = 1
-			}
-		}
+		compare := compareBrowserSortMetadata(a, b, key)
 		if compare == 0 {
 			if toolbox.BrowserNameLess(a.Name, b.Name) {
 				compare = -1
 			} else if toolbox.BrowserNameLess(b.Name, a.Name) {
 				compare = 1
+			} else {
+				compare = strings.Compare(a.Path, b.Path)
 			}
 		}
 		if order == "desc" {
@@ -71,4 +75,45 @@ func sortBrowserEntries(items []browserEntry, key, order string) {
 		}
 		return compare < 0
 	})
+}
+
+func compareBrowserSortMetadata(a, b browserEntry, key string) int {
+	switch key {
+	case "size":
+		return cmp.Compare(a.Size, b.Size)
+	case "modified":
+		return a.Modified.Compare(b.Modified)
+	case "type":
+		if !a.Dir {
+			return strings.Compare(a.Kind, b.Kind)
+		}
+	case "extension":
+		return strings.Compare(browserSortExtension(a), browserSortExtension(b))
+	case "created", "attributes", "image-size":
+		if a.SortMetadata == nil || b.SortMetadata == nil {
+			return 0
+		}
+		left, right := a.SortMetadata, b.SortMetadata
+		switch key {
+		case "created":
+			return left.Created.Compare(*right.Created)
+		case "attributes":
+			return cmp.Compare(left.Attributes, right.Attributes)
+		case "image-size":
+			areaA, areaB := int64(left.Width)*int64(left.Height), int64(right.Width)*int64(right.Height)
+			return cmp.Or(cmp.Compare(areaA, areaB), cmp.Compare(left.Width, right.Width))
+		}
+	}
+	return 0
+}
+
+func browserSortExtension(item browserEntry) string {
+	if item.Dir {
+		return ""
+	}
+	ext := filepath.Ext(item.Name)
+	if ext == item.Name || ext == "." {
+		return ""
+	}
+	return strings.ToLower(ext)
 }

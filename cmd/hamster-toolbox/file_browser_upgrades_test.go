@@ -225,7 +225,7 @@ func TestFullDirectorySearchBeyondOldLimit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r := httptest.NewRequest("POST", "/", nil).WithContext(ctx)
-	if _, err := b.readDirectoryListing(r, root, nil, "never", false, true, true); err == nil {
+	if _, err := b.readDirectoryListing(r, root, nil, "never", false, true, true, false, "name"); err == nil {
 		t.Fatal("search ignored cancellation")
 	}
 }

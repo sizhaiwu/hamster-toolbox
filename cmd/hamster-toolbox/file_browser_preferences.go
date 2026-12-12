@@ -16,29 +16,104 @@ import (
 // They live alongside the other settings, independently of the browser's port.
 type explorerPreferences struct {
 	Workspace        *explorerSavedWorkspace `json:"workspace,omitempty"`
+	FolderLayouts    []explorerFolderLayout  `json:"folderLayouts,omitempty"`
+	RememberLayouts  *bool                   `json:"rememberLayouts,omitempty"`
 	Version          int                     `json:"version"`
 	View             string                  `json:"view"`
 	TileSize         int                     `json:"tileSize"`
 	TileGap          *int                    `json:"tileGap,omitempty"`
+	PhotoGap         *int                    `json:"photoGap,omitempty"`
+	ListDensity      string                  `json:"listDensity,omitempty"`
+	GroupEntries     *bool                   `json:"groupEntries,omitempty"`
+	InlineFolders    bool                    `json:"inlineFolders,omitempty"`
+	ShowHidden       *bool                   `json:"showHidden,omitempty"`
+	ShowExtensions   *bool                   `json:"showExtensions,omitempty"`
+	ShowThumbnails   *bool                   `json:"showThumbnails,omitempty"`
+	DoubleClickUp    bool                    `json:"doubleClickUp,omitempty"`
+	ListColumns      *[]string               `json:"listColumns,omitempty"`
+	ListColumnWidths map[string]int          `json:"listColumnWidths,omitempty"`
 	Favorites        []string                `json:"favorites"`
+	NetworkLocations []string                `json:"networkLocations,omitempty"`
 	PageSize         int                     `json:"pageSize"`
 	Sort             string                  `json:"sort"`
 	Order            string                  `json:"order"`
 	SidebarCollapsed bool                    `json:"sidebarCollapsed"`
+	SidebarGroups    map[string]bool         `json:"sidebarGroups,omitempty"`
+	DetailsPane      bool                    `json:"detailsPane,omitempty"`
 	HoverPreview     *bool                   `json:"hoverPreview,omitempty"`
 }
 
 type explorerPreferenceChange struct {
 	Workspace        *explorerSavedWorkspace `json:"workspace"`
+	FolderLayout     *explorerFolderLayout   `json:"folderLayout"`
+	RememberLayouts  *bool                   `json:"rememberLayouts"`
 	View             *string                 `json:"view"`
 	TileSize         *int                    `json:"tileSize"`
 	TileGap          *int                    `json:"tileGap"`
+	PhotoGap         *int                    `json:"photoGap"`
+	ListDensity      *string                 `json:"listDensity"`
+	GroupEntries     *bool                   `json:"groupEntries"`
+	InlineFolders    *bool                   `json:"inlineFolders"`
+	ShowHidden       *bool                   `json:"showHidden"`
+	ShowExtensions   *bool                   `json:"showExtensions"`
+	ShowThumbnails   *bool                   `json:"showThumbnails"`
+	DoubleClickUp    *bool                   `json:"doubleClickUp"`
+	ListColumns      *[]string               `json:"listColumns"`
+	ListColumnWidths *map[string]int         `json:"listColumnWidths"`
 	Favorites        *[]string               `json:"favorites"`
 	PageSize         *int                    `json:"pageSize"`
 	Sort             *string                 `json:"sort"`
 	Order            *string                 `json:"order"`
 	SidebarCollapsed *bool                   `json:"sidebarCollapsed"`
+	SidebarGroups    map[string]bool         `json:"sidebarGroups"`
+	DetailsPane      *bool                   `json:"detailsPane"`
 	HoverPreview     *bool                   `json:"hoverPreview"`
+}
+
+const maxExplorerFolderLayouts = 200
+
+type explorerFolderLayout struct {
+	Path   string                  `json:"path"`
+	Layout *explorerLayoutSnapshot `json:"layout"` // nil removes the saved entry.
+}
+
+type explorerLayoutSnapshot struct {
+	View        string `json:"view"`
+	Sort        string `json:"sort"`
+	Order       string `json:"order"`
+	TileSize    int    `json:"tileSize"`
+	TileGap     int    `json:"tileGap"`
+	PhotoGap    int    `json:"photoGap"`
+	ListDensity string `json:"listDensity,omitempty"`
+}
+
+func updateExplorerFolderLayout(p *explorerPreferences, change explorerFolderLayout) error {
+	if len(change.Path) > 4*4096 || !filepath.IsAbs(change.Path) || strings.ContainsFunc(change.Path, unicode.IsControl) {
+		return errors.New("目录布局需要完整的目录路径")
+	}
+	change.Path = filepath.Clean(change.Path)
+	if layout := change.Layout; layout != nil {
+		if _, _, _, err := browserListOptions(layout.Sort, layout.Order, 0); err != nil {
+			return err
+		}
+		if layout.Sort == "" || layout.Order == "" || !validExplorerLayout(layout.View) || layout.TileSize < 140 || layout.TileSize > 420 || layout.TileGap < 0 || layout.TileGap > 32 || layout.PhotoGap < 0 || layout.PhotoGap > 32 || !validExplorerListDensity(layout.ListDensity) {
+			return errors.New("目录布局设置无效")
+		}
+	}
+	kept := p.FolderLayouts[:0]
+	for _, saved := range p.FolderLayouts {
+		if saved.Path != change.Path && (runtime.GOOS != "windows" || !strings.EqualFold(saved.Path, change.Path)) {
+			kept = append(kept, saved)
+		}
+	}
+	if change.Layout != nil {
+		kept = append(kept, change)
+	}
+	if len(kept) > maxExplorerFolderLayouts {
+		kept = kept[len(kept)-maxExplorerFolderLayouts:]
+	}
+	p.FolderLayouts = kept
+	return nil
 }
 
 func (b *fileBrowser) readExplorerPreferences() (*explorerPreferences, error) {
@@ -65,6 +140,27 @@ func (b *fileBrowser) loadExplorerPreferences() (*explorerPreferences, error) {
 	return b.readExplorerPreferences()
 }
 
+func validExplorerLayout(view string) bool {
+	switch view {
+	case "grid", "list", "compact", "columns", "photos":
+		return true
+	default:
+		return false
+	}
+}
+
+func validExplorerListDensity(density string) bool {
+	return density == "" || density == "compact" || density == "standard" || density == "spacious"
+}
+
+func validExplorerColumn(column string) bool {
+	switch column {
+	case "duration", "size", "modified", "created", "type", "extension", "attributes", "target", "image-size":
+		return true
+	}
+	return false
+}
+
 func validateExplorerPreferences(p *explorerPreferences) error {
 	// Version 1 files created before these controls used the defaults below.
 	var err error
@@ -72,14 +168,43 @@ func validateExplorerPreferences(p *explorerPreferences) error {
 	if err != nil {
 		return err
 	}
-	if p.View != "grid" && p.View != "list" {
-		return errors.New("视图应为图标或列表")
+	if !validExplorerLayout(p.View) {
+		return errors.New("资源管理器布局无效")
+	}
+	if !validExplorerListDensity(p.ListDensity) {
+		return errors.New("列表密度设置无效")
 	}
 	if p.TileSize < 140 || p.TileSize > 420 {
 		return errors.New("图标大小应在 140 到 420 之间")
 	}
 	if p.TileGap != nil && (*p.TileGap < 0 || *p.TileGap > 32) {
 		return errors.New("图标间距应在 0 到 32 之间")
+	}
+	if p.PhotoGap != nil && (*p.PhotoGap < 0 || *p.PhotoGap > 32) {
+		return errors.New("照片间距应在 0 到 32 之间")
+	}
+	if p.ListColumns != nil {
+		seen := map[string]bool{}
+		for _, column := range *p.ListColumns {
+			if !validExplorerColumn(column) {
+				return errors.New("详细列表列设置无效")
+			}
+			if seen[column] {
+				return errors.New("详细列表列设置重复")
+			}
+			seen[column] = true
+		}
+	}
+	for column, width := range p.ListColumnWidths {
+		minWidth := 52
+		if column == "name" {
+			minWidth = 116
+		} else if !validExplorerColumn(column) {
+			return errors.New("详细列表列名无效")
+		}
+		if width < minWidth || width > 1200 {
+			return errors.New("详细列表列宽超出范围")
+		}
 	}
 	if len(p.Favorites) > 20 {
 		return errors.New("快速访问最多添加 20 个目录")
@@ -128,6 +253,14 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 		}
 		p.Workspace = change.Workspace
 	}
+	if change.FolderLayout != nil {
+		if err = updateExplorerFolderLayout(p, *change.FolderLayout); err != nil {
+			return nil, err
+		}
+	}
+	if change.RememberLayouts != nil {
+		p.RememberLayouts = change.RememberLayouts
+	}
 	if change.View != nil {
 		p.View = *change.View
 	}
@@ -136,6 +269,36 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 	}
 	if change.TileGap != nil {
 		p.TileGap = change.TileGap
+	}
+	if change.PhotoGap != nil {
+		p.PhotoGap = change.PhotoGap
+	}
+	if change.ListDensity != nil {
+		p.ListDensity = *change.ListDensity
+	}
+	if change.GroupEntries != nil {
+		p.GroupEntries = change.GroupEntries
+	}
+	if change.InlineFolders != nil {
+		p.InlineFolders = *change.InlineFolders
+	}
+	if change.ShowHidden != nil {
+		p.ShowHidden = change.ShowHidden
+	}
+	if change.ShowExtensions != nil {
+		p.ShowExtensions = change.ShowExtensions
+	}
+	if change.ShowThumbnails != nil {
+		p.ShowThumbnails = change.ShowThumbnails
+	}
+	if change.DoubleClickUp != nil {
+		p.DoubleClickUp = *change.DoubleClickUp
+	}
+	if change.ListColumns != nil {
+		p.ListColumns = change.ListColumns
+	}
+	if change.ListColumnWidths != nil {
+		p.ListColumnWidths = *change.ListColumnWidths
 	}
 	if change.Favorites != nil {
 		p.Favorites = *change.Favorites
@@ -155,13 +318,31 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 	if change.SidebarCollapsed != nil {
 		p.SidebarCollapsed = *change.SidebarCollapsed
 	}
+	for group, expanded := range change.SidebarGroups {
+		switch group {
+		case "roots", "system", "quickAccess", "wsl", "network":
+		default:
+			return nil, errors.New("侧栏分组无效")
+		}
+		if p.SidebarGroups == nil {
+			p.SidebarGroups = make(map[string]bool)
+		}
+		p.SidebarGroups[group] = expanded
+	}
+	if change.DetailsPane != nil {
+		p.DetailsPane = *change.DetailsPane
+	}
 	if change.HoverPreview != nil {
 		p.HoverPreview = change.HoverPreview
 	}
 	if err = validateExplorerPreferences(p); err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(b.dataDir, 0700); err != nil {
+	return b.writeExplorerPreferences(p)
+}
+
+func (b *fileBrowser) writeExplorerPreferences(p *explorerPreferences) (*explorerPreferences, error) {
+	if err := os.MkdirAll(b.dataDir, 0700); err != nil {
 		return nil, fmt.Errorf("保存资源管理器设置失败：%w", err)
 	}
 	f, err := os.CreateTemp(b.dataDir, ".explorer-*.tmp")

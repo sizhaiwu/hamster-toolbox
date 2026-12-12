@@ -1,7 +1,7 @@
 'use strict';
-const {app,BrowserWindow,Menu,dialog,shell,session,screen,Tray,ipcMain,Notification,clipboard}=require('electron');
+const {app,BrowserWindow,Menu,dialog,shell,session,screen,Tray,ipcMain,Notification,clipboard,nativeImage}=require('electron');
 const path=require('node:path'),fs=require('node:fs'),http=require('node:http'),policy=require('./policy.cjs');
-let launch,main,ready=false,tray,quitting=false,exiting=false,closePrompt=false,exitWithoutBackend=false;
+let launch,main,ready=false,tray,quitting=false,exiting=false,closePrompt=false,exitWithoutBackend=false,installOnExit=false;
 let trayPending=null,trayLease=null,trayHeartbeat=null;
 const allowedClose=new WeakSet();
 const scopes=new WeakMap(),managed=new WeakSet(),backgroundWindows=new WeakSet();
@@ -16,7 +16,12 @@ if(launch){
  const stateFile=path.join(launch.profile,'window.json');
  function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error('服务响应过大'))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(data.trim()||'服务请求失败'));return}try{resolve(JSON.parse(data))}catch{reject(Error('服务响应无效'))}})});req.setTimeout(5000,()=>req.destroy(Error('无法连接工具箱，请检查启动终端')));req.on('error',reject);req.end(body)})}
  const backend=(action,extra={},address)=>request('/api/desktop-client',{Action:action,...extra},address);
- const experience=require('./experience.cjs').createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile:launch.profile,launch:()=>launch,request,focus,clipboard,openTerminal:address=>{const found=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&policy.samePage(w.webContents.getURL()||w._toolboxAddress,address));if(found){focus(found);return}let bounds={width:860,height:560};try{bounds=JSON.parse(fs.readFileSync(path.join(launch.profile,'terminal-window.json'),'utf8'))}catch{};const terminal=create(address,false,{bounds,state:{},terminal:true});terminal.on('close',()=>{try{fs.writeFileSync(path.join(launch.profile,'terminal-window.json'),JSON.stringify(terminal.getNormalBounds()))}catch{}})},open:address=>open({...launch,url:address}),onBackendStopped:()=>requestExit()});
+ const startFileDrag=process.platform==='win32'?((contents,files)=>{
+  const icon=nativeImage.createFromPath(path.join(__dirname,'favicon-32.png'));
+  if(icon.isEmpty())throw Error('无法加载文件拖放图标');
+  contents.startDrag({files,icon});
+ }):undefined;
+ const experience=require('./experience.cjs').createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile:launch.profile,launch:()=>launch,request,focus,clipboard,startFileDrag,openTerminal:address=>{const found=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&policy.samePage(w.webContents.getURL()||w._toolboxAddress,address));if(found){focus(found);return}let bounds={width:860,height:560};try{bounds=JSON.parse(fs.readFileSync(path.join(launch.profile,'terminal-window.json'),'utf8'))}catch{};const terminal=create(address,false,{bounds,state:{},terminal:true});terminal.on('close',()=>{try{fs.writeFileSync(path.join(launch.profile,'terminal-window.json'),JSON.stringify(terminal.getNormalBounds()))}catch{}})},open:address=>open({...launch,url:address}),onBackendStopped:()=>requestExit(),onInstallUpdate:()=>requestExit(true)});
  const mediaDesktop=require('./media.cjs').createMediaDesktop({BrowserWindow,ipcMain,fs,profile:launch.profile,launch:()=>launch,screen,create:(address,kind,bounds)=>create(address,false,{bounds,state:{},media:kind})});
  function restore(){const win=main&&!main.isDestroyed()?main:BrowserWindow.getAllWindows().find(w=>!w.isDestroyed());if(win)focus(win);else create(launch.url,true)}
  function stopTray(release=true){
@@ -46,21 +51,21 @@ if(launch){
  // A refused loopback connection means the service is gone. A timeout or a
  // failed HTTP response must still respect its task/authorization checks.
  const backendStopped=error=>error?.code==='ECONNREFUSED';
- async function requestExit(){
-  if(exiting||quitting)return;exiting=true;exitWithoutBackend=false;
+ async function requestExit(install=false){
+  if(exiting||quitting)return;exiting=true;exitWithoutBackend=false;installOnExit=install===true;
   try{
-   let state;try{state=await backend('exit-check')}catch(error){if(!backendStopped(error))throw error;exitWithoutBackend=true}
+   let state;try{state=await backend('exit-check',installOnExit?{InstallUpdate:true}:{})}catch(error){if(installOnExit||!backendStopped(error))throw error;exitWithoutBackend=true}
    if(state&&!state.CanExit)throw Error('任务仍在执行，请等待完成或取消。也可以先退出到系统托盘。');
    await experience.captureAll();experience.freeze();const windows=BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
    if(!windows.length){await finishExit();return}
    for(const win of windows){if(!exiting)break;allowedClose.add(win);win.close()}
-  }catch(error){exiting=false;exitWithoutBackend=false;experience.unfreeze();restore();dialog.showMessageBox({type:'info',message:error.message}).catch(()=>{})}
+  }catch(error){exiting=false;exitWithoutBackend=false;installOnExit=false;experience.unfreeze();restore();dialog.showMessageBox({type:'info',message:error.message}).catch(()=>{})}
  }
  async function finishExit(){
   try{
-   if(!exitWithoutBackend)try{await backend('exit')}catch(error){if(!backendStopped(error))throw error}
+   if(!exitWithoutBackend)try{await backend('exit',{ClientPID:process.pid,...(installOnExit?{InstallUpdate:true}:{})})}catch(error){if(installOnExit||!backendStopped(error))throw error}
    quitting=true;stopTray(false);app.quit();
-  }catch(error){exiting=false;exitWithoutBackend=false;experience.unfreeze();restore();dialog.showMessageBox({type:'info',message:error.message}).catch(()=>{})}
+  }catch(error){exiting=false;exitWithoutBackend=false;installOnExit=false;experience.unfreeze();restore();dialog.showMessageBox({type:'info',message:error.message}).catch(()=>{})}
  }
 
  function attach(win,origin){

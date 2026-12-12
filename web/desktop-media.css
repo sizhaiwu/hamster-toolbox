@@ -3,7 +3,7 @@
 
 body.desktop-media-window #viewer .viewer-surface{position:relative}
 
-body.desktop-media-window #viewer .viewer-header{flex-wrap:wrap;align-items:center;min-height:0;padding:8px 12px;gap:6px}body.desktop-media-window #viewer .viewer-heading{flex:1 1 200px;min-width:160px;max-width:100%;overflow:hidden}body.desktop-media-window #viewer .viewer-heading b,body.desktop-media-window #viewer .viewer-heading small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.desktop-media-window #viewer .viewer-header :is(button,a,select){white-space:nowrap;word-break:normal;flex-shrink:0;font-size:12px}
+body.desktop-media-window #viewer .viewer-header{flex-wrap:nowrap;align-items:center;min-height:48px;padding:4px 12px;gap:6px}
 
 .native-media-options select{width:auto;max-width:100%;font-size:13px;padding:6px 9px}.native-controls-hint{flex-basis:100%;color:var(--ui-muted,#8594a3);line-height:1.7}@media(max-width:640px){.native-media-options select{font-size:16px}}
 

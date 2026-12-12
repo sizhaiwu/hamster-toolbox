@@ -2,6 +2,6 @@
 
 [文档目录](../README.md) · [完整更新记录](../../CHANGELOG.md)
 
-- 整理源码目录，减少仓库根目录文件数量，方便浏览 README；同步构建入口和开发说明。已安装程序的启动方式不变。
+本轮多语言、资源管理器、低带宽视频和手机 Docker 布局更新已整理到 [v0.3.1](0.3.1.md)。后续版本的变更将在此记录。
 
-当前正式版本的功能与升级说明见 [v0.3.0](0.3.0.md)，附件与校验值见 [Releases](https://github.com/sizhaiwu/hamster-toolbox/releases)。
+当前正式版本的附件与校验值见 [v0.3.1 下载](https://github.com/sizhaiwu/hamster-toolbox/releases/tag/v0.3.1)。

@@ -82,17 +82,32 @@ dialog.container-manager{width:min(1200px,calc(100vw - 28px));max-height:92dvh;p
 
 .container-spark path.secondary{stroke:#347cba}.container-monitor-card>strong{font-size:18px;overflow-wrap:anywhere}
 
-/* Shared settings keep their own layout rather than the Docker form defaults. */
-body.workspace-docker #generalSettingsDialog{width:620px;max-width:calc(100vw - 24px);font-weight:400}
-body.workspace-docker #generalSettingsDialog .general-settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;background:var(--ui-sidebar)}
-body.workspace-docker #generalSettingsDialog .general-settings-tabs button{white-space:nowrap;min-width:0;min-height:38px;gap:4px;font-size:13px;padding:7px 5px}
-body.workspace-docker #generalSettingsDialog label.check{flex-direction:row;text-align:left;font-weight:400}
-body.workspace-docker #generalSettingsDialog .hint{color:var(--ui-muted)}
+body.workspace-docker #generalSettingsDialog label.check{font-weight:400}
 body.workspace-docker #versionInfoDialog .version-facts{display:block}
-@media(max-width:600px){body.workspace-docker #generalSettingsDialog .general-settings-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:420px){body.workspace-docker #generalSettingsDialog .general-settings-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 body.workspace-docker #notice{left:50%;top:50%;right:auto;bottom:auto;margin:0;transform:translate(-50%,-50%);width:max-content;max-width:min(520px,calc(100vw - 32px));max-height:45dvh;overflow:auto;text-align:center;pointer-events:none;background:rgba(0,0,0,.78);color:#fff;border:0;border-radius:3px;padding:12px 24px;min-width:120px;font-size:14px;font-weight:400;line-height:24px;box-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere}
 .online-status{margin:10px 0;padding:12px 14px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-surface);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.online-status p{margin:0;overflow-wrap:anywhere;min-width:0}.online-status.loading{color:var(--ui-accent)}.online-status.error{border-color:var(--ui-danger);align-items:flex-start;flex-direction:column}.online-status .row-actions{max-width:none}.online-status.success{font-size:13px;color:var(--ui-muted)}.online-loading::before{content:'';display:inline-block;width:15px;height:15px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:docker-search-spin .8s linear infinite}@keyframes docker-search-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.online-loading::before{animation:none}}@media(max-width:600px){.online-status{padding:10px}.online-status .row-actions{gap:6px}.online-status button{font-size:12px}}
 .online-status.error .row-actions{color:var(--ui-text)}
 
 #appInstallDialog label>.hint,#appTemplateDialog label>.hint{font-weight:400}
+
+.workspace-docker>header{flex-wrap:wrap}
+.workspace-docker .heading{flex:1 0 min(100%,225px)}
+.workspace-docker .heading>button{flex:none}
+.workspace-docker .heading>div{min-width:0;overflow-wrap:anywhere}
+.workspace-docker .head-actions{min-width:0;max-width:100%}
+
+.docker-settings-panel{container:docker-settings / inline-size;overflow-wrap:anywhere}
+.docker-defaults-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.docker-defaults-grid>label{min-width:0}
+.docker-defaults-grid select{width:100%}
+@media(max-width:760px){
+  .workspace-docker .heading{flex-basis:100%}
+  .workspace-docker>.workspace-schedule-sidebar{flex-wrap:nowrap}
+  .workspace-docker>.workspace-schedule-sidebar>*{flex-shrink:0;min-width:0;max-width:100%}
+  .workspace-docker>.workspace-schedule-sidebar #dockerNav{flex:0 0 auto;min-height:0}
+  .workspace-docker>.workspace-schedule-sidebar :is(button,.workspace-back){white-space:normal;overflow-wrap:anywhere}
+  .docker-defaults-grid{grid-template-columns:minmax(0,1fr)}
+}
+@container docker-settings (max-width:680px){
+  .docker-defaults-grid{grid-template-columns:minmax(0,1fr)}
+}
