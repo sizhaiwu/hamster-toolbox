@@ -167,6 +167,54 @@ func TestArchivePlanNumberingAndConflicts(t *testing.T) {
 	}
 }
 
+func TestArchivePreviewMatchesLiveConflictChecks(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"F_001.7Z", "f_002.7z-backup", "F_002.7z.004", "f_003.7z-old",
+		"F_004.7z.unfinished", "F_0050.7z", "样本.A_001.7z.part.4",
+	} {
+		writeArchiveFixture(t, filepath.Join(dir, name), nil)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "F_006.7z.002"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var items []Item
+	for _, name := range []string{"F_001", "F_002", "F_003", "F_004", "F_005", "F_006", "样本.a_001"} {
+		for _, ext := range []string{".7z", ".7z.001"} {
+			items = append(items, Item{Target: filepath.Join(dir, name+ext)})
+		}
+	}
+	markArchiveOutputConflicts(dir, items)
+	for _, it := range items {
+		want := ""
+		if err := archiveOutputConflict(it.Target); err != nil {
+			want = err.Error()
+		}
+		if it.Conflict != want {
+			t.Fatalf("target %s: preview %q, live %q", it.Target, it.Conflict, want)
+		}
+	}
+}
+
+func TestArchiveConflictAfterPreview(t *testing.T) {
+	c := archiveFixture(t)
+	writeArchiveFixture(t, filepath.Join(c.Root, "sample.txt"), []byte("input"))
+	p, err := BuildPlan(context.Background(), c, quiet)
+	if err != nil || len(p.Items) != 1 || p.Items[0].Conflict != "" {
+		t.Fatalf("preview: %v %+v", err, p)
+	}
+	late := filepath.Join(p.Config.Output, "F_001.7z.007")
+	writeArchiveFixture(t, late, []byte("keep"))
+	// No 7-Zip process may be reached if a later volume appeared.
+	p.Config.SevenZip = filepath.Join(c.Root, "missing-7z")
+	if _, err := packArchive(context.Background(), p.Config, p.Items[0], p.archives[0], time.Now(), quiet); err != errArchiveOutputConflict {
+		t.Fatalf("execution should recheck all volumes: %v", err)
+	}
+	if data, err := os.ReadFile(late); err != nil || string(data) != "keep" {
+		t.Fatalf("late volume changed: %v", err)
+	}
+}
+
 func TestArchiveExtrasAndStaleSource(t *testing.T) {
 	c := archiveFixture(t)
 	c.ArchiveMode = "extras"

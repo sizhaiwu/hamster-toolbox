@@ -1,5 +1,15 @@
 const assert=require('node:assert/strict'),p=require('../desktop-client/policy.cjs');
 const token='a'.repeat(48),address='http://127.0.0.1:18787/?session='+token;
+const desktopCopy=p.createLocale(require('node:fs').readFileSync('cmd/hamster-toolbox/native_locales.tsv','utf8'),'en');
+assert.equal(desktopCopy.text('退出工具箱'),'Quit Toolbox');
+assert.equal(desktopCopy.text('{tool} · 成功 {ok} 项，失败 {failed} 项',{tool:'sample$&.mp4',ok:1,failed:0}),'sample$&.mp4 · Succeeded: 1 · Failed: 0');
+assert.equal(desktopCopy.select('ko'),true);
+assert.equal(desktopCopy.select('invalid'),false);
+assert.equal(desktopCopy.text('继续编辑'),'계속 편집');
+assert.equal(desktopCopy.text('未翻译文件.txt'),'未翻译文件.txt');
+assert.equal(desktopCopy.select('zh-CN'),true);
+assert.equal(desktopCopy.text('继续编辑'),'继续编辑');
+assert.equal(p.launchArguments(['--toolbox-url='+address,'--toolbox-profile=E:\\test','--toolbox-language=fr']).language,'fr');
 assert.equal(p.launchArguments(['--toolbox-url='+address,'--toolbox-profile=E:\\test']).origin,'http://127.0.0.1:18787');
 for(const url of ['https://127.0.0.1:18787/?session='+token,'http://localhost:18787/?session='+token,'http://127.0.0.1.evil:18787/?session='+token,'file:///test','http://u:p@127.0.0.1:18787/?session='+token])assert.throws(()=>p.launchArguments(['--toolbox-url='+url,'--toolbox-profile=E:\\test']));
 assert.throws(()=>p.launchArguments(['--toolbox-url='+address]));

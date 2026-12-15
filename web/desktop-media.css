@@ -8,4 +8,4 @@ body.desktop-media-window #viewer .viewer-header{flex-wrap:nowrap;align-items:ce
 .native-media-options select{width:auto;max-width:100%;font-size:13px;padding:6px 9px}.native-controls-hint{flex-basis:100%;color:var(--ui-muted,#8594a3);line-height:1.7}@media(max-width:640px){.native-media-options select{font-size:16px}}
 
 .desktop-media-loading{position:fixed;inset:0;display:grid;place-content:center;padding:24px;background:#090e14;color:#a9b6c5;font-size:14px}
-.desktop-media-window .image-stage[aria-busy="true"]::after{content:"正在加载图片…";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#a9b6c5;font-size:14px;white-space:nowrap;pointer-events:none}
+.desktop-media-window .image-stage[aria-busy="true"]::after{content:attr(data-loading-text);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#a9b6c5;font-size:14px;white-space:nowrap;pointer-events:none}

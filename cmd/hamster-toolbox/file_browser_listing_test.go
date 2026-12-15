@@ -11,7 +11,79 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
+
+func TestDirectorySearchPrefilter(t *testing.T) {
+	root := t.TempDir()
+	for _, folder := range []string{"album/照片A", ".private", ".toolbox-staging"} {
+		if err := os.MkdirAll(filepath.Join(root, folder), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"照片A.jpg", "other.jpg", "album/照片a.png", ".private/照片a.jpg", ".toolbox-staging/照片A.png"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fb, err := newFileBrowser(t.TempDir(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := toolbox.NewBrowserScope(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb.scopes["test"] = scope
+	for _, tc := range []struct {
+		name            string
+		recursive, dirs bool
+		want            []string
+	}{
+		{"flat", false, false, []string{"照片A.jpg"}},
+		{"recursive", true, false, []string{"album/照片A", "album/照片a.png", "照片A.jpg"}},
+		{"directories", true, true, []string{"album/照片A"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, local := range []bool{true, false} {
+				r := httptest.NewRequest("POST", "/files/api/list?root=test", nil)
+				req := browserListRequest{Sort: "name", Order: "asc", Search: "照片a", Recursive: tc.recursive, DirectoriesOnly: tc.dirs, HideHidden: true, PageSize: 50}
+				if local {
+					req.Path = root
+				}
+				w := httptest.NewRecorder()
+				fb.listDirectory(w, r, local, req)
+				var page struct {
+					Entries []browserEntry
+					Total   int
+				}
+				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != len(tc.want) {
+					t.Fatal(local, w.Code, w.Body.String())
+				}
+				var got []string
+				for _, item := range page.Entries {
+					if item.Version == "" {
+						t.Fatal("missing mutation reference", item.Name)
+					}
+					name := item.Path
+					if local {
+						rel, err := filepath.Rel(root, name)
+						if err != nil {
+							t.Fatal(err)
+						}
+						name = filepath.ToSlash(rel)
+					}
+					got = append(got, name)
+				}
+				sort.Strings(got)
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Fatalf("local=%v got %v want %v", local, got, tc.want)
+				}
+			}
+		})
+	}
+}
 
 func TestDirectoryListingFreshAfterWritesWithUnchangedTimestamp(t *testing.T) {
 	for _, action := range []string{"rename", "move", "delete", "mkdir", "upload", "folder-upload"} {

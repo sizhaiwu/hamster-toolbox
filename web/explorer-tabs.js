@@ -150,7 +150,7 @@ function renderTabs(){
     labelLocation(label,display);wrap.classList.toggle('has-location',Boolean(display.context));
     if(/^[A-Z]:$/.test(display.context))label.querySelector('.location-context').classList.add('drive-context');
     label.id=tab.id;label.setAttribute('role','tab');label.setAttribute('aria-selected',String(tab.id===activeFileTab));label.setAttribute('aria-controls','entries');label.tabIndex=tab.id===activeFileTab?0:-1;
-    label.setAttribute('aria-label',title);
+    const computer=local&&!tab.path,values={name:()=>computer?explorerText('此电脑'):title};if(computer){setExplorerCopy(label.querySelector('.location-name'),'此电脑');explorerHint(label,'此电脑')}else label.setAttribute('aria-label',title);
     label.onauxclick=e=>{if(e.button===1){e.preventDefault();closeFileTab(tab.id)}};
     label.onkeydown=e=>{
       if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){showFileTabContext(e,tab.id,label);return}
@@ -160,8 +160,8 @@ function renderTabs(){
       if(e.key==='Home')target=fileTabs[0];if(e.key==='End')target=fileTabs.at(-1);
       if(target){e.preventDefault();switchFileTab(target.id).then(()=>document.getElementById(target.id)?.focus())}
     };
-    const close=button('×',()=>closeFileTab(tab.id),'tab-close');close.setAttribute('aria-label','关闭标签页 '+title);close.title=fileTabs.length===1?'至少保留一个标签页':'关闭标签页';close.disabled=mutating||fileTabs.length===1;label.disabled=mutating;
-    const more=button('···',event=>showFileTabContext(event,tab.id,label),'tab-more');more.title='标签页操作';more.setAttribute('aria-label','标签页操作 '+title);more.disabled=mutating;
+    const close=button('×',()=>closeFileTab(tab.id),'tab-close');explorerCopyAttribute(close,'aria-label','关闭标签页 {name}',values);explorerCopyAttribute(close,'title',fileTabs.length===1?'至少保留一个标签页':'关闭标签页');close.disabled=mutating||fileTabs.length===1;label.disabled=mutating;
+    const more=button('···',event=>showFileTabContext(event,tab.id,label),'tab-more');explorerCopyAttribute(more,'title','标签页操作');explorerCopyAttribute(more,'aria-label','标签页操作 {name}',values);more.disabled=mutating;
     wrap.oncontextmenu=event=>showFileTabContext(event,tab.id,label);
     bindNavigationSort(wrap,'tabs',tab.id,'x',moveFileTab,()=>mutating);
     wrap.append(label,more,close);strip.append(wrap);

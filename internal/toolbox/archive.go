@@ -181,6 +181,43 @@ func archiveSnapshot(ctx context.Context, source string) ([]archiveEntry, error)
 
 func archiveBase(target string) string { return strings.TrimSuffix(target, ".001") }
 
+var errArchiveOutputConflict = errors.New("已有同名压缩包或分卷，请更换输出目录或起始编号")
+var archiveVolumeName = regexp.MustCompile(`(?i)\.(7z|zip|rar)\.\d+$`)
+
+// All generated targets share one directory. Index its names once at the end
+// of a preview. Execution must still check the live directory before packing
+// and again before publishing, even if the preview found no conflicts.
+func markArchiveOutputConflicts(output string, items []Item) {
+	if len(items) == 0 {
+		return
+	}
+	entries, err := os.ReadDir(output)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		for i := range items {
+			items[i].Conflict = err.Error()
+		}
+		return
+	}
+	names := make([]string, len(entries))
+	for i, d := range entries {
+		names[i] = strings.ToLower(d.Name())
+	}
+	sort.Strings(names)
+	for i := range items {
+		base := strings.ToLower(filepath.Base(archiveBase(items[i].Target)))
+		exact := sort.SearchStrings(names, base)
+		// A near miss such as F_001.7z-backup can sort before F_001.7z.002.
+		prefix := base + "."
+		volume := sort.SearchStrings(names, prefix)
+		if (exact < len(names) && names[exact] == base) || (volume < len(names) && strings.HasPrefix(names[volume], prefix)) {
+			items[i].Conflict = errArchiveOutputConflict.Error()
+		}
+	}
+}
+
 func archiveOutputConflict(target string) error {
 	base := archiveBase(target)
 	entries, e := os.ReadDir(filepath.Dir(base))
@@ -194,7 +231,7 @@ func archiveOutputConflict(target string) error {
 	for _, d := range entries {
 		n := strings.ToLower(d.Name())
 		if n == name || strings.HasPrefix(n, name+".") {
-			return errors.New("已有同名压缩包或分卷，请更换输出目录或起始编号")
+			return errArchiveOutputConflict
 		}
 	}
 	return nil
@@ -217,7 +254,7 @@ func buildArchivePlan(ctx context.Context, c Config, log func(string)) (*Plan, e
 	})
 	p := &Plan{Config: c, Created: time.Now(), Items: []Item{}}
 	dirN, fileN := c.ArchiveDirStart, c.ArchiveFileStart
-	targets := map[string]bool{}
+	counts := map[string]int{}
 	for _, d := range entries {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -234,7 +271,7 @@ func buildArchivePlan(ctx context.Context, c Config, log func(string)) (*Plan, e
 			continue
 		}
 		// Update scripts, previous archives and manifests are not resources.
-		if !d.IsDir() && (has(name, ".bat .cmd .ps1 .7z .zip .rar") || regexp.MustCompile(`(?i)\.(7z|zip|rar)\.\d+$`).MatchString(name) || strings.HasPrefix(name, "资源清单-") || name == "目录.txt" || name == ".packing_date") {
+		if !d.IsDir() && (has(name, ".bat .cmd .ps1 .7z .zip .rar") || archiveVolumeName.MatchString(name) || strings.HasPrefix(name, "资源清单-") || name == "目录.txt" || name == ".packing_date") {
 			continue
 		}
 		n, prefix := fileN, c.ArchiveFilePrefix
@@ -302,22 +339,12 @@ func buildArchivePlan(ctx context.Context, c Config, log func(string)) (*Plan, e
 				it.Size += a.Size
 			}
 		}
-		if e := archiveOutputConflict(target); e != nil {
-			it.Conflict = e.Error()
-		}
-		key := strings.ToLower(target)
-		if targets[key] {
-			it.Conflict = "文件与文件夹的输出名称重复，请设置不同前缀"
-		}
-		targets[key] = true
+		counts[strings.ToLower(target)]++
 		p.Items = append(p.Items, it)
 		p.archives = append(p.archives, job)
 	}
+	markArchiveOutputConflicts(c.Output, p.Items)
 	// Flag both sides of duplicate output names.
-	counts := map[string]int{}
-	for _, it := range p.Items {
-		counts[strings.ToLower(it.Target)]++
-	}
 	for i := range p.Items {
 		if counts[strings.ToLower(p.Items[i].Target)] > 1 {
 			p.Items[i].Conflict = "输出名称重复，请设置不同前缀"

@@ -17,6 +17,109 @@ const loadPresentation = w => {
 };
 const reply = value => ({ok:true, status:200, json:async () => value});
 
+test('each catalog entry has seven translations with the same named arguments', () => {
+  const {window:w}=new JSDOM('',{url:'http://localhost/',runScripts:'outside-only'});
+  try {
+    const ui=loadPresentation(w),tables=w.hamsterLocaleCatalogs;
+    const keys=new Set(Object.values(tables).flatMap(t=>[...t.keys()]));
+    const tokens=s=>(s.match(/\{[a-z]+\}/g)||[]).sort().join(' ');
+    for(const language of languages.slice(1)){
+      ui.apply({language},false);
+      for(const key of keys){
+        // English also has an inline dictionary, loaded before the secondary catalogs.
+        const literal=tables[language]?.get(key);
+        const translated=literal || (language==='en' && ui.text(key));
+        assert(translated&&translated.trim(),language+' missing '+key);
+        if(!literal)assert.notEqual(translated,key,'Missing inline translation for '+key);
+        assert.equal(tokens(translated),tokens(key),language+' arguments for '+key);
+      }
+    }
+    assert.equal(tables.fr.get('覆盖已有文件'),'Écraser les fichiers existants');
+    assert.equal(tables.ko.get('覆盖已有文件'),'기존 파일 덮어쓰기');
+    assert.equal(tables.ko.get('清空日志'),'로그 지우기');
+    assert.equal(tables.en.get('网络地址'),'Network address');
+    assert.equal(tables.en.get('搜索任务名称'),'Search by task name');
+    for (const [source,translation] of tables.ko){
+      if(translation==='자주 묻는 질문')assert.match(source,/常见问题/);
+    }
+  } finally {w.close()}
+});
+
+test('server validations and run log messages have translations at the point of display',()=>{
+  const {window:w}=new JSDOM('',{url:'http://localhost/',runScripts:'outside-only'});
+  const errors=[
+    '连接失败，请检查主机、端口、网络与 SSH 服务',
+    '请填写 1–60 字的密码名称','请输入密码，不能包含换行或空字符',
+    '名称已存在，请换一个容易区分的名称','名称不合法，请不要包含路径或特殊字符',
+    '无法访问或执行操作：请检查权限、名称是否重复、共享是否变化；未授权访问共享外目录',
+    'Dockerfile 不能为空，最多 256 KB；附加文本文件最多 100 个','互斥路径需为绝对路径',
+    '验证码不正确，请检查验证器时间','不是受支持的加密笔记备份，或文件已损坏；原笔记未变',
+    '分卷大小请填写如 10k、500m、3g（不含小数）','管理员口令至少 8 个字符，最多 512 字节',
+    '访问密码至少8个字符，最多512字节','解压密码校验失败，请重新输入或选择其他常用密码',
+    '请填写任务名称（最多 200 字节）','笔记已锁定，请重新解锁',
+  ];
+  const logs=[
+    '打包已取消，保留已完成的结果','跳过：example.zip · 重名内容均已按规则跳过',
+    '解压已取消，已完成的文件保留','PDF 生成已取消','清理已取消，未执行后续目录改名',
+    '原压缩包已保留：存在跳过或未全部独立写出的内容',
+  ];
+  try{
+    const ui=loadPresentation(w);
+    for(const language of languages){
+      ui.apply({language},false);
+      const check=(source,display)=>{
+        if(language==='zh-CN')return assert.equal(display,source);
+        assert.notEqual(display,source,language+' '+source);
+        if(!['zh-TW','ja'].includes(language))assert.doesNotMatch(display,/\p{Script=Han}/u);
+      };
+      for(const error of errors)check(error,ui.text(error));
+      for(const message of logs){
+        const line='12:00:00 '+message,display=ui.taskLog(line);
+        assert(display.startsWith('12:00:00 '));
+        if(message.includes('example.zip'))assert(display.includes('example.zip'));
+        check(line,display);
+      }
+      const name='测试 · $& {name}';
+      assert(ui.text('{name}（副本）',{name}).includes(name));
+      assert(ui.text('恢复草稿：{title}',{title:name}).includes(name));
+    }
+  }finally{w.close()}
+});
+
+test('tooltips, validation and logs update in place and preserve user file names',async()=>{
+  const {window:w}=createUI(18055,true,390,w=>loadPresentation(w));
+  const $=id=>w.document.getElementById(id);
+  const ui=w.hamsterPresentation;
+  try {
+    await wait(()=>$('builtInReady').hidden===false&&!$('preview').disabled,'tools ready');
+    const buttons=[...$('nav').querySelectorAll('button[data-tool]')];
+    assert.equal(buttons.length,12);
+    const path='D:/个人/文件 · 取消任务.zip',reason='重名内容均已按规则跳过';
+    const line='12:34:56 跳过：'+path+' · '+reason;
+    const validation='请填写 1–60 字的密码名称';
+    w.showMessage('扫描失败：{error}',true,{error:()=>ui.text(validation)});
+    for(const language of languages){
+      ui.apply({language},false);
+      assert.equal($('toggleSidebar').getAttribute('aria-label'),$('toggleSidebar').title);
+      assert($('message').textContent.includes(ui.text(validation)));
+      assert(ui.taskLog(line).includes(path+' · '+ui.text(reason)));
+      assert(ui.taskLog(line).startsWith('12:34:56 '));
+      if(!['zh-CN','zh-TW','ja'].includes(language)){
+        for(const b of [...buttons,$('toggleSidebar')])assert(b.title&&!/[\u3400-\u9fff]/.test(b.title),language+' '+b.title);
+        assert(!/[\u3400-\u9fff]/.test($('message').textContent));
+      }
+    }
+    w.renderToolTasks([{Tool:'archive',Status:'ready',Total:17,Actionable:12,Conflicts:5}]);
+    const archive=buttons.find(b=>b.dataset.tool==='archive');
+    ui.apply({language:'en'},false);
+    assert(archive.title.includes('Total 17, actionable 12, skipped 5'));
+    ui.apply({language:'zh-CN'},false);
+    assert(archive.title.includes('共 17 项，可执行 12 项，跳过 5 项'));
+    assert.equal(ui.taskLog(line),line);
+    await new Promise(resolve=>setImmediate(resolve));
+  } finally {w.close()}
+});
+
 test('composed archive previews and native command failures localize with parameters intact', async () => {
   const previous=structuredClone(toolboxSettings);
   const error='附加文件与打包标记需要临时准备，请使用页面顶部的完整 CLI 命令';

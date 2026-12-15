@@ -34,8 +34,8 @@
 | 了解文件保护与组件 | [安全](safety.md) · [外部组件](dependencies.md) |
 | Windows、Linux 与 macOS 差异 | [平台支持](platforms.md) |
 | 下一版变化与升级注意（未发布） | [发布预告](releases/next.md) |
-| 最新正式版说明 | [v0.3.1](releases/0.3.1.md) |
-| 上一正式版说明 | [v0.3.0](releases/0.3.0.md) · [v0.2.9](releases/0.2.9.md) |
+| 最新正式版说明 | [v0.3.2](releases/0.3.2.md) |
+| 上一正式版说明 | [v0.3.1](releases/0.3.1.md) · [v0.3.0](releases/0.3.0.md) · [v0.2.9](releases/0.2.9.md) |
 | 历史正式版说明 | [v0.2.8](releases/0.2.8.md) · [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
 
 ## 参与开发

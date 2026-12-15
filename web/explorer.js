@@ -12,6 +12,8 @@ let favorites=[],requestID=0,previewRequest=0,searchTimer;
 let preferenceWrites=Promise.resolve(),preferenceSaveID=0,preferenceLoadError='';
 let quickAccessSaving=false;
 let selectionMode=false,selectionAnchor='',nativeOpening=false;
+const selectionCards=[];
+let renderedSelectionMode,renderedSelectionBlocked;
 let pageSize=200,sidebarCollapsed=false,defaultSort='name',defaultOrder='asc';
 let sidebarGroups={};
 let sortKey='name',sortOrder='asc';
@@ -55,7 +57,7 @@ async function calculateListingDirectorySize(item,itemRoot,calculate,meta){
     const label=result.Complete&&!result.Skipped?'{size}':'至少 {size}';
     const counts=result.Skipped?'{files} 个文件，{directories} 个子目录，跳过 {skipped} 项':'{files} 个文件，{directories} 个子目录';
     const title=counts+(result.Note?'；{note}。点击重新计算':'；按文件大小统计，非磁盘占用。点击重新计算');
-    setListingDirectorySize(job,label,title,{size:bytes(result.Size),files:result.Files,directories:result.Directories,skipped:result.Skipped,note:result.Note});
+    setListingDirectorySize(job,label,title,{size:bytes(result.Size),files:result.Files,directories:result.Directories,skipped:result.Skipped,note:()=>explorerText(result.Note||'')});
   }catch(e){if(current()&&e.name!=='AbortError'){setListingDirectorySize(job,'重试','计算失败：{error}。点击重试',{error:e.message});say('目录大小计算失败：{error}',true,false,{error:e.message})}}
   finally{if(listingDirectorySizeJob===job){listingDirectorySizeJob=null;calculate.removeAttribute('aria-busy')}}
 }
@@ -66,12 +68,12 @@ function say(text,bad=false,quiet=false,values){
   if(!bad&&!quiet&&text&&!/^(正在|请等待)/.test(text))noticeTimer=setTimeout(()=>{$('noticeToast').hidden=true},6500);
 }
 $('dismissNotice').onclick=()=>{clearTimeout(noticeTimer);$('noticeToast').hidden=true};
-$('browserHelp').onclick=()=>say('单击选中，双击打开；F2 改名、Delete 删除确认、方向键选择、Backspace 后退。'+(writable()?' Ctrl/⌘ 多选，Shift 连选。':' 此共享只读。'));
+$('browserHelp').onclick=()=>say('单击选中，双击打开；F2 改名、Delete 删除确认、方向键选择、Backspace 后退。 {details}',false,false,{details:()=>explorerText(writable()?'Ctrl/⌘ 多选，Shift 连选。':'此共享只读。')});
 function endpoint(route,extra={},requestRoot=root){const query=new URLSearchParams({...((!local&&requestRoot)?{root:requestRoot}:{}),...extra});return base+route+(query.size?'?'+query:'')}
 async function api(route,data={},requestRoot=root,signal){
   const response=await fetch(endpoint('api/'+route,{},requestRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify(data),signal,keepalive:route==='preferences'});
   if(!response.ok){
-    if(response.status===401&&!signal?.aborted){const browsing=!$('app').hidden;clearViewerImageCache();stopListingMedia();stopListingDirectorySize();stopExplorerColumnReads();closeExplorerColumnsMenu();closeFloatingMedia();if(editorMinimized)disposeFileEditorWorkspace();for(const dialog of document.querySelectorAll('dialog[open]:not(#remoteSessionExpired)'))dialog.close();navigationAbort?.abort();requestID++;if(boot?.Remote){window.toolboxRemoteSessionExpired?.()}else{$('app').hidden=true;$('loginPanel').hidden=false;if(route!=='login'&&(browsing||response.headers?.get('X-Hamster-Session')==='expired-guest'))$('loginError').textContent='共享会话已过期，请重新输入访问口令';}}
+    if(response.status===401&&!signal?.aborted){const browsing=!$('app').hidden;clearViewerImageCache();stopListingMedia();stopListingDirectorySize();stopExplorerColumnReads();closeExplorerColumnsMenu();closeFloatingMedia();if(editorMinimized)disposeFileEditorWorkspace();for(const dialog of document.querySelectorAll('dialog[open]:not(#remoteSessionExpired)'))dialog.close();navigationAbort?.abort();requestID++;if(boot?.Remote){window.toolboxRemoteSessionExpired?.()}else{$('app').hidden=true;$('loginPanel').hidden=false;if(route!=='login'&&(browsing||response.headers?.get('X-Hamster-Session')==='expired-guest'))setExplorerCopy($('loginError'),'共享会话已过期，请重新输入访问口令');}}
     const error=Error((await response.text()).trim());error.status=response.status;throw error;
   }
   return response.json();
@@ -85,19 +87,30 @@ function syncSelection(){
   syncResourceClipboard();
   if(selectionMode)closeInlineFolder();
   $('entries').classList.toggle('selecting',selectionMode);$('listHeader').classList.toggle('selecting',selectionMode);
-  $('selectModeLabel').textContent=selectionMode?'完成选择':'选择';$('selectMode').setAttribute('aria-pressed',String(selectionMode));
+  setExplorerCopy($('selectModeLabel'),selectionMode?'完成选择':'选择');$('selectMode').setAttribute('aria-pressed',String(selectionMode));
   const blocked=loading||mutating,available=rows.length>0;
   $('selectMode').disabled=blocked||!available;$('selectAll').hidden=$('clearSelection').hidden=!selectionMode;
   $('selectAll').disabled=blocked||!available;$('clearSelection').disabled=blocked||!selection.size;
   for(const id of ['rename','move','remove','download'])$(id).hidden=!selectionMode&&!selection.size;
   $('openLocal').hidden=!canUseNativePrograms();$('openLocal').disabled=!canUseNativePrograms()||!path||isExplorerNetworkServer(path)||blocked||nativeOpening;
-  for(const card of $('entries').querySelectorAll('.entry')){
-    const checked=selection.has(card.dataset.path);card.classList.toggle('selected',checked);
-    const label=card.querySelector('.entry-check'),input=label?.querySelector('input'),open=card.querySelector('.entry-open');
-    if(label){label.hidden=!selectionMode;input.checked=selectionMode&&checked;input.disabled=blocked}
-    open.setAttribute('aria-label',selectionMode?open.dataset.selectLabel:open.dataset.openLabel);
+  // Only touch controls whose state changed. render() rebuilds this index
+  // together with the page, including after a tab or layout change.
+  const modeChanged=renderedSelectionMode!==selectionMode,blockedChanged=renderedSelectionBlocked!==blocked;
+  for(const controls of selectionCards){
+    const checked=selection.has(controls.path);
+    if(blockedChanged)controls.check.disabled=blocked;
+    if(!modeChanged&&controls.checked===checked)continue;
+    const {card,open,label,check}=controls;
+    controls.checked=checked;
+    card.classList.toggle('selected',checked);
+    check.checked=selectionMode&&checked;
+    if(modeChanged){
+      label.hidden=!selectionMode;
+      explorerCopyAttribute(open,'aria-label',selectionMode?'选择 {name}':open.entryLabel,open.entryValues);
+    }
     if(selectionMode||checked)open.setAttribute('aria-pressed',String(checked));else open.removeAttribute('aria-pressed');
   }
+  renderedSelectionMode=selectionMode;renderedSelectionBlocked=blocked;
   updateDetailsPane();
 }
 function selectItem(item,event={},checked){
@@ -256,7 +269,7 @@ async function loadPreferences(){
 function savePreferences(change){
   if(!local)return Promise.resolve(true);
   const id=++preferenceSaveID;
-  preferenceWrites=preferenceWrites.then(async()=>{try{await api('preferences',change);return true}catch(e){if(id===preferenceSaveID)say('设置保存失败，重启后可能丢失：'+e.message,true);return false}});
+  preferenceWrites=preferenceWrites.then(async()=>{try{await api('preferences',change);return true}catch(e){if(id===preferenceSaveID)say('设置保存失败，重启后可能丢失：{error}',true,false,{error:()=>explorerText(e.message)});return false}});
   return preferenceWrites;
 }
 function folderLayoutKey(targetRoot,folder){
@@ -310,7 +323,7 @@ function initializeExplorerLayoutSettings(){
   for(const panel of dialog.querySelectorAll('[role=tabpanel]'))panel.hidden=panel.id!=='generalBrowse';
   $('explorerBrowseOptions').hidden=$('browseDefaultViewRow').hidden=true;
   $('generalSettingsStatus').hidden=true;
-  $('openGeneralSettings').title='通用设置：资源管理器布局';$('openGeneralSettings').hidden=false;
+  explorerCopyAttribute($('openGeneralSettings'),'title','通用设置：资源管理器布局');$('openGeneralSettings').hidden=false;
 }
 async function writeLayoutSetting(change,apply,message){
   const dialog=$('generalSettingsDialog'),restoreFocus=[ $('rememberLayouts'),$('forgetLayout') ].includes(document.activeElement);
@@ -318,7 +331,7 @@ async function writeLayoutSetting(change,apply,message){
   const status=$('layoutSettingsStatus');status.hidden=false;status.textContent='正在保存…';
   try{
     const saved=await savePreferences(change);
-    status.textContent=saved&&apply()!==false?message:'保存失败，请重试。';
+    setExplorerCopy(status,saved&&apply()!==false?message:'保存失败，请重试。');
   }finally{
     layoutSettingsBusy=false;syncLayoutMemory();
     if(restoreFocus&&dialog.open&&document.activeElement===document.body)$('rememberLayouts').focus();
@@ -352,9 +365,9 @@ function explorerDiskUsage(disk){
   if(!(disk?.Total>0&&disk.Free>=0&&disk.Free<=disk.Total))return null;
   const {Total,Free}=disk,used=(Total-Free)/Total*100,bar=document.createElement('progress');
   bar.max=100;bar.value=used;bar.className='disk-usage-bar';bar.classList.toggle('disk-low-space',used>=90);
-  bar.setAttribute('aria-label','磁盘已用空间');
+  explorerCopyAttribute(bar,'aria-label','磁盘已用空间');
   const available=bytes(Free);
-  return {available,label:available+' 可用 / '+bytes(Total),bar};
+  return {available,label:'{available} 可用 / {total}',values:{available,total:bytes(Total)},bar};
 }
 function createExplorerDriveBranch(entry,depth=0){
   const branch=document.createElement('div'),row=document.createElement('div'),panel=document.createElement('div');
@@ -376,7 +389,7 @@ function createExplorerDriveBranch(entry,depth=0){
       request?.abort();request=null;panel.replaceChildren();panel.removeAttribute('aria-busy');
     }else loadFolders(0);
   },'computer-branch-toggle');
-  toggle.title='展开或折叠 '+name;toggle.setAttribute('aria-label','子文件夹 · '+name);
+  explorerCopyAttribute(toggle,'title','展开或折叠 {name}',{name});explorerCopyAttribute(toggle,'aria-label','子文件夹 · {name}',{name});
   toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',panel.id);
   toggle.append(controlIcon('forward'));
   row.append(toggle,open);branch.append(row,panel);
@@ -387,11 +400,11 @@ function createExplorerDriveBranch(entry,depth=0){
     const controller=new AbortController();request=controller;
     const restoreFocus=source&&document.activeElement===source;
     const status=panel.querySelector(':scope > .computer-drive-status')||document.createElement('p');
-    status.className='computer-drive-status';status.setAttribute('role','status');status.textContent='正在读取文件夹…';
+    status.className='computer-drive-status';status.setAttribute('role','status');setExplorerCopy(status,'正在读取文件夹…');
     status.removeAttribute('title');source?.remove();panel.append(status);
     panel.setAttribute('aria-busy','true');
     let nextAction,firstNewFolder;
-    const addAction=(label,next)=>{const action=button(label,()=>loadFolders(next,action),'computer-branch-action');panel.append(action);return action};
+    const addAction=(label,next)=>{const action=explorerAction(label,()=>loadFolders(next,action),'computer-branch-action');panel.append(action);return action};
     try{
       const data=await readExplorerFolderPage(entry.Path,'',offset,controller.signal);
       if(controller.signal.aborted||!branch.isConnected)return;
@@ -403,11 +416,11 @@ function createExplorerDriveBranch(entry,depth=0){
       }
       const next=offset+entries.length;
       if(next>offset&&next<data.Total)nextAction=addAction('显示更多文件夹',next);
-      if(!offset&&!folders.length){status.textContent='没有子文件夹';return}
+      if(!offset&&!folders.length){setExplorerCopy(status,'没有子文件夹');return}
       status.remove();
     }catch(error){
       if(!controller.signal.aborted&&branch.isConnected&&error.status!==401){
-        status.textContent='无法读取文件夹';status.title=error.message;
+        setExplorerCopy(status,'无法读取文件夹');explorerCopyAttribute(status,'title',error.message);
         nextAction=addAction('重试',offset);
       }
     }finally{
@@ -423,7 +436,7 @@ function renderExplorerDrives(){
   const list=$('roots');
   if(!explorerDrives?.length){
     const status=document.createElement('p');
-    status.className='computer-drive-status';status.textContent=explorerDrives?'未找到可用磁盘':'正在读取磁盘…';
+    status.className='computer-drive-status';setExplorerCopy(status,explorerDrives?'未找到可用磁盘':'正在读取磁盘…');
     list.replaceChildren(status);
     return;
   }
@@ -433,7 +446,7 @@ function renderExplorerDrives(){
     const branch=existing.get(drive.Path)||createExplorerDriveBranch(drive);
     const open=branch.querySelector('.computer-drive'),toggle=branch.querySelector('.computer-branch-toggle');
     const name=drive.Name||drive.Path,usage=explorerDiskUsage(drive.Disk);
-    const title=[name,name===drive.Path?'':drive.Path,usage?.label].filter(Boolean).join(' · ');
+    const title=name===drive.Path?name:name+' · '+drive.Path;
     labelLocation(open,{name,title});
     open.prepend(explorerIcon('drive'));
     open.classList.toggle('active',Boolean(path)&&sameBrowserPath(path,drive.Path));
@@ -442,9 +455,9 @@ function renderExplorerDrives(){
       const space=document.createElement('span');space.className='computer-drive-space';space.textContent=usage.available;space.setAttribute('aria-hidden','true');
       open.append(space,usage.bar);
     }
-    open.setAttribute('aria-label',title);
-    toggle.title='展开或折叠 '+name;
-    toggle.setAttribute('aria-label','子文件夹 · '+name);
+    explorerHint(open,usage?'{name} · {space}':'{name}',{name:title,space:()=>explorerText(usage.label,usage.values)});
+    explorerCopyAttribute(toggle,'title','展开或折叠 {name}',{name});
+    explorerCopyAttribute(toggle,'aria-label','子文件夹 · {name}',{name});
     return branch;
   });
   list.replaceChildren(...branches);
@@ -464,7 +477,7 @@ async function loadExplorerDrives(){
     if(explorerDrives===previous)setExplorerDrives(data.Entries||[]);
   }catch(error){
     if(explorerDrives===previous&&!previous&&error.status!==401){
-      list.replaceChildren(button('读取磁盘失败，重试',loadExplorerDrives,'computer-drive-retry'));
+      list.replaceChildren(explorerAction('读取磁盘失败，重试',loadExplorerDrives,'computer-drive-retry'));
     }
   }finally{explorerDrivesLoading=false;list.removeAttribute('aria-busy')}
 }
@@ -488,11 +501,11 @@ function side(){
   updateExplorerPlaceSelection();
   $('favorites').replaceChildren();const locations=favorites.filter(item=>typeof item==='string').slice(0,20).map(path=>({root:'',path}));
   for(const favorite of locations){
-    const row=document.createElement('div'),b=button('',()=>{if(navigationSortClickBlocked())return;navigate(favorite.path);closeNav()},'location-button');row.className='quick-access-row';row.dataset.path=favorite.path;labelLocation(b,locationDisplay(favorite,locations));b.prepend(explorerIcon('folder'));b.setAttribute('aria-label','打开快速访问目录 '+favorite.path);b.classList.toggle('active',Boolean(path)&&sameBrowserPath(favorite.path,path));
+    const row=document.createElement('div'),b=button('',()=>{if(navigationSortClickBlocked())return;navigate(favorite.path);closeNav()},'location-button');row.className='quick-access-row';row.dataset.path=favorite.path;labelLocation(b,locationDisplay(favorite,locations));b.prepend(explorerIcon('folder'));explorerCopyAttribute(b,'aria-label','打开快速访问目录 {path}',{path:favorite.path});b.classList.toggle('active',Boolean(path)&&sameBrowserPath(favorite.path,path));
     setExplorerDropFolder(b,favorite.path,'');
     bindNavigationSort(row,'favorites',favorite.path,'y',moveQuickAccess,()=>!local||mutating||quickAccessSaving);
     row.oncontextmenu=event=>showQuickAccessContext(event,favorite.path,b);b.onkeydown=event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')showQuickAccessContext(event,favorite.path,b)};
-    const more=button('···',event=>showQuickAccessContext(event,favorite.path,b),'quick-access-more');more.setAttribute('aria-label','快速访问操作 '+favorite.path);more.title='快速访问操作';row.append(b,more);$('favorites').append(row)
+    const more=button('···',event=>showQuickAccessContext(event,favorite.path,b),'quick-access-more');explorerCopyAttribute(more,'aria-label','快速访问操作 {path}',{path:favorite.path});explorerCopyAttribute(more,'title','快速访问操作');row.append(b,more);$('favorites').append(row)
   }
   $('quickAccess').hidden=!local;updateQuickAccessButton();
 }
@@ -516,13 +529,13 @@ async function loadSystemFavorites(){
       list.append(open);
     }
     section.hidden=entries.length===0;
-  }catch(e){if(!section.hidden&&e.status!==401)say('无法读取系统收藏夹：'+e.message,true)}
+  }catch(e){if(!section.hidden&&e.status!==401)say('无法读取系统收藏夹：{error}',true,false,{error:()=>explorerText(e.message)})}
   finally{refresh.disabled=false;section.removeAttribute('aria-busy')}
 }
 $('refreshSystemFavorites').onclick=loadSystemFavorites;
 window.addEventListener('hamster-explorer-ready',loadSystemFavorites);
 function inQuickAccess(folder){return favorites.some(value=>sameBrowserPath(value,folder))}
-function updateQuickAccessButton(){const added=Boolean(path)&&inQuickAccess(path);$('favorite').disabled=!local||!path||isExplorerNetworkServer(path)||quickAccessSaving||added;$('favorite').textContent=added?'已添加到快速访问':'添加到快速访问';$('favorite').title=added?'已添加；可在左侧快速访问项目上右键取消固定':'将当前目录添加到快速访问，重启后仍会保留'}
+function updateQuickAccessButton(){const added=Boolean(path)&&inQuickAccess(path);$('favorite').disabled=!local||!path||isExplorerNetworkServer(path)||quickAccessSaving||added;setExplorerCopy($('favorite'),added?'已添加到快速访问':'添加到快速访问');explorerCopyAttribute($('favorite'),'title',added?'已添加；可在左侧快速访问项目上右键取消固定':'将当前目录添加到快速访问，重启后仍会保留')}
 async function setQuickAccess(folder,add=true){
   if(!local||!folder||quickAccessSaving)return;
   if(add&&inQuickAccess(folder))return;
@@ -544,7 +557,7 @@ function setView(){
   const entries=$('entries');
   entries.className='entries '+(view==='compact'?'list compact':view==='photos'?'grid photos':view)+(selectionMode?' selecting':'');
   const layout=explorerLayouts[view];
-  $('view').title='布局与显示选项 · '+layout.label;$('view').setAttribute('aria-label',$('view').title);
+  explorerHint($('view'),'布局与显示选项 · {layout}',{layout:()=>explorerText(layout.label)});
   for(const action of document.querySelectorAll('[data-layout]'))action.setAttribute('aria-pressed',String(action.dataset.layout===(isListLayout()?'list':view)));
   syncExplorerColumns();updateExplorerSort();syncLayoutMemory();applyExplorerSizing();syncExplorerDisplayOptions();
 }
@@ -590,7 +603,7 @@ function groupExplorerEntries(){
     for(const [index,card] of [...entries.querySelectorAll(':scope > .entry')].entries()){
       const label=entryGroupName(rows[index]);
       if(label===previous)continue;
-      const heading=document.createElement('h3');heading.className=view==='photos'?'entry-group-heading photo-date-heading':'entry-group-heading';heading.textContent=label;card.before(heading);previous=label;
+      const heading=document.createElement('h3');heading.className=view==='photos'?'entry-group-heading photo-date-heading':'entry-group-heading';setExplorerCopy(heading,'{label}',{label:()=>label.split(' · ').map(v=>v.endsWith(' 像素')?explorerText('{size} 像素',{size:v.slice(0,-3)}):explorerText(v)).join(' · ')});card.before(heading);previous=label;
     }
   }
   layoutExplorerPhotos();
@@ -608,22 +621,22 @@ function closeInlineFolder(){
 }
 function addInlineFolderToggle(card,item,itemRoot){
   const toggle=button('',()=>toggleInlineFolder(card,item,itemRoot,toggle),'entry-folder-expand');
-  toggle.title='展开或收起文件夹：'+item.Name;toggle.setAttribute('aria-label',toggle.title);
+  explorerHint(toggle,'展开或收起文件夹：{name}',{name:item.Name});
   toggle.setAttribute('aria-expanded','false');toggle.append(controlIcon('forward'));card.append(toggle);
 }
 async function toggleInlineFolder(card,item,itemRoot,toggle){
   if(loading||mutating||selectionMode||!isListLayout()||!inlineFolders)return;
   const closing=expandedFolder?.toggle===toggle;closeInlineFolder();if(closing)return;
   const panel=document.createElement('section'),status=document.createElement('p');
-  panel.id='expandedFolder';panel.className='entry-inline';panel.setAttribute('aria-label',item.Name+' 的内容');
-  status.setAttribute('role','status');status.textContent='正在读取文件夹…';panel.append(status);card.after(panel);
+  panel.id='expandedFolder';panel.className='entry-inline';explorerCopyAttribute(panel,'aria-label','{name} 的内容',{name:item.Name});
+  status.setAttribute('role','status');setExplorerCopy(status,'正在读取文件夹…');panel.append(status);card.after(panel);
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','true');
   const controller=new AbortController(),request={controller,toggle,panel};expandedFolder=request;
   try{
     const result=await api('list',{Path:item.Path,Sort:sortKey,Order:sortOrder,PageSize:50,...(!showHidden&&{HideHidden:true})},itemRoot,controller.signal);
     if(expandedFolder!==request)return;
     const children=result.Entries||[];
-    if(!children.length){status.textContent='文件夹为空';return}
+    if(!children.length){setExplorerCopy(status,'文件夹为空');return}
     panel.replaceChildren();
     for(const child of children){
       const action=button('',async()=>{
@@ -633,11 +646,11 @@ async function toggleInlineFolder(card,item,itemRoot,toggle){
         const current=rows.find(row=>sameBrowserPath(row.Path,child.Path));
         if(current)activateResource(current,itemRoot);else say('该文件已移动或当前不可见',true);
       });
-      action.title=child.Name;action.setAttribute('aria-label',(child.Dir?'进入 ':'打开 ')+child.Name);
+      action.title=child.Name;explorerCopyAttribute(action,'aria-label',child.Dir?'进入 {name}':'打开 {name}',{name:child.Name});
       const label=document.createElement('span');appendDisplayName(label,child);action.append(explorerIcon(explorerIconKind(child)),label);panel.append(action);
     }
-    if(result.Total>children.length)panel.append(button('打开文件夹查看全部 '+result.Total+' 项',()=>navigate(item.Path,{targetRoot:itemRoot})));
-  }catch(error){if(expandedFolder===request){status.textContent=error.message;panel.append(button('重试',()=>{closeInlineFolder();toggle.focus();toggleInlineFolder(card,item,itemRoot,toggle)}))}}
+    if(result.Total>children.length)panel.append(explorerAction('打开文件夹查看全部 {count} 项',()=>navigate(item.Path,{targetRoot:itemRoot}),null,{count:result.Total}));
+  }catch(error){if(expandedFolder===request){setExplorerCopy(status,error.message);panel.append(explorerAction('重试',()=>{closeInlineFolder();toggle.focus();toggleInlineFolder(card,item,itemRoot,toggle)}))}}
 }
 function queuePhotoLayout(){
   if(view!=='photos'||photoLayoutFrame)return;
@@ -826,7 +839,7 @@ async function navigate(next,{remember=true,page=0,targetRoot=root,mode='',scrol
     render();breadcrumb();side();
     const tab=activeTab();if(tab)Object.assign(tab,{root,path,back:[...history],forward:[...future],search:$('search').value.slice(0,256),recursive:$('searchRecursive').checked,sort,order,view,offset,scroll});
     renderTabs();persistTabs();
-    say((data.Truncated?'目录超过20000项，仅展示前20000项，请进入更具体的子目录。':'单击选中，双击打开；也可选中后在“更多”中打开。'+(writable()?' Ctrl/⌘ 多选，Shift 连选。':' 此共享只读。'))+(!workspaceStorageOK?' 浏览器未允许保存标签，刷新后无法恢复。':''),false,!data.Truncated&&workspaceStorageOK);
+    const hints=data.Truncated?['目录超过20000项，仅展示前20000项，请进入更具体的子目录。']:['单击选中，双击打开；也可选中后在“更多”中打开。',writable()?'Ctrl/⌘ 多选，Shift 连选。':'此共享只读。'];if(!workspaceStorageOK)hints.push('浏览器未允许保存标签，刷新后无法恢复。');say('{hint}',false,!data.Truncated&&workspaceStorageOK,{hint:()=>hints.map(key=>explorerText(key)).join(' ')});
     $('previous').disabled=offset===0;$('next').disabled=offset+rows.length>=total;
     $('page').textContent=total?Math.floor(offset/pageSize)+1+' / '+Math.ceil(total/pageSize):'0 / 0';closeNav();
     scrollRestorePending={tab:tabID,value:scroll};
@@ -838,6 +851,7 @@ async function navigate(next,{remember=true,page=0,targetRoot=root,mode='',scrol
 function render(){
   cancelExplorerResourceDrag();
   closeInlineFolder();stopVideoHover();stopListingMedia();stopListingDirectorySize();stopExplorerColumnReads();
+  selectionCards.length=0;renderedSelectionMode=renderedSelectionBlocked=undefined;
   const entries=$('entries');entries.replaceChildren();setView();
   if(!rows.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=local&&!path?'没有找到可读取的磁盘，可在地址栏粘贴目录路径。':'目录为空，或没有匹配项目。';entries.append(empty);syncSelection();return}
   for(const item of rows){
@@ -855,24 +869,24 @@ function render(){
     open.addEventListener('pointerdown',event=>{touchInput=event.pointerType==='touch'});
     open.ondblclick=event=>{event.preventDefault();if(!touchInput&&!selectionMode&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)activateResource(item,itemRoot)};
     open.onauxclick=event=>{if(event.button===1&&!loading&&!mutating){if(item.Dir){event.preventDefault();openFileTab({root:itemRoot,path:item.Path})}else if(item.Kind==='shortcut'){event.preventDefault();openDirectoryShortcut(item,true)}}};
-    open.dataset.openLabel='选择 '+item.Name+'，双击打开';open.dataset.selectLabel='选择 '+item.Name;open.setAttribute('aria-label',open.dataset.openLabel);
-    open.title=open.dataset.openLabel;card.oncontextmenu=event=>showContextMenu(event,item);open.onkeydown=event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))showContextMenu(event,item);else if(event.key==='Enter'&&!selectionMode&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();activateResource(item,itemRoot)}};
+    open.entryLabel='选择 {name}，双击打开';open.entryValues={name:item.Name};
+    card.oncontextmenu=event=>showContextMenu(event,item);open.onkeydown=event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))showContextMenu(event,item);else if(event.key==='Enter'&&!selectionMode&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();activateResource(item,itemRoot)}};
     const icon=document.createElement('span');icon.className='entry-icon';const iconKind=explorerIconKind(item);icon.append(explorerIcon(iconKind));card.dataset.kind=item.Dir?'folder':item.Kind;card.dataset.iconKind=iconKind;
     if(showThumbnails&&!item.Dir&&['image','video'].includes(item.Kind)){
       const img=document.createElement('img');img.alt='';img.draggable=false;
       img.onload=()=>{if(img.naturalWidth&&img.naturalHeight){card.style.setProperty('--photo-aspect',Math.max(.35,Math.min(4,img.naturalWidth/img.naturalHeight)));queuePhotoLayout()}};
-      loadMediaThumbnail(img,item,itemRoot,()=>{img.replaceWith(explorerIcon(item.Kind));if(item.Kind==='video'){icon.title='缩略图暂不可用，可打开视频或刷新重试';const hint=document.createElement('small');hint.textContent='暂无缩略图';icon.append(hint)}});
+      loadMediaThumbnail(img,item,itemRoot,()=>{img.replaceWith(explorerIcon(item.Kind));if(item.Kind==='video'){explorerCopyAttribute(icon,'title','缩略图暂不可用，可打开视频或刷新重试');const hint=document.createElement('small');setExplorerCopy(hint,'暂无缩略图');icon.append(hint)}});
       icon.replaceChildren(img);
     }
     const title=document.createElement('span');title.className='entry-title';appendDisplayName(title,item);
-    const meta=document.createElement('span');meta.className='entry-meta';meta.dataset.listColumn='size';meta.textContent=item.Kind==='drive'?'磁盘':item.Kind==='network-share'?'共享目录':item.Dir?'文件夹':item.Kind==='shortcut'?'快捷方式':bytes(item.Size);
+    const meta=document.createElement('span');meta.className='entry-meta';meta.dataset.listColumn='size';if(!item.Dir&&item.Kind!=='shortcut')meta.textContent=bytes(item.Size);
     const usage=item.Kind==='drive'?explorerDiskUsage(item.Disk):null;
     if(usage){
-      const label=document.createElement('span');label.textContent=usage.label;
-      meta.classList.add('disk-usage');meta.replaceChildren(label,usage.bar);meta.title=usage.label;
-      open.title+=' · '+usage.label;open.dataset.openLabel+='，'+usage.label;
+      const label=document.createElement('span');setExplorerCopy(label,usage.label,usage.values);
+      meta.classList.add('disk-usage');meta.replaceChildren(label,usage.bar);explorerCopyAttribute(meta,'title',usage.label,usage.values);
+      open.entryLabel='选择 {name}，双击打开 · {space}';open.entryValues.space=()=>explorerText(usage.label,usage.values);
     }
-    const date=document.createElement('span');date.className='entry-date';date.dataset.listColumn='modified';date.textContent=item.Modified&&item.Kind!=='network-share'?formatExplorerDate(item.Modified):'';
+    if(!usage&&(item.Dir||item.Kind==='shortcut'))setExplorerCopy(meta,explorerTypeLabel(item));explorerHint(open,open.entryLabel,open.entryValues);const date=document.createElement('span');date.className='entry-date';date.dataset.listColumn='modified';date.textContent=item.Modified&&item.Kind!=='network-share'?formatExplorerDate(item.Modified):'';
     const duration=document.createElement('span');duration.className='entry-duration';duration.dataset.listColumn='duration';duration.textContent='';
     open.append(icon,title,duration,meta,date);card.append(open);
     if(item.Dir&&item.Kind!=='drive'){
@@ -885,12 +899,13 @@ function render(){
       meta.classList.add('entry-size-placeholder');card.append(calculate);
     }
     if(item.Kind==='video'){const play=document.createElement('span');play.className='entry-play';play.textContent='▶';play.setAttribute('aria-hidden','true');icon.append(play);installVideoHover(open,icon,card,item,itemRoot)}
-    const more=button('···',event=>showContextMenu(event,item),'entry-more');more.title='更多操作：'+item.Name;more.setAttribute('aria-label',more.title);card.append(more);
+    const more=button('···',event=>showContextMenu(event,item),'entry-more');explorerHint(more,'更多操作：{name}',{name:item.Name});card.append(more);
     {
       const label=document.createElement('label');label.className='entry-check';label.hidden=!selectionMode;
-      const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','选择 '+item.Name);
+      const check=document.createElement('input');check.type='checkbox';explorerCopyAttribute(check,'aria-label','选择 {name}',{name:item.Name});
       check.onchange=()=>{if(selectionMode)selectItem(item,{},check.checked);else check.checked=selection.has(item.Path)};
       label.append(check);card.append(label);
+      selectionCards.push({path:item.Path,card,open,label,check});
     }
     entries.append(card);
     if(item.Kind==='video')watchListingVideo(card,duration,item,itemRoot);
@@ -951,7 +966,7 @@ async function preview(index,{direct=false}={}){
   $('viewerNative').hidden=!canUseNativePrograms()||!['image','video'].includes(item.Kind);setExplorerCopy($('viewerNativeLabel'),item.Kind==='image'?'原生查看':'mpv 播放');
   $('viewer').dataset.kind=item.Kind;configureImagePreview(item);configureTextPreview(item);$('textEncoding').hidden=item.Kind!=='text';$('textEncoding').value='auto';
   if(item.Kind==='image')showImagePreviewHint();
-  else $('viewerHint').textContent='当前目录同类文件，可用两侧按钮切换';
+  else viewerNotice('当前目录同类文件，可用两侧按钮切换');
   $('viewerPrevious').disabled=previewNeighbor(-1)<0&&!canPreviewPage(-1);$('viewerNext').disabled=previewNeighbor(1)<0&&!canPreviewPage(1);
   $('viewerTitle').textContent=item.Name;$('viewerTitle').title=item.Name;
   $('viewerInfo').textContent=bytes(item.Size)+(item.Modified?' · '+formatExplorerDate(item.Modified):'');
@@ -964,7 +979,7 @@ async function preview(index,{direct=false}={}){
     const img=document.createElement('img');img.alt=item.Name;img.draggable=false;img.decoding='async';
     img.onerror=()=>{
       if(id!==previewRequest)return;
-      if(!img.dataset.compatible){imageViewer?.loading();img.dataset.compatible='1';img.src=endpoint('image-preview',{path:item.Path});$('viewerHint').textContent='正在生成兼容预览；原图不变。';return}
+      if(!img.dataset.compatible){imageViewer?.loading();img.dataset.compatible='1';img.src=endpoint('image-preview',{path:item.Path});viewerNotice('正在生成兼容预览；原图不变。');return}
       disposeImageViewer();$('viewerTools').hidden=true;body.replaceChildren();const p=document.createElement('p');setExplorerCopy(p,'设备无法预览此图片，可下载原文件查看。');body.append(p);
     };
     $('viewerTools').hidden=false;$('imageTools').hidden=false;installImageViewer(img);installViewerImageSource(img,item,root,()=>id===previewRequest);
@@ -981,11 +996,11 @@ async function preview(index,{direct=false}={}){
   }else if(item.Kind==='text'){
     const panel=document.createElement('div');panel.className='text-preview-panel';const mount=document.createElement('div');mount.id='textPreviewMount';mount.className='text-preview-code';mount.hidden=true;
     const pre=document.createElement('pre');pre.className='text-preview-fallback';pre.textContent='正在读取…';panel.append(mount,pre);body.append(panel);
-    const controller=new AbortController();textPreviewAbort=controller;$('viewerHint').textContent='正在读取文本…';
-    try{const response=await fetch(endpoint('text',{path:item.Path}),{signal:controller.signal});if(!response.ok){const value=await response.text();if(id===previewRequest){pre.textContent='无法预览：'+value;$('viewerHint').textContent='预览未能加载，可下载原文件查看'}}else{const value=await response.arrayBuffer();if(id===previewRequest&&!controller.signal.aborted){textBytes=new Uint8Array(value);decodeText()}}}catch(e){if(id===previewRequest&&!controller.signal.aborted){pre.textContent='无法预览：'+e.message;$('viewerHint').textContent='文本读取失败'}}
+    const controller=new AbortController();textPreviewAbort=controller;viewerNotice('正在读取文本…');
+    try{const response=await fetch(endpoint('text',{path:item.Path}),{signal:controller.signal});if(!response.ok){const value=await response.text();if(id===previewRequest){pre.replaceChildren(explorerMessage('无法预览：{error}',{error:()=>explorerText(value.trim())}));viewerNotice('预览未能加载，可下载原文件查看')}}else{const value=await response.arrayBuffer();if(id===previewRequest&&!controller.signal.aborted){textBytes=new Uint8Array(value);decodeText()}}}catch(e){if(id===previewRequest&&!controller.signal.aborted){pre.replaceChildren(explorerMessage('无法预览：{error}',{error:()=>explorerText(e.message)}));viewerNotice('文本读取失败')}}
 
   }else{
-    const p=document.createElement('p');p.textContent='此文件没有内置预览，可点击“下载原文件”后用对应软件打开。Office 文档和压缩包不会上传到第三方服务。';body.append(p);
+    const p=document.createElement('p');setExplorerCopy(p,'此文件没有内置预览，可点击“下载原文件”后用对应软件打开。Office 文档和压缩包不会上传到第三方服务。');body.append(p);
   }
   window.dispatchEvent(new CustomEvent('hamster-media-view',{detail:item}));
 }
@@ -1008,17 +1023,17 @@ function decodeText(){
  try{
   const value=decoded??new TextDecoder(encoding).decode(textBytes);textPreviewValue=value;
   if(window.hamsterCodeEditor?.preview){try{if(textPreviewCode)textPreviewCode.setText(value);else textPreviewCode=window.hamsterCodeEditor.preview({parent:mount,text:value,name:rows[previewIndex].Name,nonce:document.querySelector('meta[name="file-editor-nonce"]')?.content,wrap:textPreviewWrap});mount.hidden=false;pre.hidden=true;pre.textContent=''}catch{textPreviewCode?.destroy();textPreviewCode=null;mount.replaceChildren();mount.hidden=true;pre.hidden=false;pre.textContent=value}}else pre.textContent=value;
-  let count=textPreviewCode?.view.state.doc.lines;if(!count){count=1;for(let i=0;i<value.length;i++){if(value.charCodeAt(i)===13){count++;if(value.charCodeAt(i+1)===10)i++}else if(value.charCodeAt(i)===10)count++}}$('viewerHint').textContent='只读预览 · '+encoding.toUpperCase()+' · '+count.toLocaleString()+' 行';$('viewerTextCopy').disabled=false;
- }catch{pre.textContent='当前设备不支持此编码，请下载查看';pre.hidden=false;mount.hidden=true;textPreviewValue=null;$('viewerTextCopy').disabled=true;$('viewerHint').textContent='编码解码失败'}
+  let count=textPreviewCode?.view.state.doc.lines;if(!count){count=1;for(let i=0;i<value.length;i++){if(value.charCodeAt(i)===13){count++;if(value.charCodeAt(i+1)===10)i++}else if(value.charCodeAt(i)===10)count++}}viewerNotice('只读预览 · {encoding} · {lines} 行',{encoding:encoding.toUpperCase(),lines:locale=>count.toLocaleString(locale)});$('viewerTextCopy').disabled=false;
+ }catch{pre.replaceChildren(explorerMessage('当前设备不支持此编码，请下载查看'));pre.hidden=false;mount.hidden=true;textPreviewValue=null;$('viewerTextCopy').disabled=true;viewerNotice('编码解码失败')}
 }
 $('viewerEdit').onclick=()=>{const item=rows[previewIndex];if(item?.Kind==='text'&&writable())openTextEditor(item)};
 $('viewerTextWrap').onclick=()=>{textPreviewWrap=!textPreviewWrap;$('viewer').dataset.textWrap=String(textPreviewWrap);$('viewerTextWrap').setAttribute('aria-pressed',String(textPreviewWrap));textPreviewCode?.setWrap(textPreviewWrap);try{localStorage.setItem('hamster.files.preview.wrap',String(textPreviewWrap))}catch{}};
-$('viewerTextCopy').onclick=async()=>{if(textPreviewValue===null)return;const id=previewRequest,value=textPreviewValue;try{await navigator.clipboard.writeText(value);if(id===previewRequest)$('viewerTextCopy').textContent='已复制'}catch{if(id===previewRequest)$('viewerHint').textContent='复制失败，请选中文字后手动复制'}};
+$('viewerTextCopy').onclick=async()=>{if(textPreviewValue===null)return;const id=previewRequest,value=textPreviewValue;try{await navigator.clipboard.writeText(value);if(id===previewRequest)$('viewerTextCopy').textContent='已复制'}catch{if(id===previewRequest)viewerNotice('复制失败，请选中文字后手动复制')}};
 $('textEncoding').onchange=decodeText;
 function previewNeighbor(step){let next=previewIndex+step;const kind=rows[previewIndex]?.Kind;const media=['image','video','audio'].includes(kind);while(rows[next]&&(rows[next].Dir||(media&&rows[next].Kind!==kind)))next+=step;return rows[next]?next:-1}
 function advance(step){const next=previewNeighbor(step);if(next>=0)return preview(next);return previewBeyondPage(step)}$('viewerPrevious').onclick=()=>advance(-1);$('viewerNext').onclick=()=>advance(1);$('viewerClose').onclick=()=>$('viewer').close();$('viewer').addEventListener('close',()=>{if(document.fullscreenElement===$('viewerSurface')){const exiting=document.exitFullscreen?.();exiting?.catch?.(()=>{})}clearViewer()});document.addEventListener('keydown',e=>{if(!$('viewer').open||rows[previewIndex]?.Kind!=='image'||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(handleImageKey(e))return;if(e.key==='ArrowLeft')advance(-1);if(e.key==='ArrowRight')advance(1)});
 function join(dir,name){return local?dir.replace(/[\\/]$/,'')+separator()+name:(dir?dir.replace(/\/$/,'')+'/':'')+name}
-function openName(action){nameAction=action;setExplorerCopy($('nameTitle'),action==='mkdir'?'新建文件夹':action==='create'?'新建文件':'修改名称');$('newName').value=action==='mkdir'?'新建文件夹':action==='create'?'新建文件.txt':selected()[0]?.Name||'';$('nameError').textContent='';$('nameDialog').showModal();$('newName').focus();$('newName').select()}
+function openName(action){nameAction=action;setExplorerCopy($('nameTitle'),action==='mkdir'?'新建文件夹':action==='create'?'新建文件':'修改名称');$('newName').value=action==='mkdir'?explorerText('新建文件夹'):action==='create'?explorerText('新建文件.txt'):selected()[0]?.Name||'';setExplorerCopy($('nameError'),'');$('nameDialog').showModal();$('newName').focus();$('newName').select()}
 $('newFile').onclick=()=>openName('create');$('newFolder').onclick=()=>openName('mkdir');$('rename').onclick=()=>openName('rename');$('nameCancel').onclick=()=>$('nameDialog').close();
 $('newName').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();if(!$('nameSave').disabled)$('nameSave').click()}};
 $('nameSave').onclick=async()=>{
@@ -1037,32 +1052,33 @@ $('nameSave').onclick=async()=>{
 };
 let moveRequest=0,moveAbort=null,moveOffset=0,moveTotal=0,moveReady=false;
 async function browseMove(next,page=0){
- const id=++moveRequest,currentRoot=root;moveAbort?.abort();const controller=new AbortController();moveAbort=controller;moveReady=false;$('moveSave').disabled=true;$('moveError').textContent='正在读取目录…';
+ const id=++moveRequest,currentRoot=root;moveAbort?.abort();const controller=new AbortController();moveAbort=controller;moveReady=false;$('moveSave').disabled=true;setExplorerCopy($('moveError'),'正在读取目录…');
  try{
   const data=await api('list',{Path:next,Sort:'name',Offset:page,DirectoriesOnly:true},currentRoot,controller.signal);
   if(id!==moveRequest||currentRoot!==root||!$('moveDialog').open)return;
   movePath=data.Path;moveParent=data.Parent;moveOffset=data.Offset||0;moveTotal=data.Total||0;$('movePath').value=local?movePath:'/'+movePath;$('moveFolders').replaceChildren();
   for(const item of data.Entries||[])if(item.Dir)$('moveFolders').append(button('📁 '+item.Name,()=>browseMove(item.Path)));
-  moveReady=true;$('moveSave').disabled=local&&!movePath;$('movePrevious').disabled=moveOffset===0;$('moveNext').disabled=moveOffset+200>=moveTotal;$('movePage').textContent=Math.floor(moveOffset/200)+1+' / '+Math.max(1,Math.ceil(moveTotal/200));$('moveError').textContent=data.Truncated?'目录超过20000项，可输入具体子目录路径。':'';
- }catch(e){if(id===moveRequest&&e.name!=='AbortError')$('moveError').textContent=e.message}
+  moveReady=true;$('moveSave').disabled=local&&!movePath;$('movePrevious').disabled=moveOffset===0;$('moveNext').disabled=moveOffset+200>=moveTotal;$('movePage').textContent=Math.floor(moveOffset/200)+1+' / '+Math.max(1,Math.ceil(moveTotal/200));setExplorerCopy($('moveError'),data.Truncated?'目录超过20000项，可输入具体子目录路径。':'');
+ }catch(e){if(id===moveRequest&&e.name!=='AbortError')setExplorerCopy($('moveError'),e.message)}
  finally{if(id===moveRequest)moveAbort=null}
 }
-$('movePath').oninput=()=>{moveRequest++;moveAbort?.abort();moveAbort=null;moveReady=false;$('moveSave').disabled=true;$('moveError').textContent='请点击前往或按 Enter，确认目标目录。'};
+$('movePath').oninput=()=>{moveRequest++;moveAbort?.abort();moveAbort=null;moveReady=false;$('moveSave').disabled=true;setExplorerCopy($('moveError'),'请点击前往或按 Enter，确认目标目录。')};
 $('movePrevious').onclick=()=>browseMove(movePath,Math.max(0,moveOffset-200));$('moveNext').onclick=()=>browseMove(movePath,moveOffset+200);
 $('moveDialog').addEventListener('close',()=>{moveRequest++;moveAbort?.abort();moveAbort=null;moveReady=false});
-$('move').onclick=()=>{$('moveDialog').showModal();browseMove(path)};$('moveHome').onclick=()=>browseMove('');$('moveGo').onclick=()=>browseMove(local?$('movePath').value:$('movePath').value.replace(/^\//,''));$('movePath').onkeydown=e=>{if(e.key==='Enter')$('moveGo').click()};$('moveUp').onclick=()=>browseMove(moveParent);$('moveCancel').onclick=()=>$('moveDialog').close();$('moveSave').onclick=async()=>{if(mutating||!moveReady)return;const items=selected();mutating=true;actions();$('moveSave').disabled=true;try{for(const item of items)await api('mutate',{Action:'move',Path:item.Path,Target:join(movePath,item.Name),Version:item.Version});$('moveDialog').close();mutating=false;await navigate(path,{remember:false})}catch(e){$('moveDialog').close();mutating=false;await navigate(path,{remember:false});say('移动未全部完成：'+e.message+'。目录已刷新，请核对后重新选择剩余项目。',true)}finally{mutating=false;$('moveSave').disabled=false;actions()}};
-$('remove').onclick=()=>{$('deleteNames').textContent=selected().map(x=>x.Name).join('、');$('permanent').checked=false;$('deleteError').textContent='';$('deleteDialog').showModal()};$('deleteCancel').onclick=()=>$('deleteDialog').close();$('deleteSave').onclick=async()=>{if(mutating)return;const items=selected();mutating=true;actions();$('deleteSave').disabled=true;try{for(const item of items)await api('mutate',{Action:'delete',Path:item.Path,Permanent:$('permanent').checked,Version:item.Version});$('deleteDialog').close();mutating=false;await navigate(path,{remember:false})}catch(e){$('deleteDialog').close();mutating=false;await navigate(path,{remember:false});say('删除未全部完成：'+e.message+'。目录已刷新，请核对后重新选择剩余项目。',true)}finally{mutating=false;$('deleteSave').disabled=false;actions()}};
-$('upload').onclick=()=>$('uploadInput').click();$('cancelUpload').onclick=()=>uploadRequest?.abort();$('uploadInput').onchange=async()=>{if(mutating)return;const files=[...$('uploadInput').files];if(!files.length)return;mutating=true;actions();$('uploadProgress').hidden=false;try{for(const file of files){if(file.size>32*1024**3)throw Error('单文件不能超过32GiB：'+file.name);say('正在上传 '+file.name+'；同名文件不会覆盖。');await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadRequest=xhr;xhr.open('POST',endpoint('api/upload',{path,name:file.name}));xhr.setRequestHeader('X-Hamster-Browser','1');xhr.upload.onprogress=e=>{if(e.lengthComputable)$('uploadBar').value=e.loaded/e.total*100};xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||'上传失败'));xhr.onerror=()=>reject(Error('网络连接失败'));xhr.onabort=()=>reject(Error('上传已取消，已完成文件保留'));xhr.send(file)})}mutating=false;await navigate(path,{remember:false});say('上传完成')}catch(e){mutating=false;await navigate(path,{remember:false});say(e.message,true)}finally{mutating=false;uploadRequest=null;$('uploadProgress').hidden=true;$('uploadInput').value='';actions()}};
-$('toggleCode').onclick=()=>{const hidden=$('accessCode').dataset.hidden==='true';$('accessCode').dataset.hidden=String(!hidden);$('toggleCode').textContent=hidden?'隐藏':'显示'};$('login').onclick=async()=>{$('login').disabled=true;$('loginError').textContent='';try{await api('login',{Password:$('accessCode').value});$('accessCode').value='';await initializeExplorer(true)}catch(e){$('loginError').textContent=e.message}finally{$('login').disabled=false}};$('accessCode').onkeydown=e=>{if(e.key==='Enter')$('login').click()};$('logout').onclick=async()=>{if(editorTabs.some(tabDirty)||savingEditor()){restoreEditorWindow();editorBatchMessage='请先保存或关闭编辑器，再退出共享';updateFileEditor();return}if(editorTabs.length)disposeFileEditorWorkspace();try{forgetTabs();clearViewerImageCache();await api('logout')}finally{location.reload()}};
+$('move').onclick=()=>{$('moveDialog').showModal();browseMove(path)};$('moveHome').onclick=()=>browseMove('');$('moveGo').onclick=()=>browseMove(local?$('movePath').value:$('movePath').value.replace(/^\//,''));$('movePath').onkeydown=e=>{if(e.key==='Enter')$('moveGo').click()};$('moveUp').onclick=()=>browseMove(moveParent);$('moveCancel').onclick=()=>$('moveDialog').close();$('moveSave').onclick=async()=>{if(mutating||!moveReady)return;const items=selected();mutating=true;actions();$('moveSave').disabled=true;try{for(const item of items)await api('mutate',{Action:'move',Path:item.Path,Target:join(movePath,item.Name),Version:item.Version});$('moveDialog').close();mutating=false;await navigate(path,{remember:false})}catch(e){$('moveDialog').close();mutating=false;await navigate(path,{remember:false});say('移动未全部完成：{error}。目录已刷新，请核对后重新选择剩余项目。',true,false,{error:()=>explorerText(e.message)})}finally{mutating=false;$('moveSave').disabled=false;actions()}};
+$('remove').onclick=()=>{$('deleteNames').textContent=selected().map(x=>x.Name).join('、');$('permanent').checked=false;$('deleteError').textContent='';$('deleteDialog').showModal()};$('deleteCancel').onclick=()=>$('deleteDialog').close();$('deleteSave').onclick=async()=>{if(mutating)return;const items=selected();mutating=true;actions();$('deleteSave').disabled=true;try{for(const item of items)await api('mutate',{Action:'delete',Path:item.Path,Permanent:$('permanent').checked,Version:item.Version});$('deleteDialog').close();mutating=false;await navigate(path,{remember:false})}catch(e){$('deleteDialog').close();mutating=false;await navigate(path,{remember:false});say('删除未全部完成：{error}。目录已刷新，请核对后重新选择剩余项目。',true,false,{error:()=>explorerText(e.message)})}finally{mutating=false;$('deleteSave').disabled=false;actions()}};
+$('upload').onclick=()=>$('uploadInput').click();$('cancelUpload').onclick=()=>uploadRequest?.abort();$('uploadInput').onchange=async()=>{if(mutating)return;const files=[...$('uploadInput').files];if(!files.length)return;mutating=true;actions();$('uploadProgress').hidden=false;try{for(const file of files){if(file.size>32*1024**3)throw Object.assign(Error('单文件不能超过32GiB：{name}'),{values:{name:file.name}});say('正在上传 {name}；同名文件不会覆盖。',false,false,{name:file.name});await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadRequest=xhr;xhr.open('POST',endpoint('api/upload',{path,name:file.name}));xhr.setRequestHeader('X-Hamster-Browser','1');xhr.upload.onprogress=e=>{if(e.lengthComputable)$('uploadBar').value=e.loaded/e.total*100};xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||'上传失败'));xhr.onerror=()=>reject(Error('网络连接失败'));xhr.onabort=()=>reject(Error('上传已取消，已完成文件保留'));xhr.send(file)})}mutating=false;await navigate(path,{remember:false});say('上传完成')}catch(e){mutating=false;await navigate(path,{remember:false});say(e.message,true,false,e.values)}finally{mutating=false;uploadRequest=null;$('uploadProgress').hidden=true;$('uploadInput').value='';actions()}};
+$('toggleCode').onclick=()=>{const hidden=$('accessCode').dataset.hidden==='true';$('accessCode').dataset.hidden=String(!hidden);setExplorerCopy($('toggleCode'),hidden?'隐藏':'显示')};$('login').onclick=async()=>{$('login').disabled=true;setExplorerCopy($('loginError'),'');try{await api('login',{Password:$('accessCode').value});$('accessCode').value='';await initializeExplorer(true)}catch(e){setExplorerCopy($('loginError'),e.message)}finally{$('login').disabled=false}};$('accessCode').onkeydown=e=>{if(e.key==='Enter')$('login').click()};$('logout').onclick=async()=>{if(editorTabs.some(tabDirty)||savingEditor()){restoreEditorWindow();editorBatchMessage='请先保存或关闭编辑器，再退出共享';updateFileEditor();return}if(editorTabs.length)disposeFileEditorWorkspace();try{forgetTabs();clearViewerImageCache();await api('logout')}finally{location.reload()}};
 function setExplorerModeLabel(label){
   if(window.hamsterPresentation)window.hamsterPresentation.setText($('modeLabel'),label);
   else $('modeLabel').textContent=label;
 }
-const initializeExplorer=async(afterLogin=false)=>{try{boot=await api('boot');local=boot.Local;$('app').hidden=false;$('loginPanel').hidden=true;$('favorite').hidden=!local;$('logout').hidden=local;setExplorerModeLabel(boot.Remote?'远程文件':local?'本机文件':'内网共享');if(boot.Remote)$('permission').textContent='远程管理';$('location').readOnly=!local;$('go').hidden=!local;if(local){$('backToolbox').href=boot.ToolboxURL;$('backToolbox').hidden=false}else{$('backToolbox').removeAttribute('href');$('backToolbox').hidden=true;root=boot.Roots[0]?.ID||''}if(local&&window.toolboxFeedback?.connect){try{await window.toolboxFeedback.connect(boot.ToolboxURL,{observeTasks:!window.toolboxDesktopMedia?.standalone})}catch(e){say('通用设置暂不可用：'+e.message,true)}}await loadPreferences();initializeExplorerShell();if(typeof initializeExplorerUpgrades==='function')initializeExplorerUpgrades();initializeMediaTools();side();if(!local&&!root){say('当前没有共享目录，请联系这台电脑的使用者');actions();return}initializeTabs();await switchFileTab(activeFileTab,{remember:false});if(preferenceLoadError)say(preferenceLoadError,true);window.dispatchEvent(new Event('hamster-explorer-ready'))}catch(e){if(window.toolboxDesktopMedia?.standalone)window.dispatchEvent(new CustomEvent('hamster-explorer-error',{detail:e}));if(!local&&base==='/'){$('loginPanel').hidden=false;$('app').hidden=true;if(e.status!==401)$('loginError').textContent='共享页面加载失败：'+e.message;else if(afterLogin)$('loginError').textContent='登录状态未保存，请允许本站 Cookie 后重试。'}else{$('app').hidden=false;say(e.message,true)}}};
+const initializeExplorer=async(afterLogin=false)=>{try{boot=await api('boot');local=boot.Local;$('app').hidden=false;$('loginPanel').hidden=true;$('favorite').hidden=!local;$('logout').hidden=local;setExplorerModeLabel(boot.Remote?'远程文件':local?'本机文件':'内网共享');if(boot.Remote)setExplorerCopy($('permission'),'远程管理');$('location').readOnly=!local;$('go').hidden=!local;if(local){$('backToolbox').href=boot.ToolboxURL;$('backToolbox').hidden=false}else{$('backToolbox').removeAttribute('href');$('backToolbox').hidden=true;root=boot.Roots[0]?.ID||''}if(local&&window.toolboxFeedback?.connect){try{await window.toolboxFeedback.connect(boot.ToolboxURL,{observeTasks:!window.toolboxDesktopMedia?.standalone})}catch(e){say('通用设置暂不可用：{error}',true,false,{error:()=>explorerText(e.message)})}}await loadPreferences();initializeExplorerShell();if(typeof initializeExplorerUpgrades==='function')initializeExplorerUpgrades();initializeMediaTools();side();if(!local&&!root){say('当前没有共享目录，请联系这台电脑的使用者');actions();return}initializeTabs();await switchFileTab(activeFileTab,{remember:false});if(preferenceLoadError)say(preferenceLoadError,true);window.dispatchEvent(new Event('hamster-explorer-ready'))}catch(e){if(window.toolboxDesktopMedia?.standalone)window.dispatchEvent(new CustomEvent('hamster-explorer-error',{detail:e}));if(!local&&base==='/'){$('loginPanel').hidden=false;$('app').hidden=true;if(e.status!==401)setExplorerCopy($('loginError'),'共享页面加载失败：{error}',{error:()=>explorerText(e.message)});else if(afterLogin)setExplorerCopy($('loginError'),'登录状态未保存，请允许本站 Cookie 后重试。')}else{$('app').hidden=false;say(e.message,true)}}};
 initializeExplorer();
 
 let fileEdit=null,fileCode=null,pendingEditorAction=null,pendingEditorTabs=[],editorTree=null;
 let editorTabs=[],editorSavingAll=false,editorTabCounter=0,editorBatchMessage='';
+function editorErrorText(message){return message?explorerText(message.label||message,message.values):''}
 function editorTabKey(item,itemRoot){const value=item.Path.replace(/\\/g,'/');return itemRoot+'\0'+(boot?.Separator==='\\'?value.toLowerCase():value)}
 function editorDirty(){return Boolean(fileEdit&&(fileCode?!fileCode.isClean(fileEdit.saved):$('fileEditorContent').value!==fileEdit.saved))}
 function tabDirty(tab){return tab===fileEdit?editorDirty():tab.dirty??tab.text!==tab.saved}
@@ -1086,13 +1102,13 @@ function renderEditorTabs(){
   const {wrap,trigger,label,close}=tab.ui,active=tab===fileEdit,scope=local?'':(boot?.Roots?.find(entry=>entry.ID===tab.root)?.Name||'共享目录');
   const name=tab.item.Name+(names.get(tab.item.Name)>1?' · '+[scope,editorParentPath(tab.item.Path)].filter(Boolean).join('/'):'');
   wrap.classList.toggle('active',active);setEditorLabel(label,name+(tabDirty(tab)?' ●':'')+(tab.error?' !':''));
-  setEditorAttribute(trigger,'aria-selected',active);setEditorAttribute(trigger,'title',tab.item.Path+(tab.error?'\n'+tab.error:''));if(trigger.tabIndex!==(active?0:-1))trigger.tabIndex=active?0:-1;
-  setEditorAttribute(close,'title','关闭 '+tab.item.Name);setEditorAttribute(close,'aria-label','关闭文件 '+name);if(close.disabled!==(tab.busy&&!tab.loading))close.disabled=tab.busy&&!tab.loading;
+  setEditorAttribute(trigger,'aria-selected',active);if(trigger.editorError!==tab.error||trigger.editorPath!==tab.item.Path){trigger.editorError=tab.error;trigger.editorPath=tab.item.Path;explorerCopyAttribute(trigger,'title',tab.error?'{path}\n{error}':'{path}',{path:tab.item.Path,error:()=>editorErrorText(tab.error)})}if(trigger.tabIndex!==(active?0:-1))trigger.tabIndex=active?0:-1;
+  explorerCopyAttribute(close,'title','关闭 {name}',{name:tab.item.Name});explorerCopyAttribute(close,'aria-label','关闭文件 {name}',{name});if(close.disabled!==(tab.busy&&!tab.loading))close.disabled=tab.busy&&!tab.loading;
  }
 }
 function updateEditorCursor(){
  let position;if(fileCode)position=fileCode.cursor();else{const value=$('fileEditorContent').value,at=$('fileEditorContent').selectionStart,prefix=value.slice(0,at);position={line:prefix.split('\n').length,column:at-(prefix.lastIndexOf('\n')+1)+1}}
- setEditorLabel($('fileEditorCursor'),'行 '+position.line+'，列 '+position.column);
+ setExplorerCopy($('fileEditorCursor'),'行 {line}，列 {column}',{line:position.line,column:position.column});
 }
 function updateFileEditor(){
  if(fileEdit&&!fileCode)fileEdit.text=$('fileEditorContent').value;
@@ -1101,10 +1117,10 @@ function updateFileEditor(){
  $('fileEditorContent').disabled=disabled;fileCode?.setDisabled(disabled);$('fileEditorComplete').disabled=disabled||!fileCode;
  $('fileEditorClose').disabled=savingEditor();$('fileEditorReload').disabled=!fileEdit||fileEdit.busy;
  for(const id of ['fileEditorKeep','fileEditorSaveContinue','fileEditorDiscardConfirm'])$(id).disabled=savingEditor();
- const state=fileEdit?.busy?'正在处理…':dirty?'未保存':fileEdit?.savedAt?'已保存 · '+fileEdit.savedAt:'已载入';if($('fileEditorStatus').textContent!==state)$('fileEditorStatus').textContent=state;
+ const state=fileEdit?.busy?'正在处理…':dirty?'未保存':fileEdit?.savedAt?'已保存 · {time}':'已载入';setExplorerCopy($('fileEditorStatus'),state,{time:fileEdit?.savedAt});
  setEditorLabel($('fileEditorName'),fileEdit?.item.Name||'');setEditorLabel($('fileEditorPath'),fileEdit?.item.Path||'');setEditorAttribute($('fileEditorPath'),'title',fileEdit?.item.Path||'');
- setEditorLabel($('fileEditorFormat'),fileEdit?.format||'');setEditorAttribute($('fileEditorFormat'),'title',fileEdit?.backup?'备份位置：'+fileEdit.backup:'');
- setEditorLabel($('fileEditorError'),fileEdit?.error||'');setEditorLabel($('fileEditorBatchStatus'),editorBatchMessage);
+ setEditorLabel($('fileEditorFormat'),fileEdit?.format||'');explorerCopyAttribute($('fileEditorFormat'),'title',fileEdit?.backup?'备份位置：{path}':'',{path:fileEdit?.backup});
+ const message=fileEdit?.error||'';setExplorerCopy($('fileEditorError'),message.label||message,message.values);setExplorerCopy($('fileEditorBatchStatus'),editorBatchMessage.label||editorBatchMessage,editorBatchMessage.values);
  renderEditorTabs();updateEditorCursor();updateEditorDock();
 }
 function ensureEditorView(name){
@@ -1136,7 +1152,7 @@ async function openTextEditor(item,keepTree=false,itemRoot=root){
  const key=editorTabKey(item,itemRoot),existing=editorTabs.find(tab=>tab.key===key);
  if(existing){activateEditorTab(existing);return existing.pending}
  const first=!$('fileEditor').open;
- if(first){editorBatchMessage='';try{const font=localStorage.getItem('hamster.files.editor.font');if(['14','16','18','20'].includes(font))$('fileEditorFont').value=font;const indent=localStorage.getItem('hamster.files.editor.indent');if(['2','4'].includes(indent))$('fileEditorIndent').value=indent;const theme=localStorage.getItem('hamster.files.editor.theme');if(['light','dark'].includes(theme))$('fileEditorTheme').value=theme}catch{}$('fileEditor').dataset.editorTheme=$('fileEditorTheme').value;$('fileEditor').style.setProperty('--editor-font',$('fileEditorFont').value+'px');$('fileEditor').classList.add('editor-expanded');$('fileEditorFullscreen').textContent='还原';$('fileEditor').showModal()}
+ if(first){editorBatchMessage='';try{const font=localStorage.getItem('hamster.files.editor.font');if(['14','16','18','20'].includes(font))$('fileEditorFont').value=font;const indent=localStorage.getItem('hamster.files.editor.indent');if(['2','4'].includes(indent))$('fileEditorIndent').value=indent;const theme=localStorage.getItem('hamster.files.editor.theme');if(['light','dark'].includes(theme))$('fileEditorTheme').value=theme}catch{}$('fileEditor').dataset.editorTheme=$('fileEditorTheme').value;$('fileEditor').style.setProperty('--editor-font',$('fileEditorFont').value+'px');$('fileEditor').classList.add('editor-expanded');setExplorerCopy($('fileEditorFullscreen'),'还原');$('fileEditor').showModal()}
  const tab={id:'edit-'+(++editorTabCounter),key,item:{...item},root:itemRoot,text:'',saved:'',busy:true,loading:true,revision:'',error:'',format:'',language:'auto'};editorTabs.push(tab);activateEditorTab(tab);
  if(first||!editorTree)initializeEditorTree(item);resizeFileEditor();
  tab.pending=readEditorTab(tab);await tab.pending;
@@ -1149,7 +1165,7 @@ async function saveEditorTab(tab){
   if(!editorTabs.includes(tab))return false;
   tab.revision=data.Revision;tab.saved=value;tab.dirty=tab.text!==value;tab.savedAt=new Date().toLocaleTimeString();tab.backup=data.Backup||'';tab.format=data.Encoding+(data.BOM?' · BOM':'')+' · '+data.Newline;
   return true;
- }catch(error){if(editorTabs.includes(tab))tab.error=error.message+'；当前编辑内容仍保留，可复制后重新读取对比。';return false}
+ }catch(error){if(editorTabs.includes(tab))tab.error={label:'{error}；当前编辑内容仍保留，可复制后重新读取对比。',values:{error:()=>explorerText(error.message)}};return false}
  finally{if(editorTabs.includes(tab)){tab.busy=false;updateFileEditor()}}
 }
 async function refreshEditorListing(){try{await navigate(path,{remember:false,force:true,page:offset})}catch{editorBatchMessage='文件已保存；目录刷新失败，可稍后刷新。';updateFileEditor()}}
@@ -1157,7 +1173,7 @@ async function saveFileEditor(){const tab=fileEdit;if(!tab||editorSavingAll)retu
 async function saveAllFileEditors(){
  if(savingEditor())return false;captureEditorTab();editorSavingAll=true;editorBatchMessage='正在保存全部文件…';updateFileEditor();let saved=0,failed=0;
  try{for(const tab of [...editorTabs])if(tabDirty(tab)){if(await saveEditorTab(tab))saved++;else failed++}}
- finally{editorSavingAll=false;const remaining=editorTabs.filter(tabDirty).length;editorBatchMessage='已保存 '+saved+' 个'+(remaining?'；'+remaining+' 个仍未保存':'')+(failed?'（'+failed+' 个保存失败）':'');updateFileEditor()}
+ finally{editorSavingAll=false;const remaining=editorTabs.filter(tabDirty).length;editorBatchMessage={label:'已保存 {count} 个{remaining}{failed}',values:{count:saved,remaining:()=>remaining?explorerText('；{count} 个仍未保存',{count:remaining}):'',failed:()=>failed?explorerText('（{count} 个保存失败）',{count:failed}):''}};updateFileEditor()}
  if(saved)await refreshEditorListing();return !editorTabs.some(tab=>tabDirty(tab)||tab.busy&&!tab.loading);
 }
 function removeEditorTab(tab){
@@ -1166,11 +1182,11 @@ function removeEditorTab(tab){
  if(!editorTabs.length){$('fileEditor').close();return}
  if(active)activateEditorTab(editorTabs[Math.min(index,editorTabs.length-1)]);else updateFileEditor();
 }
-function showEditorDecision(action,tabs,description){pendingEditorAction=action;pendingEditorTabs=tabs;$('fileEditorDiscardMessage').textContent=description||'有未保存的修改。';$('fileEditorSaveContinue').textContent='保存后继续';$('fileEditorDiscardConfirm').textContent='放弃修改并继续';if(!$('fileEditorDiscard').open)$('fileEditorDiscard').showModal()}
-function closeEditorTab(tab){if(tab.busy&&!tab.loading)return;captureEditorTab();if(tabDirty(tab))showEditorDecision(()=>removeEditorTab(tab),[tab],'关闭 '+tab.item.Name+' 前，请先保存或确认放弃此文件的修改。');else removeEditorTab(tab)}
-function closeFileEditor(){if(savingEditor())return;captureEditorTab();const dirty=editorTabs.filter(tabDirty);if(dirty.length)showEditorDecision(()=>$('fileEditor').close(),dirty,'有 '+dirty.length+' 个文件未保存，关闭编辑器将丢弃这些修改。');else $('fileEditor').close()}
-function reloadEditorFile(){const tab=fileEdit;if(!tab||tab.busy)return;captureEditorTab();const load=()=>readEditorTab(tab);if(tabDirty(tab))showEditorDecision(load,[tab],'重新读取 '+tab.item.Name+' 会替换当前草稿。');else load()}
-function findInFileEditor(){syncEditorText();const input=$('fileEditorContent'),term=$('fileEditorFind').value;if(!term||!fileEdit)return false;let index=input.value.indexOf(term,editorSelection().end);if(index<0)index=input.value.indexOf(term);if(index<0){fileEdit.error='没有找到匹配文字';updateFileEditor();return false}fileEdit.error='';$('fileEditorError').textContent='';selectEditorText(index,index+term.length);return true}
+function showEditorDecision(action,tabs,description,values){pendingEditorAction=action;pendingEditorTabs=tabs;setExplorerCopy($('fileEditorDiscardMessage'),description||'有未保存的修改。',values);setExplorerCopy($('fileEditorSaveContinue'),'保存后继续');setExplorerCopy($('fileEditorDiscardConfirm'),'放弃修改并继续');if(!$('fileEditorDiscard').open)$('fileEditorDiscard').showModal()}
+function closeEditorTab(tab){if(tab.busy&&!tab.loading)return;captureEditorTab();if(tabDirty(tab))showEditorDecision(()=>removeEditorTab(tab),[tab],'关闭 {name} 前，请先保存或确认放弃此文件的修改。',{name:tab.item.Name});else removeEditorTab(tab)}
+function closeFileEditor(){if(savingEditor())return;captureEditorTab();const dirty=editorTabs.filter(tabDirty);if(dirty.length)showEditorDecision(()=>$('fileEditor').close(),dirty,'有 {count} 个文件未保存，关闭编辑器将丢弃这些修改。',{count:dirty.length});else $('fileEditor').close()}
+function reloadEditorFile(){const tab=fileEdit;if(!tab||tab.busy)return;captureEditorTab();const load=()=>readEditorTab(tab);if(tabDirty(tab))showEditorDecision(load,[tab],'重新读取 {name} 会替换当前草稿。',{name:tab.item.Name});else load()}
+function findInFileEditor(){syncEditorText();const input=$('fileEditorContent'),term=$('fileEditorFind').value;if(!term||!fileEdit)return false;let index=input.value.indexOf(term,editorSelection().end);if(index<0)index=input.value.indexOf(term);if(index<0){fileEdit.error='没有找到匹配文字';updateFileEditor();return false}fileEdit.error='';setExplorerCopy($('fileEditorError'),'');selectEditorText(index,index+term.length);return true}
 function openEditorSearch(){ $('fileEditorSearchPanel').hidden=false;$('fileEditorSearchToggle').setAttribute('aria-expanded','true');resizeFileEditor();$('fileEditorFind').focus() }
 function closeEditorSearch(){ $('fileEditorSearchPanel').hidden=true;$('fileEditorSearchToggle').setAttribute('aria-expanded','false');resizeFileEditor() }
 $('fileEditorContent').oninput=updateFileEditor;$('fileEditorContent').addEventListener('keyup',updateEditorCursor);$('fileEditorContent').addEventListener('click',updateEditorCursor);
@@ -1180,7 +1196,7 @@ function disposeFileEditorWorkspace(){disposeEditorWindow();for(const tab of edi
 $('fileEditor').addEventListener('close',()=>{if(editorSuspendedCloses){editorSuspendedCloses--;return}disposeFileEditorWorkspace()});
 $('fileEditorKeep').onclick=()=>{pendingEditorAction=null;pendingEditorTabs=[];$('fileEditorDiscard').close()};
 $('fileEditorDiscard').addEventListener('cancel',event=>{if(savingEditor())event.preventDefault()});
-$('fileEditorSaveContinue').onclick=async()=>{if(!pendingEditorAction||savingEditor())return;const action=pendingEditorAction,targets=[...pendingEditorTabs];for(const tab of targets)if(!await saveEditorTab(tab)){$('fileEditorDiscardMessage').textContent='未能保存 '+tab.item.Name+'，草稿仍保留。'+tab.error;return}if(targets.some(tabDirty))return;pendingEditorAction=null;pendingEditorTabs=[];$('fileEditorDiscard').close();action()};
+$('fileEditorSaveContinue').onclick=async()=>{if(!pendingEditorAction||savingEditor())return;const action=pendingEditorAction,targets=[...pendingEditorTabs];for(const tab of targets)if(!await saveEditorTab(tab)){setExplorerCopy($('fileEditorDiscardMessage'),'未能保存 {name}，草稿仍保留。{error}',{name:tab.item.Name,error:()=>editorErrorText(tab.error)});return}if(targets.some(tabDirty))return;pendingEditorAction=null;pendingEditorTabs=[];$('fileEditorDiscard').close();action()};
 $('fileEditorDiscardConfirm').onclick=()=>{if(savingEditor())return;const action=pendingEditorAction;pendingEditorAction=null;pendingEditorTabs=[];$('fileEditorDiscard').close();if(action)action();else $('fileEditor').close()};
 $('fileEditorFindNext').onclick=findInFileEditor;$('fileEditorFind').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();findInFileEditor()}};
 $('fileEditorSearchToggle').onclick=()=>{$('fileEditorSearchPanel').hidden?openEditorSearch():closeEditorSearch()};$('fileEditorSearchClose').onclick=closeEditorSearch;
@@ -1216,7 +1232,7 @@ function loadEditorRoot(folder){
 async function loadEditorDirectory(tree,container,folder,offset=0,isRoot=false){
  if(editorTree!==tree)return;
  const controller=new AbortController();tree.controllers.add(controller);
- const pending=document.createElement('p');pending.className='file-tree-message';pending.textContent='正在读取…';container.append(pending);
+ const pending=document.createElement('p');pending.className='file-tree-message';setExplorerCopy(pending,'正在读取…');container.append(pending);
  try{
   const data=await api('list',{Path:folder,Offset:offset,PageSize:200,Sort:'name',Order:'asc'},tree.root,controller.signal);
   if(editorTree!==tree||!$('fileEditor').open)return;
@@ -1227,14 +1243,14 @@ async function loadEditorDirectory(tree,container,folder,offset=0,isRoot=false){
     const details=document.createElement('details'),summary=document.createElement('summary'),children=document.createElement('div');details.className='file-tree-folder';children.className='file-tree-children';summary.append(controlIcon('folder'),document.createTextNode(item.Name));summary.title=item.Name;details.append(summary,children);let loaded=false;
     details.addEventListener('toggle',()=>{if(details.open&&!loaded){loaded=true;loadEditorDirectory(tree,children,item.Path)}});container.append(details);
    }else{
-    const editable=['text','file'].includes(item.Kind),row=button(item.Name,()=>requestEditorFile(item));row.className='file-tree-file';row.dataset.filePath=item.Path;row.title=editable?item.Name:'此类型不能作为文本编辑';row.disabled=!editable;row.prepend(controlIcon(explorerIconKind(item)));container.append(row);
+    const editable=['text','file'].includes(item.Kind),row=button(item.Name,()=>requestEditorFile(item));row.className='file-tree-file';row.dataset.filePath=item.Path;if(!editable)explorerCopyAttribute(row,'title','此类型不能作为文本编辑');row.disabled=!editable;row.prepend(controlIcon(explorerIconKind(item)));container.append(row);
    }
   }
   const next=offset+200;
-  if(next<data.Total&&next>offset){const more=button('加载更多（'+next+' / '+data.Total+'）',()=>{more.remove();loadEditorDirectory(tree,container,folder,next,isRoot)});more.className='file-tree-more';container.append(more)}
-  if(!offset&&!data.Entries?.length){pending.textContent='此目录为空';return}
+  if(next<data.Total&&next>offset){const more=explorerAction('加载更多（{count} / {total}）',()=>{more.remove();loadEditorDirectory(tree,container,folder,next,isRoot)},null,{count:next,total:data.Total});more.className='file-tree-more';container.append(more)}
+  if(!offset&&!data.Entries?.length){setExplorerCopy(pending,'此目录为空');return}
   markEditorTreeSelection();
- }catch(error){if(editorTree===tree&&error.name!=='AbortError'){pending.textContent='读取失败：'+error.message;const retry=button('重试',()=>{pending.remove();retry.remove();loadEditorDirectory(tree,container,folder,offset,isRoot)});retry.className='file-tree-more';container.append(retry);return}}
+ }catch(error){if(editorTree===tree&&error.name!=='AbortError'){setExplorerCopy(pending,'读取失败：{error}',{error:()=>explorerText(error.message)});const retry=explorerAction('重试',()=>{pending.remove();retry.remove();loadEditorDirectory(tree,container,folder,offset,isRoot)});retry.className='file-tree-more';container.append(retry);return}}
  finally{tree.controllers.delete(controller)}
  pending.remove();
 }
@@ -1262,19 +1278,19 @@ if(window.hamsterDesktop){
   const target=path,requestRoot=root,items=event.detail?.items||[];if(!items.length)return;
   let action='copy';
   const accepted=await new Promise(resolve=>{
-   const dialog=document.createElement('dialog');dialog.className='transfer-conflict-dialog';dialog.setAttribute('aria-label','拖入本地文件');
-   const title=document.createElement('h2');title.textContent='将 '+items.length+' 项放入当前目录';const destination=document.createElement('p');destination.textContent=target;
-   const label=document.createElement('label');label.textContent='处理方式';const select=document.createElement('select');select.id='desktopDropAction';select.append(new Option('复制（保留原文件）','copy'),new Option('移动（完成后移走原文件）','move'));select.value=event.detail.shiftKey?'move':'copy';label.append(select);
-   const hint=document.createElement('p');hint.textContent='同名项目会单独询问；移动支持跨磁盘，校验成功后才删除源文件。';
-   let confirmed=false;const controls=document.createElement('div');controls.className='dialog-actions';controls.append(button('取消',()=>dialog.close()),button('确认',()=>{confirmed=true;action=select.value;dialog.close()},'primary'));
+   const dialog=document.createElement('dialog');dialog.className='transfer-conflict-dialog';explorerCopyAttribute(dialog,'aria-label','拖入本地文件');
+   const title=document.createElement('h2');setExplorerCopy(title,'将 {count} 项放入当前目录',{count:items.length});const destination=document.createElement('p');destination.textContent=target;
+   const label=document.createElement('label');setExplorerCopy(label,'处理方式');const select=document.createElement('select');select.id='desktopDropAction';for(const [value,caption]of [['copy','复制（保留原文件）'],['move','移动（完成后移走原文件）']]){const option=new Option('',value);setExplorerCopy(option,caption);select.append(option)}select.value=event.detail.shiftKey?'move':'copy';label.append(select);
+   const hint=document.createElement('p');setExplorerCopy(hint,'同名项目会单独询问；移动支持跨磁盘，校验成功后才删除源文件。');
+   let confirmed=false;const controls=document.createElement('div');controls.className='dialog-actions';controls.append(explorerAction('取消',()=>dialog.close()),explorerAction('确认',()=>{confirmed=true;action=select.value;dialog.close()},'primary'));
    dialog.append(title,destination,label,hint,controls);dialog.addEventListener('close',()=>{dialog.remove();resolve(confirmed)},{once:true});document.body.append(dialog);dialog.showModal();
   });
-  if(!accepted)return;if(path!==target||root!==requestRoot||loading||mutating){say('目标目录已变化，请重新拖入。',true);return}
+  if(!accepted)return;if(path!==target||root!==requestRoot||loading||mutating){say('目标目录已变化，请重新拖入文件。',true);return}
   try{
    const token=new URL(boot.ToolboxURL,location.href).searchParams.get('session');const response=await fetch('/api/desktop-client',{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token},body:JSON.stringify({Action:'drop-items',Paths:items.map(item=>item.Path)})});
    if(!response.ok)throw Error((await response.text()).trim());const prepared=await response.json();
-   if(path!==target||root!==requestRoot||loading||mutating)throw Error('目标目录已变化，请重新拖入');
+   if(path!==target||root!==requestRoot||loading||mutating)throw Error('目标目录已变化，请重新拖入文件。');
    await transferResources(prepared,target,action,requestRoot);
-  }catch(error){say('拖入失败：'+error.message,true)}
+  }catch(error){say('拖入失败：{error}',true,false,{error:()=>explorerText(error.message)})}
  });
 }

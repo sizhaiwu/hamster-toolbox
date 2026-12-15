@@ -960,6 +960,9 @@ func (s *server) notesPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请从工具箱打开私密笔记", 403)
 		return
 	}
+	if serveCompressedUI(w, r, name) {
+		return
+	}
 	b, e := assets.ReadFile("web/" + name)
 	if e != nil {
 		http.NotFound(w, r)

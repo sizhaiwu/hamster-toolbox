@@ -40,6 +40,9 @@ func (s *server) httpHandler() *http.ServeMux {
 			http.Error(w, "无效会话", 403)
 			return
 		}
+		if serveCompressedUI(w, r, strings.TrimPrefix(p, "/")) {
+			return
+		}
 		b, e := assets.ReadFile("web" + p)
 		if e != nil {
 			http.NotFound(w, r)

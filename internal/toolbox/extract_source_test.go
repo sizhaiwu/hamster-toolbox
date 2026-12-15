@@ -13,8 +13,18 @@ func TestSelectedExtractIntegration(t *testing.T) {
 	writeExtractZIP(t, c.ExtractSource, map[string]string{"result.txt": "selected only"})
 	writeArchiveFixture(t, filepath.Join(c.Root, "other.zip"), []byte("broken archive must not be scanned"))
 	p, err := BuildPlan(context.Background(), c, quiet)
-	if err != nil || len(p.Items) != 1 || p.Items[0].Source != c.ExtractSource || p.Items[0].Conflict != "" {
+	if err != nil || len(p.Items) != 1 || p.Items[0].Conflict != "" {
 		t.Fatalf("selected plan: %+v %v", p, err)
+	}
+	// Windows may supply TEMP in 8.3 form while the plan uses the long path.
+	// Check the original file's identity as well as its name.
+	want, err := os.Stat(c.ExtractSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(p.Items[0].Source)
+	if err != nil || got.Name() != want.Name() || !os.SameFile(got, want) {
+		t.Fatalf("unexpected archive %q, wanted %q: %v", p.Items[0].Source, c.ExtractSource, err)
 	}
 	if r := Execute(context.Background(), p, quiet, progress); r.Success != 1 || r.Failed != 0 {
 		t.Fatal(r)

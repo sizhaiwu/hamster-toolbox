@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
 const until=async fn=>{for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}throw Error('UI condition timed out')};
-const calls=[],terms=[],streams=new Map(),focus=[];let serial=0,profiles=[{ID:'one',Name:'演示服务器',Host:'192.0.2.10',Port:22,User:'demo',Auth:'password',Fingerprint:'SHA256:fixture',HasSecret:true}],commands=[],disk='old text',version='v1',failSave=false;
+const calls=[],sockets=[],terms=[],streams=new Map(),focus=[];let serial=0,profiles=[{ID:'one',Name:'演示服务器',Host:'192.0.2.10',Port:22,User:'demo',Auth:'password',Fingerprint:'SHA256:fixture',HasSecret:true}],commands=[],disk='old text',version='v1',failSave=false;
 const dom=new JSDOM(fs.readFileSync('web/servers.html','utf8'),{url:'http://localhost/servers.html?session=synthetic',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document,$=id=>d.getElementById(id);
 w.matchMedia=()=>({matches:false});w.ResizeObserver=class{observe(){}disconnect(){}};w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;w.confirm=w.prompt=()=>{throw Error('native confirmation must not be used')};const copied=[],smallWindows=[];w.hamsterDesktop={terminalFocus:async v=>focus.push(v),writeTerminalClipboard:async text=>copied.push(text),readTerminalClipboard:async()=> 'clipboard text',openTerminalWindow:async id=>smallWindows.push(id)};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(value){this.returnValue=value||'';this.open=false;this.dispatchEvent(new w.Event('close'))};
 class Term{constructor(options){this.options=options;this.output='';this.selection='selection';this.disposed=false;terms.push(this)}loadAddon(fit){fit.term=this}open(panel){this.panel=panel;const root=d.createElement('div');root.className='xterm';this.textarea=d.createElement('textarea');root.append(this.textarea);panel.append(root)}onData(fn){this.data=fn}onBinary(fn){this.binary=fn}onResize(fn){this.resized=fn}attachCustomKeyEventHandler(fn){this.key=fn}focus(){this.textarea.focus()}write(bytes,cb){this.output+=new TextDecoder().decode(bytes);cb?.()}writeln(text){this.output+=text}clear(){this.output=''}getSelection(){return this.selection}selectAll(){this.selectedAll=true}scrollToBottom(){this.atBottom=true}reset(){this.output=''}dispose(){this.disposed=true}}
 w.hamsterTerminal={SearchAddon:class{findNext(text){return this.term.output.includes(text)}findPrevious(text){return this.findNext(text)}},Terminal:Term,FitAddon:class{fit(){this.term.resized({cols:100,rows:30})}}};
-w.WebSocket=class extends w.EventTarget{static CONNECTING=0;static OPEN=1;constructor(){super();this.readyState=0;this.bufferedAmount=0;setTimeout(()=>{if(this.readyState!==0)return;this.readyState=1;const event=new w.Event('open');this.dispatchEvent(event);this.onopen?.(event);const bytes=new w.Uint8Array(new TextEncoder().encode('你好，终端'));this.onmessage?.({data:bytes.buffer})},5)}send(data){const q=JSON.parse(data);calls.push({url:'/socket',...q})}close(){this.readyState=3;const event=new w.Event('close');this.dispatchEvent(event);this.onclose?.(event)}};
+w.WebSocket=class extends w.EventTarget{static CONNECTING=0;static OPEN=1;constructor(){super();sockets.push(this);this.readyState=0;this.bufferedAmount=0;setTimeout(()=>{if(this.readyState!==0)return;this.readyState=1;const event=new w.Event('open');this.dispatchEvent(event);this.onopen?.(event);const bytes=new w.Uint8Array(new TextEncoder().encode('你好，终端'));this.onmessage?.({data:bytes.buffer})},5)}send(data){const q=JSON.parse(data);calls.push({url:'/socket',...q})}close(){this.readyState=3;const event=new w.Event('close');this.dispatchEvent(event);this.onclose?.(event)}};
 let editorState;w.hamsterCodeEditor={mount(options){let text=options.source.value;editorState={getText:()=>text,setText:v=>text=v,reset:v=>text=v,resize(){},setTheme(){},setDisabled(){},search(){},view:{focus(){}},edit(v){text=v;options.onChange()}};return editorState}};
 const ok=data=>({ok:true,status:200,json:async()=>data,text:async()=>JSON.stringify(data)});
 w.fetch=async(url,options={})=>{
@@ -39,6 +39,27 @@ const findButton=(host,text)=>[...host.querySelectorAll('button')].find(b=>b.tex
  $('commandLibrary').click();$('commandName').value='查看磁盘';$('commandText').value='df -h';$('commandForm').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>$('commandsList').textContent.includes('查看磁盘'));findButton($('commandsList'),'插入').click();await until(()=>calls.some(c=>c.Action==='input'&&c.Data==='df -h'));assert(!calls.some(c=>c.Action==='input'&&c.Data==='df -h\r'),'favorite command executed without confirmation');
  $('addServer').click();$('profileName').value='新服务器';$('profileHost').value='192.0.2.20';$('profileUser').value='demo';$('profilePassword').value='synthetic password';const reveal=d.querySelector('[data-reveal=profilePassword]');reveal.click();assert.equal($('profilePassword').value,'synthetic password');assert.equal($('profilePassword').dataset.hidden,'false');$('checkFingerprint').click();await until(()=>$('decisionDialog').open);assert($('decisionDetail').textContent.includes('SHA256:confirmed'));$('decisionOK').click();await until(()=>$('profileFingerprint').textContent==='SHA256:confirmed');$('profileForm').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>!$('profileDialog').open);assert.equal($('profilePassword').value,'');assert(calls.some(c=>c.Action==='save'&&c.ClearCredentials===true));
  $('disconnect').click();await until(()=>$('decisionDialog').open);$('decisionOK').click();await until(()=>terms[0].disposed);assert(calls.some(c=>c.Action==='disconnect'&&c.ID==='connection-1'));assert.equal($('sessionCount').textContent,'1 个连接');
+ // Dropping one broadcast target updates the live count, even when the tab is still open.
+ for(let n=3;n<=4;n++){
+  findButton($('serverList'),'连接').click();
+  await until(()=>terms.length===n&&terms[n-1].output.includes('你好，终端'));
+ }
+ $('broadcastTerminal').click();
+ for(const input of $('sshBroadcastTargets').querySelectorAll('input'))input.checked=true;
+ $('sshBroadcastStart').click();
+ assert.equal($('broadcastTerminal').textContent,'广播中（3）');
+ w.hamsterPresentation.apply({language:'en'},false);
+ const exit={data:JSON.stringify({Exit:'Shell 已退出'})};
+ sockets[3].onmessage(exit);
+ assert.equal($('broadcastTerminal').textContent,w.hamsterPresentation.text('广播中（{count}）',{count:2}));
+ assert.equal($('reconnect').textContent,w.hamsterPresentation.text('新建连接'));
+ assert(terms[3].output.includes('[Shell exited]'));
+ assert(terms[3].output.includes('你好，终端'));
+ sockets[2].onmessage(exit);
+ assert.equal($('broadcastTerminal').getAttribute('aria-pressed'),'false');
+ w.hamsterPresentation.apply({language:'zh-CN'},false);
+ assert.equal($('reconnect').textContent,'新建连接');
+ assert.equal($('broadcastTerminal').textContent,'广播');
  const disconnected=calls.filter(c=>c.Action==='disconnect').length;const leaving=new w.Event('beforeunload',{cancelable:true});w.dispatchEvent(leaving);assert(!leaving.defaultPrevented,'navigation must preserve active SSH without an unload prompt');w.dispatchEvent(new w.Event('pagehide'));assert.equal(calls.filter(c=>c.Action==='disconnect').length,disconnected,'pagehide must detach views without killing SSH');
  console.log('PASS servers UI: multi-session streaming/Chinese input, explicit host trust, password visibility and clearing, paged files, conflict-safe editor, shared font preferences, favorite-command insertion and confirmed disconnect');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{w.dispatchEvent(new w.Event('pagehide'));w.close()});

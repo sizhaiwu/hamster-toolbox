@@ -5,10 +5,15 @@
    if(window.hamsterPresentation)window.hamsterPresentation.setText(node,message,values);
    else node.textContent=message.replace(/\{([a-z]+)\}/g,(token,key)=>Object.hasOwn(values,key)?String(values[key]):token);
  }
- function shareAttribute(node,name,source,values){
+ function shareAttribute(node,name,source,values={}){
    if(window.hamsterPresentation)window.hamsterPresentation.setAttribute(node,name,source,values);
    else node.setAttribute(name,source.replace('{name}',values.name));
  }
+ for(const [id,source] of [
+   ['shareRoots','还没有共享目录，可在下方选择或粘贴路径添加。'],
+   ['shareURLs','开启共享并保存后，这里会显示可复制的访问地址。'],
+   ['sharePickerEntries','此处没有可选目录']
+ ])shareAttribute($(id),'data-empty-text',source);
  const button=(text,onclick,className='')=>{const b=document.createElement('button');b.type='button';if(text)showCopy(b,text);b.onclick=onclick;b.className=className;const icon={移除:'trash',复制地址:'copy'}[text];if(icon){b.dataset.actionIcon=icon;window.toolboxActions?.decorate(b)}return b};
  const sameBrowserPath=(a,b)=>{const key=p=>{let s=p.replace(/\\/g,'/').replace(/\/+$/,'');return /^[a-z]:|^\/\//i.test(s)?s.toLowerCase():s};return key(a)===key(b)};
  let local=false,access=null,path='',shareRoots=[],shareLimit=128,openRevision=0;
@@ -35,11 +40,11 @@ function renderMFAState(enabled){showCopy($('workspaceMFAState'),enabled?'已启
 const cancelMFA=id=>{if(id)void api('security',{Action:'cancel',SetupID:id}).catch(()=>{})};
 async function mfaAction(action,body={}){return api('security',{Action:action,...body})}
 $('workspaceMFAOpen').onclick=async()=>{
- const epoch=++mfaEpoch;$('workspaceMFAError').textContent='';showCopy($('workspaceMFAStatus'),'正在读取安全设置…');$('workspaceMFASetup').hidden=$('workspaceMFADisableSection').hidden=true;$('workspaceMFAStart').hidden=true;$('workspaceMFAPasswordRow').hidden=false;$('workspaceMFADialog').showModal();
- try{const value=await mfaAction('status');if(epoch!==mfaEpoch||!$('workspaceMFADialog').open)return;renderMFAState(value.Enabled);showCopy($('workspaceMFAStatus'),value.Enabled?(Number.isInteger(value.RecoveryRemaining)?'已启用 · 剩余 {count} 个恢复码':'已启用'):'尚未启用，可按需绑定验证器',{count:value.RecoveryRemaining});$('workspaceMFAError').textContent=value.Error||'';$('workspaceMFAStart').hidden=!!value.Enabled;$('workspaceMFADisableSection').hidden=!value.Enabled}catch(e){if(epoch===mfaEpoch)$('workspaceMFAError').textContent=e.message}
+ const epoch=++mfaEpoch;showCopy($('workspaceMFAError'),'');showCopy($('workspaceMFAStatus'),'正在读取安全设置…');$('workspaceMFASetup').hidden=$('workspaceMFADisableSection').hidden=true;$('workspaceMFAStart').hidden=true;$('workspaceMFAPasswordRow').hidden=false;$('workspaceMFADialog').showModal();
+ try{const value=await mfaAction('status');if(epoch!==mfaEpoch||!$('workspaceMFADialog').open)return;renderMFAState(value.Enabled);showCopy($('workspaceMFAStatus'),value.Enabled?(Number.isInteger(value.RecoveryRemaining)?'已启用 · 剩余 {count} 个恢复码':'已启用'):'尚未启用，可按需绑定验证器',{count:value.RecoveryRemaining});showCopy($('workspaceMFAError'),value.Error||'');$('workspaceMFAStart').hidden=!!value.Enabled;$('workspaceMFADisableSection').hidden=!value.Enabled}catch(e){if(epoch===mfaEpoch)showCopy($('workspaceMFAError'),e.message)}
 };
 $('workspaceMFAClose').onclick=()=>$('workspaceMFADialog').close();
-async function withMFA(action){if(mfaBusy)return;mfaBusy=true;for(const id of ['workspaceMFAStart','workspaceMFAEnable','workspaceMFADisable'])$(id).disabled=true;$('workspaceMFAError').textContent='';try{await action()}catch(e){if($('workspaceMFADialog').open)$('workspaceMFAError').textContent=e.message}finally{mfaBusy=false;for(const id of ['workspaceMFAStart','workspaceMFAEnable','workspaceMFADisable'])$(id).disabled=false}}
+async function withMFA(action){if(mfaBusy)return;mfaBusy=true;for(const id of ['workspaceMFAStart','workspaceMFAEnable','workspaceMFADisable'])$(id).disabled=true;showCopy($('workspaceMFAError'),'');try{await action()}catch(e){if($('workspaceMFADialog').open)showCopy($('workspaceMFAError'),e.message)}finally{mfaBusy=false;for(const id of ['workspaceMFAStart','workspaceMFAEnable','workspaceMFADisable'])$(id).disabled=false}}
 $('workspaceMFAStart').onclick=()=>void withMFA(async()=>{const epoch=mfaEpoch,value=await mfaAction('start',{Password:$('workspaceMFAPassword').value});if(epoch!==mfaEpoch||!$('workspaceMFADialog').open){cancelMFA(value.SetupID);return}mfaSetupID=value.SetupID;mfaCodes=value.RecoveryCodes||[];$('workspaceMFAPassword').value='';$('workspaceMFAPasswordRow').hidden=true;$('workspaceMFAQR').src='data:image/png;base64,'+value.QR;$('workspaceMFASecret').textContent=value.Secret;$('workspaceMFACodes').textContent=mfaCodes.join('\n');$('workspaceMFAStart').hidden=true;$('workspaceMFASetup').hidden=false;showCopy($('workspaceMFAStatus'),'待确认绑定：尚未启用，取消不会改变登录方式')});
 $('workspaceMFADownload').onclick=()=>{if(!mfaCodes.length)return;const url=URL.createObjectURL(new Blob(['Hamster Toolbox - Remote administrator recovery codes\nEach code requires the administrator password and works once.\n\n'+mfaCodes.join('\n')],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='hamster-admin-recovery-codes.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('workspaceMFAEnable').onclick=()=>void withMFA(async()=>{if(!$('workspaceMFARecoverySaved').checked)throw Error('请先保存恢复码并勾选确认');const code=$('workspaceMFACode').value.trim();if(!/^\d{6}$/.test(code))throw Error('请输入验证器的 6 位动态码');const epoch=mfaEpoch;await mfaAction('enable',{SetupID:mfaSetupID,Code:code,RecoverySaved:true});if(epoch!==mfaEpoch)return;mfaSetupID='';renderMFAState(true);$('workspaceMFADialog').close();showCopy($('shareError'),'两步验证已启用。远程登录请使用管理员口令及下一组动态码，或单次恢复码。')});
@@ -81,7 +86,7 @@ function drawShareRoots(unavailable={}){
       showCopy(permissionBadge,item.Writable?'可修改':'只读');
       permissionBadge.classList.toggle('writable',item.Writable);
       const description=item.Writable?'可上传、新建、移动、改名和删除':'仅可查看、播放和下载';
-      writable.title=window.hamsterPresentation?.text(description)||description;
+      shareAttribute(writable,'title',description);
     };
     checkbox.onchange=updatePermission;
     updatePermission();
@@ -90,7 +95,7 @@ function drawShareRoots(unavailable={}){
     if(unavailable[item.ID]){
       const warning=document.createElement('p');
       warning.className='error';
-      warning.textContent=unavailable[item.ID];
+      showCopy(warning,unavailable[item.ID]);
       body.append(warning);
     }
     const remove=button('移除',()=>{
@@ -98,7 +103,7 @@ function drawShareRoots(unavailable={}){
       drawShareRoots(unavailable);
     },'share-root-remove');
     const description='从共享列表移除，不会删除本机目录';
-    remove.title=window.hamsterPresentation?.text(description)||description;
+    shareAttribute(remove,'title',description);
     row.append(body,remove);
     container.append(row);
   }
@@ -138,7 +143,7 @@ async function saveSharingSettings(){
 
 function addSharedPaths(paths){
   const fresh=[];for(const p of paths){if(!p||shareRoots.some(item=>sameBrowserPath(item.Path,p))||fresh.some(other=>sameBrowserPath(other,p)))continue;fresh.push(p)}
-  if(shareRoots.length+fresh.length>shareLimit)throw Error('最多共享'+shareLimit+'个目录，请减少本次选择');
+  if(shareRoots.length+fresh.length>shareLimit)throw Error(window.hamsterPresentation?.text('最多共享 {count} 个资源目录',{count:shareLimit})||'最多共享'+shareLimit+'个目录，请减少本次选择');
   for(const p of fresh)shareRoots.push({Name:p.replace(/[\\/]+$/,'').split(/[\\/]/).pop()||p,Path:p,Writable:false});
   drawShareRoots();return fresh.length;
 }

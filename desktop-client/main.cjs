@@ -5,47 +5,57 @@ let launch,main,ready=false,tray,quitting=false,exiting=false,closePrompt=false,
 let trayPending=null,trayLease=null,trayHeartbeat=null;
 const allowedClose=new WeakSet();
 const scopes=new WeakMap(),managed=new WeakSet(),backgroundWindows=new WeakSet();
-try{launch=policy.launchArguments(process.argv);if(!path.isAbsolute(launch.profile))throw Error('客户端配置路径无效。');app.setPath('userData',launch.profile)}catch(e){dialog.showErrorBox('仓鼠工具箱',e.message);app.exit(1)}
+let messages='';
+try{messages=fs.readFileSync(path.join(__dirname,'native_locales.tsv'),'utf8')}catch{}
+const locale=policy.createLocale(messages),t=locale.text;
+try{launch=policy.launchArguments(process.argv);locale.select(launch.language);if(!path.isAbsolute(launch.profile))throw Error(t('客户端配置路径无效。'));app.setPath('userData',launch.profile)}catch(e){dialog.showErrorBox(t('仓鼠工具箱'),t(e.message));app.exit(1)}
 if(launch){
- app.setName?.('仓鼠工具箱');app.setAppUserModelId?.('HamsterToolbox');
- app.commandLine.appendSwitch('lang','zh-CN');app.enableSandbox();
+ app.setName?.(t('仓鼠工具箱'));app.setAppUserModelId?.('HamsterToolbox');
+ app.enableSandbox();
  if(!app.requestSingleInstanceLock())app.quit();else{
  const originFor=contents=>scopes.get(contents)||launch.origin;
  const focus=win=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus()}};
- const external=(url,contents)=>{if(policy.externalAllowed(url)||(contents&&policy.dockerExternalAllowed(url,contents.getURL(),originFor(contents))))shell.openExternal(url).catch(error=>{const parent=contents&&BrowserWindow.fromWebContents(contents);void dialog.showMessageBox(parent||main,{type:'error',message:'无法在浏览器中打开链接',detail:error.message+'\n可复制应用地址后手动打开。'}).catch(()=>{})})};
+ const external=(url,contents)=>{if(policy.externalAllowed(url)||(contents&&policy.dockerExternalAllowed(url,contents.getURL(),originFor(contents))))shell.openExternal(url).catch(error=>{const parent=contents&&BrowserWindow.fromWebContents(contents);void dialog.showMessageBox(parent||main,{type:'error',message:t('无法在浏览器中打开链接'),detail:error.message+'\n'+t('可复制应用地址后手动打开。')}).catch(()=>{})})};
  const stateFile=path.join(launch.profile,'window.json');
- function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error('服务响应过大'))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(data.trim()||'服务请求失败'));return}try{resolve(JSON.parse(data))}catch{reject(Error('服务响应无效'))}})});req.setTimeout(5000,()=>req.destroy(Error('无法连接工具箱，请检查启动终端')));req.on('error',reject);req.end(body)})}
+ function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error(t('服务响应过大')))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(t(data.trim())||t('服务请求失败')));return}try{resolve(JSON.parse(data))}catch{reject(Error(t('服务响应无效')))}})});req.setTimeout(5000,()=>req.destroy(Error(t('无法连接工具箱，请检查启动终端'))));req.on('error',reject);req.end(body)})}
  const backend=(action,extra={},address)=>request('/api/desktop-client',{Action:action,...extra},address);
  const startFileDrag=process.platform==='win32'?((contents,files)=>{
   const icon=nativeImage.createFromPath(path.join(__dirname,'favicon-32.png'));
-  if(icon.isEmpty())throw Error('无法加载文件拖放图标');
+  if(icon.isEmpty())throw Error(t('无法加载文件拖放图标'));
   contents.startDrag({files,icon});
  }):undefined;
- const experience=require('./experience.cjs').createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile:launch.profile,launch:()=>launch,request,focus,clipboard,startFileDrag,openTerminal:address=>{const found=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&policy.samePage(w.webContents.getURL()||w._toolboxAddress,address));if(found){focus(found);return}let bounds={width:860,height:560};try{bounds=JSON.parse(fs.readFileSync(path.join(launch.profile,'terminal-window.json'),'utf8'))}catch{};const terminal=create(address,false,{bounds,state:{},terminal:true});terminal.on('close',()=>{try{fs.writeFileSync(path.join(launch.profile,'terminal-window.json'),JSON.stringify(terminal.getNormalBounds()))}catch{}})},open:address=>open({...launch,url:address}),onBackendStopped:()=>requestExit(),onInstallUpdate:()=>requestExit(true)});
- const mediaDesktop=require('./media.cjs').createMediaDesktop({BrowserWindow,ipcMain,fs,profile:launch.profile,launch:()=>launch,screen,create:(address,kind,bounds)=>create(address,false,{bounds,state:{},media:kind})});
+ const experience=require('./experience.cjs').createExperience({t,updateLanguage,app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile:launch.profile,launch:()=>launch,request,focus,clipboard,startFileDrag,openTerminal:address=>{const found=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&policy.samePage(w.webContents.getURL()||w._toolboxAddress,address));if(found){focus(found);return}let bounds={width:860,height:560};try{bounds=JSON.parse(fs.readFileSync(path.join(launch.profile,'terminal-window.json'),'utf8'))}catch{};const terminal=create(address,false,{bounds,state:{},terminal:true});terminal.on('close',()=>{try{fs.writeFileSync(path.join(launch.profile,'terminal-window.json'),JSON.stringify(terminal.getNormalBounds()))}catch{}})},open:address=>open({...launch,url:address}),onBackendStopped:()=>requestExit(),onInstallUpdate:()=>requestExit(true)});
+ const mediaDesktop=require('./media.cjs').createMediaDesktop({t,BrowserWindow,ipcMain,fs,profile:launch.profile,launch:()=>launch,screen,create:(address,kind,bounds)=>create(address,false,{bounds,state:{},media:kind})});
  function restore(){const win=main&&!main.isDestroyed()?main:BrowserWindow.getAllWindows().find(w=>!w.isDestroyed());if(win)focus(win);else create(launch.url,true)}
  function stopTray(release=true){
   if(trayHeartbeat){clearInterval(trayHeartbeat);trayHeartbeat=null}
   const lease=trayLease;trayLease=null;tray?.destroy();tray=null;
   if(lease&&release)backend('tray-release',{ClientID:lease.id},lease.address).catch(()=>{});
  }
- function ensureTray(){
-  if(trayPending)return trayPending;if(tray&&(!launch.backendTray||trayLease))return Promise.resolve(true);
-  if(!tray){try{tray=new Tray(path.join(__dirname,'favicon.ico'));tray.setToolTip('仓鼠工具箱 · 点击重新打开');tray.on('click',restore);tray.on('double-click',restore);
+ function updateLanguage(language){
+  if(!locale.select(language))return;
+  app.setName?.(t('仓鼠工具箱'));
+  if(tray)renderTray();
+ }
+ function renderTray(){
+  tray.setToolTip(t('仓鼠工具箱 · 点击重新打开'));
   const entry=(label,destination)=>({label,click:()=>open({...launch,url:policy.trayAddress(launch.url,destination)})});
   tray.setContextMenu(Menu.buildFromTemplate([
-   entry('打开工具箱','toolbox'),
-   {label:'在浏览器中打开',click:()=>backend('browser').catch(error=>dialog.showMessageBox({type:'error',message:'无法在浏览器中打开工具箱：'+error.message}).catch(()=>{}))},
-   {type:'separator'},entry('资源管理器','files'),entry('私密笔记','notes'),entry('计划任务','schedules'),entry('通用设置','settings'),
-   {type:'separator'},{label:'退出工具箱',click:()=>requestExit()}
+   entry(t('打开工具箱'),'toolbox'),
+   {label:t('在浏览器中打开'),click:()=>backend('browser').catch(error=>dialog.showMessageBox({type:'error',message:t('无法在浏览器中打开工具箱：')+error.message}).catch(()=>{}))},
+   {type:'separator'},entry(t('资源管理器'),'files'),entry(t('私密笔记'),'notes'),entry(t('计划任务'),'schedules'),entry(t('通用设置'),'settings'),
+   {type:'separator'},{label:t('退出工具箱'),click:()=>requestExit()}
   ]));
-  }catch(error){stopTray();throw error}}
+ }
+ function ensureTray(){
+  if(trayPending)return trayPending;if(tray&&(!launch.backendTray||trayLease))return Promise.resolve(true);
+  if(!tray){try{tray=new Tray(path.join(__dirname,'favicon.ico'));tray.on('click',restore);tray.on('double-click',restore);renderTray()}catch(error){stopTray();throw error}}
   if(!launch.backendTray)return Promise.resolve(true);
   const lease={id:require('node:crypto').randomBytes(24).toString('hex'),address:launch.url,renewing:false};trayLease=lease;
   trayPending=backend('tray-claim',{ClientID:lease.id},lease.address).then(result=>{
-   if(!result.Owned)throw Error('后台未确认托盘接管');
+   if(!result.Owned)throw Error(t('后台未确认托盘接管'));
    if(trayLease!==lease||quitting){backend('tray-release',{ClientID:lease.id},lease.address).catch(()=>{});return false}
-   trayHeartbeat=setInterval(()=>{if(lease.renewing||trayLease!==lease)return;lease.renewing=true;backend('tray-claim',{ClientID:lease.id},lease.address).then(value=>{if(!value.Owned)throw Error('托盘接管已失效')}).catch(()=>{if(trayLease===lease){stopTray();if(!quitting&&!exiting)restore()}}).finally(()=>{lease.renewing=false})},3000);trayHeartbeat.unref?.();return true;
+   trayHeartbeat=setInterval(()=>{if(lease.renewing||trayLease!==lease)return;lease.renewing=true;backend('tray-claim',{ClientID:lease.id},lease.address).then(value=>{if(!value.Owned)throw Error(t('托盘接管已失效'))}).catch(()=>{if(trayLease===lease){stopTray();if(!quitting&&!exiting)restore()}}).finally(()=>{lease.renewing=false})},3000);trayHeartbeat.unref?.();return true;
   }).catch(()=>{if(trayLease===lease)stopTray();return false}).finally(()=>{trayPending=null});return trayPending;
  }
  // A refused loopback connection means the service is gone. A timeout or a
@@ -55,7 +65,7 @@ if(launch){
   if(exiting||quitting)return;exiting=true;exitWithoutBackend=false;installOnExit=install===true;
   try{
    let state;try{state=await backend('exit-check',installOnExit?{InstallUpdate:true}:{})}catch(error){if(installOnExit||!backendStopped(error))throw error;exitWithoutBackend=true}
-   if(state&&!state.CanExit)throw Error('任务仍在执行，请等待完成或取消。也可以先退出到系统托盘。');
+   if(state&&!state.CanExit)throw Error(t('任务仍在执行，请等待完成或取消。也可以先退出到系统托盘。'));
    await experience.captureAll();experience.freeze();const windows=BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
    if(!windows.length){await finishExit();return}
    for(const win of windows){if(!exiting)break;allowedClose.add(win);win.close()}
@@ -69,46 +79,46 @@ if(launch){
  }
 
  function attach(win,origin){
-  if(process.platform==='win32')win.setAppDetails?.({appId:'HamsterToolbox',appIconPath:path.join(__dirname,'favicon.ico'),appIconIndex:0,relaunchDisplayName:'仓鼠工具箱',relaunchCommand:'"'+path.resolve(__dirname,'../../..','hamster-toolbox-desktop.exe')+'" -data "'+path.dirname(launch.profile)+'"'});
+  if(process.platform==='win32')win.setAppDetails?.({appId:'HamsterToolbox',appIconPath:path.join(__dirname,'favicon.ico'),appIconIndex:0,relaunchDisplayName:t('仓鼠工具箱'),relaunchCommand:'"'+path.resolve(__dirname,'../../..','hamster-toolbox-desktop.exe')+'" -data "'+path.dirname(launch.profile)+'"'});
   scopes.set(win.webContents,origin);if(managed.has(win))return;managed.add(win);
   experience.attach(win);
   mediaDesktop.attach(win);
   const background=async()=>{
    if(backgroundWindows.has(win)||exiting||quitting)return;backgroundWindows.add(win);
    try{
-    try{if(!await ensureTray()&&!launch.backendTray)throw Error('托盘不可用')}catch{if(!launch.backendTray){if(!win.isDestroyed())await dialog.showMessageBox(win,{type:'error',message:'无法创建系统托盘，请保留窗口或选择退出工具箱。'});return}}
+    try{if(!await ensureTray()&&!launch.backendTray)throw Error(t('托盘不可用'))}catch{if(!launch.backendTray){if(!win.isDestroyed())await dialog.showMessageBox(win,{type:'error',message:t('无法创建系统托盘，请保留窗口或选择退出工具箱。')});return}}
     try{await backend('background');if(!win.isDestroyed()&&!exiting&&!quitting)win.hide()}
     catch(error){
      if(win.isDestroyed()||exiting||quitting)return;
      if(backendStopped(error)){
-      const {response}=await dialog.showMessageBox(win,{type:'info',title:'后台服务已停止',message:'工具箱后台服务已停止，无法继续在托盘运行。',detail:'可关闭桌面端，或保留当前窗口。关闭时仍会检查未保存内容；需要继续使用，请重新启动工具箱。',buttons:['关闭桌面端','保留窗口'],defaultId:0,cancelId:1,noLink:true});
+      const {response}=await dialog.showMessageBox(win,{type:'info',title:t('后台服务已停止'),message:t('工具箱后台服务已停止，无法继续在托盘运行。'),detail:t('可关闭桌面端，或保留当前窗口。关闭时仍会检查未保存内容；需要继续使用，请重新启动工具箱。'),buttons:[t('关闭桌面端'),t('保留窗口')],defaultId:0,cancelId:1,noLink:true});
       if(response===0)await requestExit();
-     }else await dialog.showMessageBox(win,{type:'error',message:'无法转入后台：'+error.message});
+     }else await dialog.showMessageBox(win,{type:'error',message:t('无法转入后台：')+error.message});
     }
    }finally{backgroundWindows.delete(win)}
   };
-  win.on('close',event=>{if(quitting||allowedClose.has(win)){allowedClose.delete(win);return}if(win._toolboxTerminalWindow)return;if(mediaDesktop.isMediaWindow(win)){mediaDesktop.rememberWindow(win);return}event.preventDefault();if(closePrompt||exiting)return;if(experience.settings.closeAction==='tray'){background();return}if(experience.settings.closeAction==='exit'){requestExit();return}closePrompt=true;dialog.showMessageBox(win,{type:'question',title:'关闭仓鼠工具箱',message:'关闭后希望如何处理？',detail:'退出到托盘会保留页面、播放和未保存内容，后台任务继续。退出工具箱会停止共享与网页播放。',buttons:['退出到系统托盘','退出工具箱','取消'],checkboxLabel:'记住选择（可在通用设置中修改）',defaultId:0,cancelId:2,noLink:true}).then(async({response,checkboxChecked})=>{if(win.isDestroyed())return;if(checkboxChecked&&response<2)experience.saveSettings({closeAction:response===0?'tray':'exit'});if(response===0)await background();else if(response===1)requestExit()}).catch(error=>{if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:'未能保存关闭设置：'+error.message})}).finally(()=>{closePrompt=false})});
-  win.webContents.on('will-prevent-unload',event=>{if(!win.isDestroyed()&&dialog.showMessageBoxSync(win,{type:'question',buttons:['继续编辑','放弃未保存内容'],defaultId:0,cancelId:0,message:'页面有尚未保存的内容，确定离开吗？'})===1)event.preventDefault();else{exiting=false;experience.unfreeze();allowedClose.delete(win);if(exitWithoutBackend)focus(win)}});
+  win.on('close',event=>{if(quitting||allowedClose.has(win)){allowedClose.delete(win);return}if(win._toolboxTerminalWindow)return;if(mediaDesktop.isMediaWindow(win)){mediaDesktop.rememberWindow(win);return}event.preventDefault();if(closePrompt||exiting)return;if(experience.settings.closeAction==='tray'){background();return}if(experience.settings.closeAction==='exit'){requestExit();return}closePrompt=true;dialog.showMessageBox(win,{type:'question',title:t('关闭仓鼠工具箱'),message:t('关闭后希望如何处理？'),detail:t('退出到托盘会保留页面、播放和未保存内容，后台任务继续。退出工具箱会停止共享与网页播放。'),buttons:[t('退出到系统托盘'),t('退出工具箱'),t('取消')],checkboxLabel:t('记住选择（可在通用设置中修改）'),defaultId:0,cancelId:2,noLink:true}).then(async({response,checkboxChecked})=>{if(win.isDestroyed())return;if(checkboxChecked&&response<2)experience.saveSettings({closeAction:response===0?'tray':'exit'});if(response===0)await background();else if(response===1)requestExit()}).catch(error=>{if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:t('未能保存关闭设置：')+error.message})}).finally(()=>{closePrompt=false})});
+  win.webContents.on('will-prevent-unload',event=>{if(!win.isDestroyed()&&dialog.showMessageBoxSync(win,{type:'question',buttons:[t('继续编辑'),t('放弃未保存内容')],defaultId:0,cancelId:0,message:t('页面有尚未保存的内容，确定离开吗？')})===1)event.preventDefault();else{exiting=false;experience.unfreeze();allowedClose.delete(win);if(exitWithoutBackend)focus(win)}});
   let recovering=false;
-  win.webContents.on('render-process-gone',()=>{if(win.isDestroyed()||recovering)return;recovering=true;dialog.showMessageBox(win,{type:'error',message:'页面进程已退出，后台任务仍在工具箱服务中运行。',buttons:['重新加载','关闭窗口'],defaultId:0,cancelId:1}).then(({response})=>{if(!win.isDestroyed()){if(response===0)win.reload();else win.close()}}).catch(()=>{}).finally(()=>{recovering=false})});
+  win.webContents.on('render-process-gone',()=>{if(win.isDestroyed()||recovering)return;recovering=true;dialog.showMessageBox(win,{type:'error',message:t('页面进程已退出，后台任务仍在工具箱服务中运行。'),buttons:[t('重新加载'),t('关闭窗口')],defaultId:0,cancelId:1}).then(({response})=>{if(!win.isDestroyed()){if(response===0)win.reload();else win.close()}}).catch(()=>{}).finally(()=>{recovering=false})});
   win.webContents.on('before-input-event',(event,input)=>{if(input.type!=='keyDown'||input.isComposing||input.key==='Process'||input.keyCode===229||win._toolboxTerminalFocused&&(input.control||input.meta))return;const modifier=input.control||input.meta,key=input.key.toLowerCase();if(key==='f11'){event.preventDefault();win.setFullScreen(!win.isFullScreen());return}if(key==='f5'||modifier&&key==='r'){event.preventDefault();win.webContents.reload();return}if(modifier&&['+','=','-','0'].includes(key)){event.preventDefault();experience.saveSettings({zoom:key==='0'?100:key==='-'?Math.max(75,[75,80,90,100,110,125,150,175,200].filter(n=>n<experience.settings.zoom).at(-1)||75):[75,80,90,100,110,125,150,175,200].find(n=>n>experience.settings.zoom)||200});return}if(modifier&&key==='f'){event.preventDefault();experience.command(win,{action:'find'});return}if(key==='f1'){event.preventDefault();experience.command(win,{action:'shortcuts'})}});
  }
  function create(address,primary=false,restored){
   const origin=new URL(address).origin;let state=restored?.bounds||{};if(primary&&!restored)try{state=JSON.parse(fs.readFileSync(stateFile,'utf8'))}catch{}
   const bounds=experience.bounds(state);
-  const win=new BrowserWindow({...bounds,minWidth:Math.min(390,bounds.width),minHeight:Math.min(400,bounds.height),show:false,title:'仓鼠工具箱',icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,backgroundColor:restored?.media?'#090e14':'#f5f7fa',webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}});win._toolboxAddress=address;win._toolboxTerminalWindow=Boolean(restored?.terminal);win._toolboxMedia=restored?.media||false;attach(win,origin);if(primary)main=win;if(restored)experience.seed(win,restored.state);
+  const win=new BrowserWindow({...bounds,minWidth:Math.min(390,bounds.width),minHeight:Math.min(400,bounds.height),show:false,title:t('仓鼠工具箱'),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,backgroundColor:restored?.media?'#090e14':'#f5f7fa',webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}});win._toolboxAddress=address;win._toolboxTerminalWindow=Boolean(restored?.terminal);win._toolboxMedia=restored?.media||false;attach(win,origin);if(primary)main=win;if(restored)experience.seed(win,restored.state);
   // The first paint may still contain the shared Explorer shell. Media windows
   // wait until the renderer has painted its standalone preview/loading view.
   let painted=false,shown=false,previewTimeout;
   const reveal=()=>{if(shown||!painted||win.isDestroyed()||win._toolboxMedia&&!win._toolboxMediaReady)return;shown=true;if(previewTimeout)clearTimeout(previewTimeout);if(state.maximized===true)win.maximize();focus(win)};
   if(win._toolboxMedia){
    win.on('toolbox-media-ready',reveal);
-   previewTimeout=setTimeout(()=>{if(shown||win.isDestroyed())return;win.close();dialog.showMessageBox({type:'error',title:'仓鼠预览',message:'预览页面未能加载，请重新打开文件。如果仍然失败，请重启工具箱。'}).catch(()=>{})},20000);
+   previewTimeout=setTimeout(()=>{if(shown||win.isDestroyed())return;win.close();dialog.showMessageBox({type:'error',title:t('仓鼠预览'),message:t('预览页面未能加载，请重新打开文件。如果仍然失败，请重启工具箱。')}).catch(()=>{})},20000);
    win.once('closed',()=>clearTimeout(previewTimeout));
   }
   win.once('ready-to-show',()=>{painted=true;reveal()});
   if(primary)win.on('close',()=>{try{const b=win.getNormalBounds();fs.mkdirSync(launch.profile,{recursive:true});fs.writeFileSync(stateFile,JSON.stringify({...b,maximized:win.isMaximized()}))}catch{}});
-  win.loadURL(address).catch(()=>{if(win.isDestroyed())return;focus(win);dialog.showMessageBox(win,{type:'error',message:'无法连接本机工具箱。请从托盘重新打开；后台任务状态由工具箱服务保存。',buttons:['重试','关闭窗口'],defaultId:0,cancelId:1}).then(({response})=>{if(!win.isDestroyed()){if(response===0)win.loadURL(address).catch(()=>{});else win.close()}})});return win;
+  win.loadURL(address).catch(()=>{if(win.isDestroyed())return;focus(win);dialog.showMessageBox(win,{type:'error',message:t('无法连接本机工具箱。请从托盘重新打开；后台任务状态由工具箱服务保存。'),buttons:[t('重试'),t('关闭窗口')],defaultId:0,cancelId:1}).then(({response})=>{if(!win.isDestroyed()){if(response===0)win.loadURL(address).catch(()=>{});else win.close()}})});return win;
  }
  function open(next){
   if(!ready){launch=next;return}
@@ -125,7 +135,7 @@ if(launch){
   contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url,contents);return {action:'deny'}});
   contents.on('did-create-window',win=>attach(win,originFor(contents)));
  });
- app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed)stopTray();launch=next;if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});
+ app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed)stopTray();launch=next;updateLanguage(next.language);if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});
  app.whenReady().then(()=>{
   Menu.setApplicationMenu(null);const ses=session.defaultSession;
   ses.setPermissionRequestHandler((contents,p,callback,details)=>callback(policy.permissionAllowed(p,details?.requestingUrl||contents.getURL(),originFor(contents))));
@@ -134,7 +144,7 @@ if(launch){
    const win=BrowserWindow.fromWebContents(contents);if(!win)return;let finished=false;const downloads=win._toolboxDownloads||(win._toolboxDownloads=new Map());downloads.set(item,{});
    const update=()=>experience.progress(win);
    item.on('updated',()=>{if(finished)return;downloads.set(item,{received:item.getReceivedBytes(),total:item.getTotalBytes()});update()});
-   item.once('done',(_event,state)=>{finished=true;downloads.delete(item);update();if(state!=='completed'&&state!=='cancelled'&&!win.isDestroyed())dialog.showMessageBox(win,{type:'warning',message:'文件下载未完成，请检查磁盘空间和连接后重试。',detail:item.getFilename()})});update();
+   item.once('done',(_event,state)=>{finished=true;downloads.delete(item);update();if(state!=='completed'&&state!=='cancelled'&&!win.isDestroyed())dialog.showMessageBox(win,{type:'warning',message:t('文件下载未完成，请检查磁盘空间和连接后重试。'),detail:item.getFilename()})});update();
   });
   ready=true;const entries=experience.restoreEntries();if(entries.length){entries.forEach((entry,index)=>create(entry.url,index===0,entry));if(new URL(launch.url).pathname!=='/'||new URL(launch.url).hash==='#settings')open(launch)}else create(launch.url,true);experience.start();if(launch.backendTray)try{void ensureTray().catch(()=>{})}catch{/* The native tray remains the fallback. */}
  });

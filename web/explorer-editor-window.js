@@ -47,7 +47,7 @@ function restoreEditorWindow(){
 }
 function toggleEditorMaximize(){
  finishEditorWindowGesture();const dialog=editorUI('fileEditor');
- dialog.classList.toggle('editor-expanded');editorUI('fileEditorFullscreen').textContent=dialog.classList.contains('editor-expanded')?'还原':'最大化';
+ dialog.classList.toggle('editor-expanded');setExplorerCopy(editorUI('fileEditorFullscreen'),dialog.classList.contains('editor-expanded')?'还原':'最大化');
  resizeEditorWindow();
 }
 function resizeEditorWindow(){
@@ -77,7 +77,7 @@ function moveEditorWindowGesture(event){
  if(!gesture.started){
   gesture.started=true;document.body.classList.add('editor-window-dragging');
   if(gesture.expanded){
-   dialog.classList.remove('editor-expanded');editorUI('fileEditorFullscreen').textContent='最大化';
+   dialog.classList.remove('editor-expanded');setExplorerCopy(editorUI('fileEditorFullscreen'),'最大化');
    const restored=clampEditorWindow(editorWindowRect||defaultEditorWindowRect());
    gesture.rect={...restored,x:gesture.startX-restored.w*gesture.ratio,y:gesture.startY-16};
   }
@@ -90,7 +90,7 @@ function finishEditorWindowGesture(cancel=false){
  try{gesture.target.releasePointerCapture?.(gesture.pointer)}catch{}
  if(cancel&&gesture.started){
   editorWindowRect=gesture.previous;editorUI('fileEditor').classList.toggle('editor-expanded',gesture.expanded);
-  editorUI('fileEditorFullscreen').textContent=gesture.expanded?'还原':'最大化';resizeEditorWindow();
+  setExplorerCopy(editorUI('fileEditorFullscreen'),gesture.expanded?'还原':'最大化');resizeEditorWindow();
  }
 }
 const editorTitlebar=editorUI('fileEditorTitlebar'),editorResizeHandle=editorUI('fileEditorResize');

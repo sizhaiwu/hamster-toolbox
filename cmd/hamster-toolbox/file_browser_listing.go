@@ -85,6 +85,14 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 				if hideHidden && strings.HasPrefix(d.Name(), ".") {
 					continue
 				}
+				// Reject entries we won't use before doing per-path filesystem I/O.
+				// Nonmatching directories may contain hits. Every returned entry
+				// and every directory we descend into still passes all checks below.
+				matches := needle == "" || strings.Contains(strings.ToLower(d.Name()), needle)
+				descend := recursive && d.IsDir()
+				if (!matches && !descend) || (dirs && !d.IsDir()) {
+					continue
+				}
 				child := filepath.Join(dir, d.Name())
 				if !toolbox.BrowserReadableChild(child) {
 					continue
@@ -108,12 +116,12 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 						continue
 					}
 				}
-				if recursive && d.IsDir() {
+				if descend {
 					if err := scan(child, depth+1); err != nil {
 						return err
 					}
 				}
-				if needle != "" && !strings.Contains(strings.ToLower(d.Name()), needle) {
+				if !matches {
 					continue
 				}
 				if st == nil {

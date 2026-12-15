@@ -12,6 +12,28 @@ local mouse_inside = false
 local draw
 local tick
 
+local options = {language = 'zh-CN', mode = 'full'}
+require('mp.options').read_options(options, 'hamster', function() if draw then draw() end end)
+local languages = {['zh-CN']=1, en=2, ['zh-TW']=3, ja=4, ko=5, de=6, fr=7, es=8}
+local messages = {
+    player = {'仓鼠播放器','Hamster Player','倉鼠播放器','Hamster プレーヤー','Hamster 플레이어','Hamster Player','Lecteur Hamster','Reproductor Hamster'},
+    zoom_out = {'缩小','Zoom out','縮小','縮小','축소','Verkleinern','Zoom −','Alejar'},
+    zoom_in = {'放大','Zoom in','放大','拡大','확대','Vergrößern','Zoom +','Acercar'},
+    reset = {'复位','Reset','重設','リセット','초기화','Zurücksetzen','Réinitialiser','Restablecer'},
+    rotate = {'旋转','Rotate','旋轉','回転','회전','Drehen','Pivoter','Girar'},
+    seekable = {'AB 重复仅用于可定位的视频','A–B repeat requires a seekable video','AB 重複僅適用於可跳轉的影片','AB リピートにはシーク可能な動画が必要です','탐색 가능한 동영상에서만 AB 반복을 사용할 수 있습니다','A–B-Wiederholung erfordert ein spulbares Video','La boucle A–B nécessite une vidéo avec avance et retour','El bucle A–B requiere un vídeo que permita avanzar y retroceder'},
+    cleared = {'已取消 AB 重复','A–B repeat off','已取消 AB 重複','AB リピートを解除しました','AB 반복 해제됨','A–B-Wiederholung aus','Boucle A–B désactivée','Bucle A–B desactivado'},
+    eof = {'请先跳转到视频结束前','Seek to a point before the end first','請先跳轉到影片結束前','動画の終了前に移動してください','먼저 동영상 끝부분 이전으로 이동하세요','Zuerst vor das Videoende springen','Revenez avant la fin de la vidéo','Retroceda antes del final del vídeo'},
+    start = {'A 点：','A: ','A 點：','A 点：','A 지점: ','A: ','A : ','A: '},
+    finish = {'B 点：','B: ','B 點：','B 点：','B 지점: ','B: ','B : ','B: '},
+    set_a = {'请先按 Ctrl+1 设置 A 点','Press Ctrl+1 to set A first','請先按 Ctrl+1 設定 A 點','先に Ctrl+1 で A 点を設定してください','먼저 Ctrl+1을 눌러 A 지점을 설정하세요','Zuerst A mit Ctrl+1 setzen','Définissez d’abord A avec Ctrl+1','Primero marque A con Ctrl+1'},
+    order = {'B 点必须晚于 A 点','B must be after A','B 點必須在 A 點之後','B 点は A 点より後に設定してください','B 지점은 A 지점보다 뒤에 있어야 합니다','B muss nach A liegen','B doit se situer après A','B debe estar después de A'},
+    active = {'AB 重复播放中 · Ctrl+3 取消','A–B repeat · Ctrl+3 to stop','AB 重複播放中 · Ctrl+3 取消','AB リピート中 · Ctrl+3 で解除','AB 반복 중 · Ctrl+3으로 해제','A–B-Wiederholung · Ctrl+3 zum Beenden','Boucle A–B · Ctrl+3 pour arrêter','Bucle A–B · Ctrl+3 para detener'},
+}
+local function tr(key)
+    return messages[key][languages[options.language] or 1]
+end
+
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function number(name, fallback) return mp.get_property_number(name, fallback or 0) end
 local function pointer()
@@ -82,27 +104,27 @@ local function clear_loop()
 end
 local function set_loop_point(point)
     if mp.get_property_bool('current-tracks/video/image', false) or not mp.get_property_bool('seekable', false) then
-        loop_message('AB 重复仅用于可定位的视频'); return
+        loop_message(tr('seekable')); return
     end
-    if point == 'clear' then clear_loop(); loop_message('已取消 AB 重复'); return end
+    if point == 'clear' then clear_loop(); loop_message(tr('cleared')); return end
     local pos = mp.get_property_number('time-pos')
     if not pos then return end
     local a = loop_points()
     if point == 'a' then
-        if mp.get_property_bool('eof-reached', false) then loop_message('请先跳转到视频结束前'); return end
+        if mp.get_property_bool('eof-reached', false) then loop_message(tr('eof')); return end
         -- A starts a fresh range; never keep a stale B from the previous range.
         mp.set_property('ab-loop-b', 'no')
         mp.set_property_number('ab-loop-a', pos)
-        loop_message('A 点：' .. clock(pos))
+        loop_message(tr('start') .. clock(pos))
     elseif not a then
-        loop_message('请先按 Ctrl+1 设置 A 点')
+        loop_message(tr('set_a'))
     elseif pos <= a then
-        loop_message('B 点必须晚于 A 点')
+        loop_message(tr('order'))
     else
         -- mpv performs the loop in its playback engine, without a polling seek.
         mp.set_property('ab-loop-count', 'inf')
         mp.set_property_number('ab-loop-b', pos)
-        loop_message('B 点：' .. clock(pos) .. '\nAB 重复播放中 · Ctrl+3 取消')
+        loop_message(tr('finish') .. clock(pos) .. '\n' .. tr('active'))
     end
 end
 local function loop_markers(a, y, duration)
@@ -232,7 +254,8 @@ draw = function()
     local a = assdraw.ass_new()
     if top_visible then
         rect(a, 0, 0, w, 32, '201710', 90)
-        local title = mp.get_property('media-title', mp.get_property('filename', '仓鼠播放器'))
+        -- Match the window title even when the file contains a malformed title tag.
+        local title = mp.get_property('filename', tr('player'))
         text(a, title, 9, 6, math.max(0, w - 116), 15, 'D9D3CC')
         button(a, 'minimize', '−', w - 102, 2, 32, function() command('cycle', 'window-minimized') end)
         button(a, 'maximize', '□', w - 68, 2, 32, function() command('cycle', 'window-maximized') end)
@@ -242,12 +265,20 @@ draw = function()
         local y = h - bar
         rect(a, 0, y, w, bar, '201710', 110)
         local actions = {
-            {'image-out', '缩小', function() command('add', 'video-zoom', -0.25) end},
-            {'image-in', '放大', function() command('add', 'video-zoom', 0.25) end},
-            {'image-reset', '复位', function() mp.set_property_number('video-zoom', 0); mp.set_property_number('video-pan-x', 0); mp.set_property_number('video-pan-y', 0) end},
-            {'image-rotate', '旋转', function() mp.set_property_number('video-rotate', (number('video-rotate') + 90) % 360) end},
+            {'image-out', tr('zoom_out'), function() command('add', 'video-zoom', -0.25) end},
+            {'image-in', tr('zoom_in'), function() command('add', 'video-zoom', 0.25) end},
+            {'image-reset', tr('reset'), function() mp.set_property_number('video-zoom', 0); mp.set_property_number('video-pan-x', 0); mp.set_property_number('video-pan-y', 0) end},
+            {'image-rotate', tr('rotate'), function() mp.set_property_number('video-rotate', (number('video-rotate') + 90) % 360) end},
         }
-        for i, entry in ipairs(actions) do local x = 8 + (i - 1) * 50; if x + 46 <= w then button(a, entry[1], entry[2], x, y + 4, 46, entry[3]) end end
+        local widths = {en=80, ja=74, ko=58, de=112, fr=98, es=100}
+        local width = widths[options.language] or 46
+        local compact = (width + 4) * 4 + 12 > w
+        local symbols = {'−', '+', '1:1', '↻'}
+        if compact then width = math.max(24, math.min(46, math.floor((w - 12) / 4) - 4)) end
+        for i, entry in ipairs(actions) do
+            local x = 8 + (i - 1) * (width + 4)
+            if x + width <= w then button(a, entry[1], compact and symbols[i] or entry[2], x, y + 4, width, entry[3]) end
+        end
     elseif bottom_visible then
         local y = h - bar
         rect(a, 0, y, w, bar, '201710', 145)
@@ -309,7 +340,7 @@ for _, section in ipairs({'hamster-bottom', 'hamster-top', 'hamster-volume'}) do
     mp.set_key_bindings({{'mbtn_left', up, down}, {'mbtn_left_dbl', 'ignore'}, {'wheel_up', function() wheel(1) end}, {'wheel_down', function() wheel(-1) end}}, section, 'force')
     mp.enable_key_bindings(section)
 end
-for _, name in ipairs({'osd-dimensions', 'display-hidpi-scale', 'pause', 'eof-reached', 'mute', 'volume', 'duration', 'speed', 'media-title', 'fullscreen', 'current-tracks/video/image', 'video-zoom', 'video-rotate', 'ab-loop-a', 'ab-loop-b'}) do
+for _, name in ipairs({'osd-dimensions', 'display-hidpi-scale', 'pause', 'eof-reached', 'mute', 'volume', 'duration', 'speed', 'filename', 'fullscreen', 'current-tracks/video/image', 'video-zoom', 'video-rotate', 'ab-loop-a', 'ab-loop-b'}) do
     mp.observe_property(name, 'native', function() draw() end)
 end
 mp.register_script_message('hamster-controls-show', function(value) force_visible = value == 'yes'; draw() end)

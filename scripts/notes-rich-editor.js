@@ -8,9 +8,21 @@ import {keymap} from 'prosemirror-keymap';
 import {history,undo,redo} from 'prosemirror-history';
 import {wrapInList,splitListItem,sinkListItem,liftListItem} from 'prosemirror-schema-list';
 
+const copy=(source,values)=>window.hamsterPresentation?.text(source,values)??source;
+const hiddenImage=alt=>window.hamsterPresentation
+ ? copy('[图片已隐藏：{alt}]',{alt:alt||copy('图片')})
+ : '[图片已隐藏：'+(alt||'图片')+']';
+function imageLabel(image,label,alt){
+ if(alt)image.alt=alt;
+ else if(window.hamsterPresentation)window.hamsterPresentation.setAttribute(image,'alt','笔记图片');
+ else image.alt='笔记图片';
+ if(window.hamsterPresentation)window.hamsterPresentation.setText(label,'[图片已隐藏：{alt}]',{alt:()=>alt||copy('图片')});
+ else label.textContent=hiddenImage(alt);
+}
+
 const nodes=baseSchema.spec.nodes.update('image',{
  ...baseSchema.spec.nodes.get('image'),
- toDOM(node){return ['span',{'class':'notes-image-placeholder','data-image-source':node.attrs.src},'[图片已隐藏：'+(node.attrs.alt||'图片')+']']},
+ toDOM(node){return ['span',{'class':'notes-image-placeholder','data-image-source':node.attrs.src},hiddenImage(node.attrs.alt)]},
  parseDOM:[{tag:'span[data-image-source]',getAttrs:n=>({src:n.getAttribute('data-image-source'),alt:n.textContent})}]
 }).append({
  table:{group:'block',content:'table_row+',isolating:true,toDOM:()=>['table',['tbody',0]],parseDOM:[{tag:'table'}]},
@@ -35,10 +47,12 @@ function commands(){return {
  bold:toggleMark(schema.marks.strong),italic:toggleMark(schema.marks.em),strike:toggleMark(schema.marks.strike),code:toggleMark(schema.marks.code),
  paragraph:setBlockType(schema.nodes.paragraph),h1:setBlockType(schema.nodes.heading,{level:1}),h2:setBlockType(schema.nodes.heading,{level:2}),
  bullet:wrapInList(schema.nodes.bullet_list),ordered:wrapInList(schema.nodes.ordered_list),quote:wrapIn(schema.nodes.blockquote),blockcode:setBlockType(schema.nodes.code_block),undo,redo,
- table:(state,dispatch)=>{const cell=()=>schema.nodes.table_cell.create(null,schema.text('内容'));const head=()=>schema.nodes.table_header.create(null,schema.text('标题'));const table=schema.nodes.table.create(null,[schema.nodes.table_row.create(null,[head(),head()]),schema.nodes.table_row.create(null,[cell(),cell()])]);if(dispatch)dispatch(state.tr.replaceSelectionWith(table));return true}
+ table:(state,dispatch)=>{const cell=()=>schema.nodes.table_cell.create(null,schema.text(copy('内容')));const head=()=>schema.nodes.table_header.create(null,schema.text(copy('标题')));const table=schema.nodes.table.create(null,[schema.nodes.table_row.create(null,[head(),head()]),schema.nodes.table_row.create(null,[cell(),cell()])]);if(dispatch)dispatch(state.tr.replaceSelectionWith(table));return true}
 }}
 window.hamsterRichEditor={
- mount(host,source,callback,readOnly=false,attachmentURL=()=>''){this.destroy();onChange=callback;view=new EditorView(host,{state:EditorState.create({doc:parser.parse(source),plugins:[history(),codeColors,keymap({'Mod-z':undo,'Mod-y':redo,'Mod-Shift-z':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),Tab:sinkListItem(schema.nodes.list_item),'Shift-Tab':liftListItem(schema.nodes.list_item),'Mod-Enter':chainCommands(exitCode,baseKeymap.Enter)}),keymap(baseKeymap)]}),editable:()=>!readOnly,nodeViews:{image(node){const dom=document.createElement('span'),image=document.createElement('img'),label=document.createElement('span');dom.className='notes-inline-image';dom.contentEditable='false';image.alt=node.attrs.alt||'笔记图片';image.loading='lazy';label.textContent='[图片已隐藏：'+(node.attrs.alt||'图片')+']';dom.append(image,label);const refresh=()=>{const match=/^attachment:([a-f0-9]{32})$/.exec(node.attrs.src||''),url=match&&attachmentURL(match[1]);if(url&&url.startsWith('blob:')){image.src=url;image.hidden=false;label.hidden=true}else{image.removeAttribute('src');image.hidden=true;label.hidden=false}};imageViews.add(refresh);refresh();return{dom,ignoreMutation:()=>true,destroy(){imageViews.delete(refresh)}}}},attributes:{class:'notes-prose','aria-label':'富文本正文',role:'textbox','aria-multiline':'true'},dispatchTransaction(tr){const state=view.state.apply(tr);view.updateState(state);if(tr.docChanged)onChange?.(serializer.serialize(state.doc))},handleDOMEvents:{drop:(_v,e)=>{if(e.dataTransfer?.files?.length){e.preventDefault();return true}return false}}});},
+ mount(host,source,callback,readOnly=false,attachmentURL=()=>''){this.destroy();onChange=callback;view=new EditorView(host,{state:EditorState.create({doc:parser.parse(source),plugins:[history(),codeColors,keymap({'Mod-z':undo,'Mod-y':redo,'Mod-Shift-z':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),Tab:sinkListItem(schema.nodes.list_item),'Shift-Tab':liftListItem(schema.nodes.list_item),'Mod-Enter':chainCommands(exitCode,baseKeymap.Enter)}),keymap(baseKeymap)]}),editable:()=>!readOnly,nodeViews:{image(node){const dom=document.createElement('span'),image=document.createElement('img'),label=document.createElement('span');dom.className='notes-inline-image';dom.contentEditable='false';image.loading='lazy';imageLabel(image,label,node.attrs.alt);dom.append(image,label);const refresh=()=>{const match=/^attachment:([a-f0-9]{32})$/.exec(node.attrs.src||''),url=match&&attachmentURL(match[1]);if(url&&url.startsWith('blob:')){image.src=url;image.hidden=false;label.hidden=true}else{image.removeAttribute('src');image.hidden=true;label.hidden=false}};imageViews.add(refresh);refresh();return{dom,ignoreMutation:()=>true,destroy(){imageViews.delete(refresh)}}}},attributes:{class:'notes-prose','aria-label':copy('富文本正文'),role:'textbox','aria-multiline':'true'},dispatchTransaction(tr){const state=view.state.apply(tr);view.updateState(state);if(tr.docChanged)onChange?.(serializer.serialize(state.doc))},handleDOMEvents:{drop:(_v,e)=>{if(e.dataTransfer?.files?.length){e.preventDefault();return true}return false}}});
+  window.hamsterPresentation?.setAttribute(view.dom,'aria-label','富文本正文');
+ },
  command(name){if(!view)return false;const fn=commands()[name];if(!fn)return false;const ok=fn(view.state,view.dispatch,view);view.focus();return ok},
  readOnly(value){view?.setProps({editable:()=>!value})},
  find(text){if(!view||!text)return false;const start=view.state.selection.to;let found=-1;const all=[];view.state.doc.descendants((node,pos)=>{if(node.isText){let at=-1;while((at=node.text.toLocaleLowerCase().indexOf(text.toLocaleLowerCase(),at+1))>=0)all.push(pos+at)}});found=all.find(pos=>pos>=start)??all[0];if(found==null)return false;view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,found,found+text.length)).scrollIntoView());view.focus();return true},

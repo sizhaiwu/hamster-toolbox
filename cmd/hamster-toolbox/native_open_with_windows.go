@@ -21,7 +21,7 @@ type openAsInfo struct {
 	Flags       uint32
 }
 
-func openNativeFileWith(ctx context.Context, file, program string) error {
+func openNativeFileWith(ctx context.Context, file, program string, lang nativeLanguage) error {
 	if program != "" {
 		return startExternalFile(program, file)
 	}
@@ -29,7 +29,7 @@ func openNativeFileWith(ctx context.Context, file, program string) error {
 		return err
 	}
 	if err := openWithDialogProc.Find(); err != nil {
-		return fmt.Errorf("当前系统无法显示打开方式窗口：%w", err)
+		return fmt.Errorf(lang.text("当前系统无法显示打开方式窗口：%w"), err)
 	}
 	name, err := windows.UTF16PtrFromString(file)
 	if err != nil {
@@ -39,7 +39,7 @@ func openNativeFileWith(ctx context.Context, file, program string) error {
 	defer runtime.UnlockOSThread()
 	initialized, _, _ := openWithCOMInit.Call(0, 2) // COINIT_APARTMENTTHREADED
 	if int32(initialized) < 0 {
-		return fmt.Errorf("初始化系统程序选择窗口失败：0x%08X", uint32(initialized))
+		return fmt.Errorf(lang.text("初始化系统程序选择窗口失败：0x%08X"), uint32(initialized))
 	}
 	defer openWithCOMClose.Call()
 	// OAIF_EXEC only: choose an app for this file without registering a default.
@@ -51,7 +51,7 @@ func openNativeFileWith(ctx context.Context, file, program string) error {
 		return errOpenWithCancelled
 	}
 	if int32(result) < 0 {
-		return fmt.Errorf("无法打开系统程序选择窗口：0x%08X", uint32(result))
+		return fmt.Errorf(lang.text("无法打开系统程序选择窗口：0x%08X"), uint32(result))
 	}
 	return nil
 }

@@ -21,7 +21,7 @@ function Build-HamsterDesktopClient([string]$Repository,[string]$Version,[string
     # Codecs, GPU/software renderers, ICU, snapshots and legal notices stay intact.
     $locales=Join-Path $root 'locales'
     foreach($file in Get-ChildItem -LiteralPath $locales -File){
-        if($file.Name -notin @('en-US.pak','zh-CN.pak','zh-TW.pak')){Remove-Item -LiteralPath $file.FullName -Force}
+        if($file.Name -notin @('en-US.pak','zh-CN.pak','zh-TW.pak','ko.pak','ja.pak','de.pak','fr.pak','es.pak','es-419.pak')){Remove-Item -LiteralPath $file.FullName -Force}
     }
     $demo=Join-Path $root 'resources\default_app.asar'
     if(Test-Path -LiteralPath $demo){Remove-Item -LiteralPath $demo -Force}
@@ -31,6 +31,7 @@ function Build-HamsterDesktopClient([string]$Repository,[string]$Version,[string
     $app=Join-Path $root 'resources\app'
     New-Item -ItemType Directory -Path $app -Force | Out-Null
     foreach($file in @('main.cjs','policy.cjs','experience.cjs','preload.cjs','media.cjs')){Copy-Item -LiteralPath (Join-Path $Repository ('desktop-client\'+$file)) -Destination $app}
+    Copy-Item -LiteralPath (Join-Path $Repository 'cmd\hamster-toolbox\native_locales.tsv') -Destination $app
     Copy-Item -LiteralPath (Join-Path $Repository 'web\favicon.ico') -Destination $app
     Copy-Item -LiteralPath (Join-Path $Repository 'web\favicon-32.png') -Destination $app
     Copy-Item -LiteralPath (Join-Path $Repository 'LICENSE') -Destination (Join-Path $app 'LICENSE')

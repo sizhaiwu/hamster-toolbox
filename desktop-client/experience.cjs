@@ -22,7 +22,7 @@ function route(address,origin){
  if(!policy.trustedPage(address,origin))return null;const u=new URL(address);if(u.searchParams.get('desktop-media')==='1'||u.searchParams.has('terminal'))return null;const entry={pathname:u.pathname};
  if(toolNames[u.searchParams.get('tool')])entry.tool=u.searchParams.get('tool');return entry;
 }
-function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,openTerminal,clipboard,startFileDrag,onBackendStopped,onInstallUpdate,timers=globalThis}){
+function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,openTerminal,clipboard,startFileDrag,onBackendStopped,onInstallUpdate,timers=globalThis,t=policy.createLocale('').text,updateLanguage}){
  const {setTimeout,clearTimeout}=timers;
  const read=(name,fallback)=>{try{const text=fs.readFileSync(path.join(profile,name),'utf8');return text.length<=2*1024*1024?JSON.parse(text):fallback}catch{return fallback}};
  const write=(name,value)=>{fs.mkdirSync(profile,{recursive:true});const dest=path.join(profile,name),temp=dest+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,dest)};
@@ -36,8 +36,8 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  function scheduleSave(){clearTimeout(timer);timer=setTimeout(()=>{try{snapshot()}catch{}},500);timer.unref?.()}
  function applyZoom(){for(const win of windows())win.webContents.setZoomFactor?.(settings.zoom/100)}
  function saveSettings(change){
-  if(!change||typeof change!=='object'||Array.isArray(change)||Object.keys(change).some(k=>!Object.keys(defaults).includes(k)))throw Error('桌面设置无效');
-  const next=sanitizeSettings({...settings,...change});for(const key of Object.keys(change))if(next[key]!==change[key])throw Error('桌面设置值无效');
+  if(!change||typeof change!=='object'||Array.isArray(change)||Object.keys(change).some(k=>!Object.keys(defaults).includes(k)))throw Error(t('桌面设置无效'));
+  const next=sanitizeSettings({...settings,...change});for(const key of Object.keys(change))if(next[key]!==change[key])throw Error(t('桌面设置值无效'));
   write('desktop-settings.json',next);settings=next;
   if(!settings.restoreWorkspace){saved=[];write('workspace.json',[])}else{frozen=false;scheduleSave()}
   applyZoom();notifyState();return{...settings};
@@ -52,7 +52,8 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  async function poll(){
   if(stopped||polling)return;clearTimeout(pollTimer);polling=true;
   try{
-   const state=await request('/api/state',{Summary:true});if(stopped)return;backendStopHandled=false;
+   const state=await request('/api/state',{Summary:true,NativeLanguage:true});if(stopped)return;backendStopHandled=false;
+   updateLanguage?.(state.UILanguage);
    const tasks=[...new Map([state,...(state.Tasks||[]),...(state.Completed||[])].filter(t=>t.PlanID||t.TaskID).map(t=>[t.TaskID||t.PlanID,t])).values()];
    const running=tasks.filter(t=>['running','scanning'].includes(t.Status));let total=0,done=0,unknown=false;
    for(const task of running){if(task.Total>0){total+=task.Total;const fraction=task.Operation?.PercentKnown?Math.max(0,Math.min(0.99,task.Operation.Percent/100)):0;done+=Math.max(0,Math.min((task.Done||0)+fraction,task.Total))}else unknown=true}
@@ -65,8 +66,8 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
     try{lastSound=(await request('/api/settings',{})).TaskSound!==false}catch{}
     if(stopped)return;
     const failed=fresh.some(t=>t.Status==='error'||t.Result?.Failed),single=fresh.length===1?fresh[0]:null;
-    const title=failed?'工具箱任务完成，请检查结果':'工具箱任务已完成';
-    const body=single?(toolNames[single.Tool]||'文件处理')+' · 成功 '+(single.Result?.Success||0)+' 项，失败 '+(single.Result?.Failed||0)+' 项':fresh.length+' 个任务已结束，点击查看处理结果。';
+    const title=t(failed?'工具箱任务完成，请检查结果':'工具箱任务已完成');
+    const body=single?t('{tool} · 成功 {ok} 项，失败 {failed} 项',{tool:t(toolNames[single.Tool]||'文件处理'),ok:single.Result?.Success||0,failed:single.Result?.Failed||0}):t('{count} 个任务已结束，点击查看处理结果。',{count:fresh.length});
     const notice=new Notification({title,body,silent:!lastSound,icon:path.join(__dirname,'favicon.ico')});notes.add(notice);
     notice.once('click',()=>{const u=new URL('/',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));if(single?.Tool&&toolNames[single.Tool])u.searchParams.set('tool',single.Tool);open(u.href)});
     for(const event of ['close','failed'])notice.once(event,()=>notes.delete(notice));notice.show();
@@ -76,7 +77,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  }
  const senderWindow=event=>{
   const win=BrowserWindow.fromWebContents(event.sender);
-  if(!win||win.isDestroyed()||event.senderFrame!==event.sender.mainFrame||!policy.trustedPage(event.senderFrame?.url,launch().origin))throw Error('此页面不能管理桌面功能');return win;
+  if(!win||win.isDestroyed()||event.senderFrame!==event.sender.mainFrame||!policy.trustedPage(event.senderFrame?.url,launch().origin))throw Error(t('此页面不能管理桌面功能'));return win;
  };
  if(ipcMain){
   ipcMain.on('hamster:desktop-bootstrap',event=>{try{const win=senderWindow(event);event.returnValue={settings:{...settings},workspace:settings.restoreWorkspace?workspace.get(win)||{}:{}}}catch{event.returnValue={}}});
@@ -85,39 +86,39 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
    switch(action){
     case 'settings':return{...settings};
     case 'settings-save':return saveSettings(value);
-    case 'install-update':if(!onInstallUpdate)throw Error('桌面升级不可用');await onInstallUpdate();return true;
+    case 'install-update':if(!onInstallUpdate)throw Error(t('桌面升级不可用'));await onInstallUpdate();return true;
     case 'zoom':{let zoom=typeof value==='number'?value:settings.zoom;if(value==='in')zoom=[75,80,90,100,110,125,150,175,200].find(n=>n>settings.zoom)||200;if(value==='out')zoom=[200,175,150,125,110,100,90,80,75].find(n=>n<settings.zoom)||75;if(value==='reset')zoom=100;return saveSettings({zoom})}
-    case 'find':{if(typeof value?.text!=='string'||!value.text.trim()||value.text.length>2000)throw Error('请输入查找文字');const previous=finds.get(win),revision=Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:0;const id=win.webContents.findInPage(value.text,{forward:value.forward!==false,findNext:previous?.text!==value.text});finds.set(win,{id,text:value.text,revision});return id}
+    case 'find':{if(typeof value?.text!=='string'||!value.text.trim()||value.text.length>2000)throw Error(t('请输入查找文字'));const previous=finds.get(win),revision=Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:0;const id=win.webContents.findInPage(value.text,{forward:value.forward!==false,findNext:previous?.text!==value.text});finds.set(win,{id,text:value.text,revision});return id}
     case 'find-stop':finds.delete(win);win.webContents.stopFindInPage('clearSelection');return true;
-    case 'terminal-window':{if(!['/servers.html','/files/'].includes(new URL(event.senderFrame.url).pathname)||typeof value!=='string'||!/^[a-f0-9]{48}$/.test(value)||!openTerminal)throw Error('终端窗口请求无效');const u=new URL('/servers.html',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));u.searchParams.set('terminal',value);openTerminal(u.href);return true}
-    case 'terminal-pin':if(!win._toolboxTerminalWindow||typeof value!=='boolean')throw Error('仅能置顶终端小窗');win.setAlwaysOnTop(value);return win.isAlwaysOnTop();
-    case 'terminal-clipboard-read':{if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard)throw Error('仅限终端页面读取剪贴板');const text=clipboard.readText();if(text.length>128*1024)throw Error('剪贴板文字过长，请分批粘贴');return text}
-    case 'terminal-clipboard-write':if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard||typeof value!=='string'||value.length>2*1024*1024)throw Error('复制内容无效或过长');clipboard.writeText(value);return true;
-    case 'terminal-focus':if(typeof value!=='boolean')throw Error('终端焦点无效');win._toolboxTerminalFocused=value;return true;
+    case 'terminal-window':{if(!['/servers.html','/files/'].includes(new URL(event.senderFrame.url).pathname)||typeof value!=='string'||!/^[a-f0-9]{48}$/.test(value)||!openTerminal)throw Error(t('终端窗口请求无效'));const u=new URL('/servers.html',launch().url);u.searchParams.set('session',new URL(launch().url).searchParams.get('session'));u.searchParams.set('terminal',value);openTerminal(u.href);return true}
+    case 'terminal-pin':if(!win._toolboxTerminalWindow||typeof value!=='boolean')throw Error(t('仅能置顶终端小窗'));win.setAlwaysOnTop(value);return win.isAlwaysOnTop();
+    case 'terminal-clipboard-read':{if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard)throw Error(t('仅限终端页面读取剪贴板'));const text=clipboard.readText();if(text.length>128*1024)throw Error(t('剪贴板文字过长，请分批粘贴'));return text}
+    case 'terminal-clipboard-write':if(!['/servers.html','/docker.html'].includes(new URL(event.senderFrame.url).pathname)||!clipboard||typeof value!=='string'||value.length>2*1024*1024)throw Error(t('复制内容无效或过长'));clipboard.writeText(value);return true;
+    case 'terminal-focus':if(typeof value!=='boolean')throw Error(t('终端焦点无效'));win._toolboxTerminalFocused=value;return true;
     case 'workspace':{const clean=cleanWorkspace(value);workspace.set(win,clean);scheduleSave();return true}
     case 'workspace-get':return settings.restoreWorkspace?workspace.get(win)||{}:{};
     case 'file-drag':{
      const address=event.senderFrame.url,url=new URL(address);
-     if(!startFileDrag||url.pathname!=='/files/'||url.searchParams.has('desktop-media'))throw Error('请从 Windows 本机资源管理器拖出文件');
-     if(fileDragBusy)throw Error('正在拖放文件，请先完成当前操作');
+     if(!startFileDrag||url.pathname!=='/files/'||url.searchParams.has('desktop-media'))throw Error(t('请从 Windows 本机资源管理器拖出文件'));
+     if(fileDragBusy)throw Error(t('正在拖放文件，请先完成当前操作'));
      const valid=item=>item&&typeof item.Path==='string'&&item.Path.length<=32768&&path.isAbsolute(item.Path)&&!/[\x00-\x1f]/.test(item.Path)&&typeof item.Version==='string'&&/^[a-f0-9]{48}$/.test(item.Version);
-     if(!Array.isArray(value)||!value.length||value.length>1000||!value.every(valid))throw Error('文件选择无效，请刷新目录后重新选择');
+     if(!Array.isArray(value)||!value.length||value.length>1000||!value.every(valid))throw Error(t('文件选择无效，请刷新目录后重新选择'));
      fileDragBusy=true;
      try{
       const files=await request('/api/desktop-client',{Action:'file-drag-paths',Items:value.map(({Path,Version})=>({Path,Version}))});
       if(win.isDestroyed()||event.senderFrame!==event.sender.mainFrame||event.senderFrame.url!==address)return false;
-      if(!Array.isArray(files)||files.length!==value.length||!files.every(file=>typeof file==='string'&&path.isAbsolute(file)))throw Error('无法读取所选文件');
+      if(!Array.isArray(files)||files.length!==value.length||!files.every(file=>typeof file==='string'&&path.isAbsolute(file)))throw Error(t('无法读取所选文件'));
       startFileDrag(win.webContents,files);
       return true;
      }finally{fileDragBusy=false}
     }
     case 'drop-paths':{
-     if(!Array.isArray(value)||!value.length||value.length>1000)throw Error('请拖入文件或文件夹（单次最多 1000 项）');
+     if(!Array.isArray(value)||!value.length||value.length>1000)throw Error(t('请拖入文件或文件夹（单次最多 1000 项）'));
      const items=[];
-     for(const p of value){if(typeof p!=='string'||!path.isAbsolute(p)||p.length>32768||/[\x00-\x1f]/.test(p))throw Error('拖入路径无效');const st=await fs.promises.stat(p);if(!st.isDirectory()&&!st.isFile())throw Error('仅支持普通文件和目录');items.push({Path:p,Name:path.basename(p),Dir:st.isDirectory()})}
+     for(const p of value){if(typeof p!=='string'||!path.isAbsolute(p)||p.length>32768||/[\x00-\x1f]/.test(p))throw Error(t('拖入路径无效'));const st=await fs.promises.stat(p);if(!st.isDirectory()&&!st.isFile())throw Error(t('仅支持普通文件和目录'));items.push({Path:p,Name:path.basename(p),Dir:st.isDirectory()})}
      return items;
     }
-    default:throw Error('桌面操作无效');
+    default:throw Error(t('桌面操作无效'));
    }
   });
  }

@@ -62,7 +62,8 @@ const statuses = { idle: '等待开始', scanning: '正在扫描', ready: '预�
 let workerAdviceEpoch=0,workerRecommending=false;
 let tool = 'format', defaults = {}, workspaces = {}, dependencyMetadata = [];
 let busy = false, switching = true, dependenciesReady = true, checking = false, submitting = false;
-let planID = '', lastConfig = '', lastLogs = '', lastItems = '', displayTool = '';
+let planID = '', lastConfig = '', lastItems = '';
+let displayedLogs = {entries:[]};
 let currentPath = '', parentPath = '', browseTarget = 'Root', browseKind = '', browseRevision=0, browseConfirmed=false;
 let saveTimer, checkTimer, saveRevision = 0, saveQueue = Promise.resolve(), pollPending = false, dependencyRequest = 0;
 let detectingNumbering = false;
@@ -275,7 +276,7 @@ function updateActions() {
   $('detectNumbering').disabled = locked;
   toolboxCopy($('detectNumbering'),detectingNumbering ? '正在读取…' : '识别并续号');
 }
-const taskDetail = message => () => window.hamsterPresentation?.text(message) || message;
+const taskDetail = (message, values) => () => window.hamsterPresentation?.text(message, values) ?? toolboxInterpolate(message, values);
 function showMessage(text, error = false, values) {
   toolboxCopy($('message'),text,values);
   $('message').classList.toggle('error', error);
@@ -533,7 +534,7 @@ async function detectNumbering(save = true) {
     putValue('NumberName', info.Name); putValue('StartNumber', info.NextNumber); putValue('NumberDigits', info.Digits); putValue('NumberStyle', info.Style);
     toolboxCopy($('numberInfo'),'识别到 {existing} 个匹配规则的已编号目录，最大编号 {max}；待编号 {pending} 个目录。起始编号已设为 {next}，可以手动修改。',{existing:info.Existing,max:String(info.MaxNumber).padStart(info.Digits,'0'),pending:info.Pending,next:String(info.NextNumber).padStart(info.Digits,'0')});
     invalidate(); updateNumberSample(); if (save) await saveNow();
-  } catch (e) { showMessage('读取编号失败：' + e.message, true); }
+  } catch (e) { showMessage('读取编号失败：{error}', true, {error:taskDetail(e.message)}); }
   finally { detectingNumbering = false; updateActions(); }
 }
 async function selectTool(id, initial = false) {
@@ -587,7 +588,7 @@ async function selectTool(id, initial = false) {
       active.ArchiveFileStart=active.ArchiveFileStart||active.ArchiveStart||1;
     }
     if (!workspaces[id] && !initial) active.Root = $('Root').value;
-    const liveTask=await api('state',{Summary:true});
+    const liveTask=await api('state',{Summary:true,OmitLogs:true});
     viewedTask=liveTask;
     if(liveTask.Tool===id&&['scanning','running'].includes(liveTask.Status)&&liveTask.Config)Object.assign(active,liveTask.Config);
     for (const [key, value] of Object.entries(active)) putValue(key, value);
@@ -640,7 +641,8 @@ for(const group of toolGroups){
 toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'),$('openServers'),$('openDocker'));
 for (const t of tools) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = t[0];
-  const icon = document.createElement('span');icon.className='tool-nav-icon';icon.append(toolNavIcon(t[0]));icon.setAttribute('aria-hidden','true');b.title=t[2];const name=document.createElement('span');name.className='tool-nav-label';toolboxCopy(name,t[1]);const status=document.createElement('span');status.className='tool-task-badge';status.hidden=true;status.setAttribute('aria-live','off');b.append(icon,name,status); b.onclick = () => selectTool(t[0]); toolGroups.find(g=>g.tools.includes(t[0])).body.append(b);
+  toolboxAttribute(b,'title',t[2]);
+  const icon = document.createElement('span');icon.className='tool-nav-icon';icon.append(toolNavIcon(t[0]));icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='tool-nav-label';toolboxCopy(name,t[1]);const status=document.createElement('span');status.className='tool-task-badge';status.hidden=true;status.setAttribute('aria-live','off');b.append(icon,name,status); b.onclick = () => selectTool(t[0]); toolGroups.find(g=>g.tools.includes(t[0])).body.append(b);
 }
 function dismissibleTaskBadge(task){return ['finished','cancelled','error'].includes(task.Status)||task.Status==='ready'&&(task.Total===0||task.Actionable===0);}
 function renderToolTasks(states) {
@@ -649,15 +651,28 @@ function renderToolTasks(states) {
  for(const button of $('nav').querySelectorAll('button[data-tool]')) {
   const task=states.find(s=>s.Tool===button.dataset.tool&&s.Status!=='idle');const badge=button.querySelector('.tool-task-badge');
   badge.hidden=!task;button.dataset.taskStatus=task?.Status==='finished'&&task.Result?.Failed?'error':task?.Status||'idle';
-  if(task&&dismissibleTaskBadge(task)&&window.toolboxFeedback?.isTaskRead(task)){badge.hidden=true;badge.textContent='';button.dataset.taskStatus='idle';button.title=tools.find(t=>t[0]===button.dataset.tool)?.[2]||'';continue;}
-  if(!task) {button.title=tools.find(t=>t[0]===button.dataset.tool)?.[2]||'';continue}
+  const item=tools.find(t=>t[0]===button.dataset.tool);
+  if(!task || (dismissibleTaskBadge(task)&&window.toolboxFeedback?.isTaskRead(task))){
+    if(task){badge.hidden=true;toolboxCopy(badge,'');button.dataset.taskStatus='idle';}
+    toolboxAttribute(button,'title',item?.[2]||'');
+    continue;
+  }
   let text=({scanning:'扫描中',ready:'待执行',finished:'已完成',cancelled:'已取消',error:'失败'})[task.Status]||'运行中';
   if(task.Status==='ready'&&task.Total===0){text='无项目';button.dataset.taskStatus='empty';}
   else if(task.Status==='ready'&&task.Actionable===0){text='全跳过';button.dataset.taskStatus='skipped';}
   if(task.Status==='finished'&&task.Result?.Failed)text=task.Result.Success?'部分失败':'失败';
   if(task.Status==='running') text=task.Tool==='video'&&task.Total===1&&task.Operation?.PercentKnown?'运行 {percent}%':`${task.Done||0}/${task.Total||0}`;
-  const detail=task.Status==='ready'?text+' · 共 '+(task.Total||0)+' 项'+(Number.isFinite(task.Actionable)?'，可执行 '+task.Actionable+' 项，跳过 '+(task.Conflicts||0)+' 项':''):(task.Status==='finished'?text:statuses[task.Status]||task.Status)+' · '+(task.Done||0)+'/'+(task.Total||0);
-  toolboxCopy(badge,text,{percent:Math.round(task.Operation?.Percent||0)});button.title=(tools.find(t=>t[0]===task.Tool)?.[1]||task.Tool)+' · '+detail+(task.Error?' · '+task.Error:'');
+  toolboxCopy(badge,text,{percent:Math.round(task.Operation?.Percent||0)});
+  const ready=task.Status==='ready';
+  const progress=ready
+    ? (Number.isFinite(task.Actionable)?'共 {total} 项，可执行 {actionable} 项，跳过 {skipped} 项':'共 {total} 项')
+    : '{done}/{total}';
+  toolboxAttribute(button,'title',task.Error?'{tool} · {status} · {progress} · {error}':'{tool} · {status} · {progress}',{
+    tool:taskDetail(item?.[1]||task.Tool),
+    status:taskDetail(ready||task.Status==='finished'?text:statuses[task.Status]||task.Status),
+    progress:taskDetail(progress,{done:task.Done||0,total:task.Total||0,actionable:task.Actionable,skipped:task.Conflicts||0}),
+    error:taskDetail(task.Error||'')
+  });
  }
 }
 window.addEventListener('toolbox-task-read',()=>renderToolTasks(toolTaskStates));
@@ -894,7 +909,7 @@ function previewPathParts(value) {
   const path = String(value || '').replace(/[\\/]+$/, ''), index = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
   return { name: path.slice(index + 1), directory: index < 0 ? '' : path.slice(0, index) };
 }
-function renderLogs(text) {
+function renderLogs(text, dropLines = null) {
   const container = $('logs'), previousTop = container.scrollTop, fragment = document.createDocumentFragment();
   for (const raw of (text || '准备就绪。').split('\n')) {
     const match = raw.match(/^(?:(\d{2}:\d{2}:\d{2})\s+)?([\s\S]*)$/), message = match[2];
@@ -909,8 +924,37 @@ function renderLogs(text) {
     toolboxCopy(body,'{message}',{message:()=>window.hamsterPresentation?.taskLog(message)||message});
     line.append(stamp, body); fragment.append(line);
   }
-  container.replaceChildren(fragment);
+  if (dropLines === null) container.replaceChildren(fragment);
+  else {
+    for (let i = 0; i < dropLines; i++) container.firstElementChild.remove();
+    container.append(fragment);
+  }
   container.scrollTop = followLogs ? container.scrollHeight : previousTop;
+}
+function updateTaskLogs(state) {
+  const previous = displayedLogs, entries = state.Logs || [], keep = state.LogRetained || 0;
+  const same = previous.tool === tool && previous.id === state.TaskID;
+  if (keep) {
+    if (!same || keep > previous.entries.length || previous.cursor + entries.length !== state.LogCursor) {
+      // Recover with a full snapshot on the next poll, never mix two tasks.
+      displayedLogs = {entries:[]};
+      return [];
+    }
+    if (!entries.length) return previous.entries;
+    const removed = previous.entries.length - keep;
+    let lines = 0;
+    for (let i = 0; i < removed; i++) lines += previous.entries[i].split('\n').length;
+    renderLogs(entries.join('\n'), lines);
+    previous.entries.splice(0, removed);
+    previous.entries.push(...entries);
+    previous.cursor = state.LogCursor;
+  } else {
+    if (!same || entries.length !== previous.entries.length || entries.some((line,i) => line !== previous.entries[i])) {
+      renderLogs(entries.join('\n'));
+    }
+    displayedLogs = {tool, id:state.TaskID, cursor:state.LogCursor, entries};
+  }
+  return displayedLogs.entries;
 }
 function setLogFollow(value) {
   followLogs = value; toolboxCopy($('followLogs'),value?'跟随最新':'继续跟随');
@@ -1051,7 +1095,12 @@ async function poll() {
   if (pollPending) return; pollPending = true;
   const requestedTool=tool;
   try {
-    const state = await api('state', { Summary: true });
+    const request = {Summary:true};
+    if (displayedLogs.tool === requestedTool && displayedLogs.cursor) {
+      request.LogTaskID = displayedLogs.id;
+      request.LogCursor = displayedLogs.cursor;
+    }
+    const state = await api('state', request);
     window.toolboxFeedback?.observe(state);
     renderToolTasks(state.Tasks||[state]);
     if(submitting||switching||requestedTool!==tool) return;
@@ -1095,12 +1144,15 @@ async function poll() {
     if (sameTool && state.PlanID) { if (previewPlan !== state.PlanID && !previewLoading) await loadPreview(state.PlanID); }
     else { if (previewPlan) resetPreview(); renderItems([], 0, sameTool ? state.Status : 'idle'); }
     if(requestedTool!==tool||switching)return;
-    const text = sameTool ? (state.Logs || []).join('\n') : '';
-    const videoLine = sameTool && tool === 'video' && state.Status === 'running'
-      ? [...(state.Logs || [])].reverse().find(line => /视频进度：|正在压缩视频：|正在回退：|正在重试：|视频编码完成：/.test(line)) : '';
+    const logs = updateTaskLogs(sameTool ? state : {});
+    let videoLine = '';
+    if (sameTool && tool === 'video' && state.Status === 'running') {
+      for (let i = logs.length - 1; i >= 0; i--) {
+        if (/视频进度：|正在压缩视频：|正在回退：|正在重试：|视频编码完成：/.test(logs[i])) {videoLine = logs[i]; break;}
+      }
+    }
     $('videoProgress').hidden = !videoLine;
     toolboxCopy($('videoProgress'),'{line}',{line:()=>videoLine?(window.hamsterPresentation?.taskLog(videoLine)||videoLine):''});
-    if (text !== lastLogs || displayTool !== tool) { lastLogs = text; displayTool = tool; renderLogs(text); }
     updateActions();
   } catch (e) { if(requestedTool===tool&&!switching)showMessage('连接失败：{error}。请确认工具箱程序仍在运行。',true,{error:taskDetail(e.message)}); }
   finally { pollPending = false;if(requestedTool!==tool&&!switching)void poll(); }
@@ -1197,7 +1249,7 @@ $('archiveAdvanced').addEventListener('toggle',()=>{
     try{await api('ui-settings',{ArchiveAdvancedOpen:open});archiveDisclosureSaved=open;}
     catch(e){
       if(revision===archiveDisclosureRevision){archiveDisclosureOpen=archiveDisclosureSaved;$('archiveAdvanced').open=archiveDisclosureSaved;}
-      setSettingsStatus('展开状态保存失败：'+e.message,true);
+      setSettingsStatus('展开状态保存失败：{error}',true,{error:taskDetail(e.message)});
     }
   });
 });
@@ -1207,7 +1259,9 @@ function setToolboxSidebar(collapsed){
   document.body.classList.toggle('sidebar-collapsed',collapsed);
   $('toolboxSidebar').inert=!expanded;$('toolboxNavBackdrop').hidden=!mobile||!expanded;
   const label=expanded?'收起左侧导航':'展开左侧导航';
-  $('toggleSidebar').title=label;$('toggleSidebar').setAttribute('aria-label',label);$('toggleSidebar').setAttribute('aria-expanded',String(expanded));
+  toolboxAttribute($('toggleSidebar'),'title',label);
+  toolboxAttribute($('toggleSidebar'),'aria-label',label);
+  $('toggleSidebar').setAttribute('aria-expanded',String(expanded));
 }
 function closeToolboxNav(restoreFocus=false){
   document.body.classList.remove('nav-open');setToolboxSidebar(toolboxSidebarCollapsed);
@@ -1216,7 +1270,7 @@ function closeToolboxNav(restoreFocus=false){
 $('toggleSidebar').onclick=()=>{
   if(window.innerWidth<=760){document.body.classList.toggle('nav-open');setToolboxSidebar(toolboxSidebarCollapsed);return}
   const collapsed=!toolboxSidebarCollapsed;setToolboxSidebar(collapsed);
-  sidebarWrites=sidebarWrites.catch(()=>{}).then(()=>api('ui-settings',{SidebarCollapsed:collapsed})).catch(e=>showMessage('导航设置保存失败：'+e.message));
+  sidebarWrites=sidebarWrites.catch(()=>{}).then(()=>api('ui-settings',{SidebarCollapsed:collapsed})).catch(e=>showMessage('导航设置保存失败：{error}',false,{error:taskDetail(e.message)}));
 };
 $('closeToolboxNav').onclick=$('toolboxNavBackdrop').onclick=()=>closeToolboxNav(true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('nav-open')&&!document.querySelector('dialog[open]')){event.preventDefault();closeToolboxNav(true)}});
@@ -1239,7 +1293,7 @@ taskHistory=window.setupTaskHistory?.({api,$,toolName:id=>tools.find(t=>t[0]===i
   beforeOpen:()=>exitTerminalFullscreen(false),
   restore:async c=>{
     if(!canConfigureTaskTool(c.Tool))throw Error('目标工具正在处理任务，请等待完成或先取消');
-    const live=await api('state',{Summary:true},c.Tool);
+    const live=await api('state',{Summary:true,OmitLogs:true},c.Tool);
     if(live.Tool===c.Tool&&['running','scanning'].includes(live.Status))throw Error('目标工具已在其他页面开始任务，请等待完成或先取消');
     await saveNow();workspaces[c.Tool]={...c,ArchivePassword:'',ExtractPassword:''};await selectTool(c.Tool,true);
     if(busy)throw Error('目标工具已开始任务，已显示实际运行参数，未替换正在执行的任务');

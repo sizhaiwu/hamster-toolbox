@@ -62,13 +62,16 @@ func sortBrowserEntries(items []browserEntry, key, order string) {
 		}
 		compare := compareBrowserSortMetadata(a, b, key)
 		if compare == 0 {
-			if toolbox.BrowserNameLess(a.Name, b.Name) {
-				compare = -1
-			} else if toolbox.BrowserNameLess(b.Name, a.Name) {
-				compare = 1
-			} else {
-				compare = strings.Compare(a.Path, b.Path)
+			// BrowserNameLess breaks natural-order ties by the original
+			// string on each platform. Only identical names need a path
+			// tiebreaker, so avoid a second native comparison on Windows.
+			if a.Name != b.Name {
+				if order == "desc" {
+					return toolbox.BrowserNameLess(b.Name, a.Name)
+				}
+				return toolbox.BrowserNameLess(a.Name, b.Name)
 			}
+			compare = strings.Compare(a.Path, b.Path)
 		}
 		if order == "desc" {
 			return compare > 0

@@ -110,6 +110,15 @@ func TestDesktopTraySurvivesGCAndTaskbarRecreation(t *testing.T) {
 			checked <- fmt.Errorf("native fallback icon is missing")
 			return
 		}
+		// A taskbar notification can arrive while the icon still exists.
+		// A failed duplicate add must not prevent the subsequent handoff.
+		for i := 0; i < 2; i++ {
+			desktopCall("SendMessageW", window, created, 0, 0)
+			if !iconExists() {
+				checked <- fmt.Errorf("notification %d lost the existing fallback icon", i+1)
+				return
+			}
+		}
 		ownerID := strings.Repeat("a", 48)
 		if err := s.desktopTrayOwner.claim(ownerID, time.Now()); err != nil {
 			checked <- err

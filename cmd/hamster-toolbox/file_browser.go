@@ -54,6 +54,9 @@ func (b *fileBrowser) static(w http.ResponseWriter, r *http.Request, path string
 		http.NotFound(w, r)
 		return
 	}
+	if serveCompressedUI(w, r, path) {
+		return
+	}
 	data, e := assets.ReadFile("web/" + path)
 	if e != nil {
 		http.NotFound(w, r)

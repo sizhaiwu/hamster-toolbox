@@ -572,7 +572,15 @@ Docker 设置|Docker settings
     const separator = body.indexOf('：');
     const label = separator < 0 ? '' : body.slice(0, separator);
     if (!toolLogLabels.has(label)) return stamp + text(body);
-    return stamp + text('{label}：{detail}',{label:text(label),detail:body.slice(separator+1)});
+    // The source path is user data. Only localize the generated reason after it.
+    let detail = body.slice(separator+1);
+    if (label === '跳过') {
+      const split = detail.lastIndexOf(' · ');
+      if (split > 0) detail = detail.slice(0, split+3) + text(detail.slice(split+3));
+    } else if (label === '安全检查未通过' || label === '扫描失败') {
+      detail = text(detail);
+    }
+    return stamp + text('{label}：{detail}',{label:text(label),detail});
   }
 
   function isAuthoredCopy(value) {
@@ -662,6 +670,15 @@ Docker 设置|Docker settings
     root.dataset.uiTheme = prefs.theme === 'system' ? (systemTheme?.matches ? 'dark' : 'light') : prefs.theme;
     root.dataset.uiAccent = prefs.accent;
     root.dataset.uiFont = prefs.font;
+    // xterm copies its prompt label when a terminal opens. Update existing SSH and container inputs too.
+    const terminal = window.hamsterTerminal?.Terminal?.strings;
+    if (terminal) {
+      terminal.promptLabel = text('终端输入');
+      terminal.tooMuchOutput = text('输出过多，无法全部朗读。请逐行浏览。');
+      for (const input of document.querySelectorAll('.xterm-helper-textarea')) {
+        input.setAttribute('aria-label', terminal.promptLabel);
+      }
+    }
     for (const node of document.querySelectorAll('[data-ui-copy]')) applyMarkedCopy(node);
     for (const node of document.querySelectorAll('[data-ui-live]')) applyLiveCopy(node);
     for (const node of document.querySelectorAll('[data-ui-live-attributes]')) applyLiveAttributes(node);

@@ -61,6 +61,7 @@ type nativePlayback struct {
 	controlsWrite         sync.Mutex
 }
 type nativePlayerManager struct {
+	language                                nativeLanguage
 	mu                                      sync.Mutex
 	configuration                           sync.Mutex
 	program, dataDir, lastError, windowSize string
@@ -77,6 +78,7 @@ func (b *fileBrowser) nativePlayer() *nativePlayerManager {
 	defer b.mu.Unlock()
 	if b.native == nil {
 		b.native = &nativePlayerManager{dataDir: b.dataDir, windowSize: "compact", rememberWindows: true, windowMemory: map[string]nativeWindowMemory{}, sessions: map[string]*nativePlayback{}}
+		b.native.language = readNativeLanguage(b.dataDir)
 		b.native.loadMediaPreferences()
 		data, err := os.ReadFile(filepath.Join(b.dataDir, "native-player.json"))
 		if err == nil {
@@ -307,6 +309,12 @@ func (m *nativePlayerManager) open(file, kind string) error {
 	cmd.Stderr = diagnostics
 	cmd.Stdout = io.Discard
 	s := &nativePlayback{view: nativePlaybackView{ID: id, Name: filepath.Base(file), Path: file, Kind: kind, Muted: false, OnTop: true, Volume: 100, Speed: 1}, cmd: cmd, endpoint: endpoint, tempDir: dir, memoryEpoch: epoch}
+	for _, arg := range args {
+		if value, ok := strings.CutPrefix(arg, "--script-opts="); ok {
+			s.controlsOptions = value
+			break
+		}
+	}
 	if err = cmd.Start(); err != nil {
 		if dir != "" {
 			os.Remove(endpoint)
@@ -382,6 +390,9 @@ func (s *nativePlayback) monitor(parent context.Context, manager *nativePlayerMa
 	s.conn = conn
 	s.view.Connected = true
 	s.mu.Unlock()
+	// A saved language change can race with mpv starting up. The normal
+	// launch already has the correct options, so this normally sends nothing.
+	go func() { _ = manager.applyControls(s) }()
 	defer func() {
 		s.mu.Lock()
 		if s.memoryTimer != nil {

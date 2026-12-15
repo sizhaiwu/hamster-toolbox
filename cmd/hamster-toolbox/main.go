@@ -27,6 +27,7 @@ import (
 var assets = bundled.Web
 
 type state struct {
+	UILanguage            nativeLanguage `json:",omitempty"`
 	Status                string
 	TaskID                string
 	Config                *toolbox.Config   `json:",omitempty"`
@@ -36,6 +37,8 @@ type state struct {
 	Error                 string
 	Total, Done           int
 	Logs                  []string
+	LogCursor             int `json:",omitempty"`
+	LogRetained           int `json:",omitempty"`
 	Items                 []toolbox.Item
 	Result                toolbox.Result
 	PlanID                string
@@ -70,6 +73,7 @@ type server struct {
 	historyMu                sync.Mutex
 	desktopClosing           bool
 	desktopTray              bool
+	nativeLanguage           atomic.Pointer[nativeLanguage]
 	desktopTrayOwner         desktopTrayOwnership
 	desktopShutdown          func()
 	desktopClientMu          sync.Mutex
@@ -98,6 +102,7 @@ func (s *server) lineForTask(taskID, m string) {
 	}
 }
 func (s *server) lineLocked(m string) {
+	s.state.LogCursor++
 	s.state.Logs = append(s.state.Logs, time.Now().Format("15:04:05")+" "+m)
 	if len(s.state.Logs) > 3000 {
 		s.state.Logs = s.state.Logs[len(s.state.Logs)-3000:]
@@ -377,6 +382,9 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 				p.ThumbnailCacheMB = change.ThumbnailCacheMB
 			}
 			e = s.writePreferences(p)
+			if e == nil && change.UILanguage != nil {
+				s.setNativeLanguage(nativeLanguageFor(p.UILanguage))
+			}
 		}
 		s.settingsMu.Unlock()
 		if e != nil {
@@ -400,17 +408,37 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		send(w, toolbox.CheckDependencies(r.Context(), req.Config, req.Verify))
 	case "/api/state":
-		var req struct{ Summary bool }
+		var req struct {
+			Summary, OmitLogs, NativeLanguage bool
+			LogTaskID                         string
+			LogCursor                         int
+		}
 		if e := json.NewDecoder(r.Body).Decode(&req); e != nil {
 			fail(w, e)
 			return
 		}
 		s.mu.Lock()
 		snapshot := s.state
-		snapshot.Logs = append([]string{}, s.state.Logs...)
+		if req.NativeLanguage {
+			snapshot.UILanguage = s.nativeLocale()
+		}
 		if req.Summary {
 			snapshot.Items = nil
+			// A cursor counts entries since this task started, including
+			// entries that have rolled out of the 3000-entry log window.
+			// Old clients, new tasks and missed windows get a full snapshot.
+			if req.OmitLogs {
+				snapshot.Logs = nil
+				snapshot.LogCursor = 0
+			} else if req.LogTaskID != "" && req.LogTaskID == snapshot.TaskID &&
+				req.LogCursor > 0 && req.LogCursor <= snapshot.LogCursor {
+				if added := snapshot.LogCursor - req.LogCursor; added < len(snapshot.Logs) {
+					snapshot.LogRetained = len(snapshot.Logs) - added
+					snapshot.Logs = snapshot.Logs[snapshot.LogRetained:]
+				}
+			}
 		}
+		snapshot.Logs = append([]string{}, snapshot.Logs...)
 		s.mu.Unlock()
 		snapshot.Tasks = s.taskSummaries()
 		snapshot.Completed = s.taskCompletions()
@@ -720,9 +748,10 @@ func main() {
 			*dataDir = filepath.Join(filepath.Dir(exe), "data")
 		}
 	}
+	lang := readNativeLanguage(*dataDir)
 	releaseDesktop, existingDesktop, desktopErr := prepareDesktop(*dataDir, *tray, *noOpen)
 	if desktopErr != nil {
-		desktopError(desktopErr.Error())
+		lang.desktopError(lang.failure(desktopErr))
 		return
 	}
 	if existingDesktop {
@@ -732,18 +761,19 @@ func main() {
 	releaseData, lockErr := acquireDataDirectory(*dataDir)
 	if lockErr != nil {
 		if *tray {
-			desktopError(lockErr.Error())
+			lang.desktopError(lang.failure(lockErr))
 			return
 		}
-		fmt.Fprintln(os.Stderr, lockErr)
+		fmt.Fprintln(os.Stderr, lang.failure(lockErr))
 		os.Exit(1)
 	}
 	defer releaseData()
 	toolbox.ProtectDataDirectory(*dataDir)
 	color, restoreConsole := enableConsoleColor()
 	defer restoreConsole()
-	console := startupConsole{out: os.Stdout, color: color}
+	console := startupConsole{out: os.Stdout, color: color, language: lang}
 	s := &server{token: randomID(), dataDir: *dataDir, desktopTray: *tray, state: state{Status: "idle", Logs: []string{}, Items: []toolbox.Item{}}}
+	s.setNativeLanguage(lang)
 	browser, e := newFileBrowser(*dataDir, s.token)
 	s.browser = browser
 	sharingErr := e
@@ -755,10 +785,10 @@ func main() {
 	listener, e := net.Listen("tcp", managementAddress(*port, *container))
 	if e != nil {
 		if *tray {
-			desktopError(fmt.Sprintf("无法开启本机端口 %d：%v", *port, e))
+			lang.desktopError(fmt.Sprintf(lang.text("无法开启本机端口 %d：%v"), *port, e))
 			return
 		}
-		failure := startupConsole{out: os.Stderr}
+		failure := startupConsole{out: os.Stderr, language: lang}
 		failure.listenFailure(*port, e)
 		os.Exit(1)
 	}
@@ -785,7 +815,7 @@ func main() {
 	go s.applicationUpdates.run(updateContext)
 	if *tray {
 		if e := runDesktopTray(url, s, httpServer, listener); e != nil {
-			desktopError(e.Error())
+			s.nativeLocale().desktopError(e.Error())
 		}
 		s.drainHTTP(httpServer)
 		s.finishServiceShutdown()

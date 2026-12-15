@@ -34,8 +34,12 @@ func snapshotFileIdentity(path string) (fileIdentity, error) {
 func sameFileIdentity(a, b fileIdentity) bool { return a == b }
 
 func systemDirectory() string {
-	b := make([]uint16, 32768)
+	b := make([]uint16, syscall.MAX_PATH)
 	n, _, _ := windowsDirectoryProc.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+	if n >= uintptr(len(b)) {
+		b = make([]uint16, 32768)
+		n, _, _ = windowsDirectoryProc.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+	}
 	if n == 0 || n >= uintptr(len(b)) {
 		return `C:\Windows`
 	}
@@ -53,8 +57,14 @@ func physicalExistingPath(path string) (string, error) {
 		return "", e
 	}
 	defer syscall.CloseHandle(h)
-	b := make([]uint16, 32768)
+	// Avoid allocating 64 KiB per ordinary path. Resolve the same live handle
+	// with the original long-path capacity when the short buffer is too small.
+	b := make([]uint16, syscall.MAX_PATH)
 	n, _, callErr := finalPathProc.Call(uintptr(h), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0)
+	if n >= uintptr(len(b)) {
+		b = make([]uint16, 32768)
+		n, _, callErr = finalPathProc.Call(uintptr(h), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0)
+	}
 	if n == 0 {
 		return "", callErr
 	}

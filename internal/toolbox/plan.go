@@ -93,6 +93,10 @@ func within(root, p string) bool {
 	r, e := filepath.Rel(root, p)
 	return e == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }
+
+var reservedDeviceName = regexp.MustCompile("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$")
+var descriptionSuffix = regexp.MustCompile("「[^「」]*」$")
+
 func validName(n string) bool {
 	if runtime.GOOS != "windows" && len(n) > 255 {
 		return false
@@ -105,7 +109,8 @@ func validName(n string) bool {
 			return false
 		}
 	}
-	return !regexp.MustCompile("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$").MatchString(strings.ToUpper(strings.Split(n, ".")[0]))
+	stem, _, _ := strings.Cut(n, ".")
+	return !reservedDeviceName.MatchString(strings.ToUpper(stem))
 }
 func DefaultConfig() Config {
 	return Config{VideoContainer: "original", VideoHDR: "preserve", Workers: 1, FormatDeleteMode: "recycle", ExtractDeleteMode: "recycle", DedupeProgram: DetectDedupeProgram(), ExtractConflict: "rename", ExtractLayout: "separate", SevenZip: detectSevenZip(), ArchiveMode: "pure", ArchiveSplit: "script", ArchiveVolume: "3g", ArchiveFirstVolume: "10k", ArchiveDirPrefix: "D_", ArchiveFilePrefix: "F_", ArchiveStart: 1, ArchiveDigits: 3, ThumbnailColumns: 5, ThumbnailRows: 5, ThumbnailWidth: 1024, ThumbnailGap: 5, ThumbnailQuality: 90, ThumbnailFormat: "jpg", ThumbnailBackground: "#ffffff", ThumbnailInfo: true, ThumbnailTime: true, PngMode: "lossless", PngQuality: 90, ImageFormats: defaultImageFormats(), ExampleNumber: true, ExampleAtStart: true, Recursive: true, Files: true, Dirs: true, Quality: 60, MetadataTypes: "images", VideoMode: "efficient", VideoAcceleration: "auto", CRF: 18, MinMB: 100, MinKbps: 1000, StartNumber: 1, NumberDigits: 3, NumberStyle: "dash", NumberOrder: "name", NumberKeepOriginal: true, Font: detectFont(), FFmpeg: detectProgram("ffmpeg", "ffmpeg"), FFprobe: detectProgram("ffprobe", "ffmpeg"), Magick: detectProgram("magick", "imagemagick"), Exiftool: detectProgram("exiftool", "exiftool")}
@@ -470,7 +475,7 @@ func buildPlan(ctx context.Context, c Config, log func(string)) (*Plan, error) {
 				duration = fmt.Sprintf("%d小时%02d分%02d秒", n/3600, n/60%60, n%60)
 			}
 			ext := filepath.Ext(name)
-			base := regexp.MustCompile("「[^「」]*」$").ReplaceAllString(strings.TrimSuffix(name, ext), "")
+			base := descriptionSuffix.ReplaceAllString(strings.TrimSuffix(name, ext), "")
 			dst = filepath.Join(filepath.Dir(src), fmt.Sprintf("%s「%s%s,%s」%s", base, res, duration, Human(s.Size()), ext))
 			note = "分辨率 / 时长 / 大小"
 		case "image", "exif", "video":

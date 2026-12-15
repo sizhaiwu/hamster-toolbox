@@ -361,7 +361,7 @@ func (s *server) launchDesktopClient(address string) error {
 	if e != nil {
 		return e
 	}
-	cmd := exec.Command(m.program(), "--toolbox-url="+address, "--toolbox-profile="+profile)
+	cmd := exec.Command(m.program(), "--toolbox-url="+address, "--toolbox-profile="+profile, "--toolbox-language="+string(s.nativeLocale()))
 	if s.desktopTray {
 		cmd.Args = append(cmd.Args, "--toolbox-tray")
 	}
@@ -396,12 +396,12 @@ func (s *server) openInterface(address string) (string, error) {
 		if e = s.launchDesktopClient(address); e == nil {
 			return "已打开桌面窗口", nil
 		}
-		fallback = "桌面窗口不可用，已改用浏览器 · "
+		fallback = s.nativeLocale().text("桌面窗口不可用，已改用浏览器") + " · "
 	}
 	cmd := openBrowserCommand(address)
 	if e = cmd.Start(); e != nil {
 		return "", e
 	}
 	go cmd.Wait()
-	return fallback + "已请求打开默认浏览器 · 未弹出时可使用下方链接", nil
+	return fallback + s.nativeLocale().text("已请求打开默认浏览器 · 未弹出时可使用下方链接"), nil
 }

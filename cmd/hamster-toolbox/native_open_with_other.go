@@ -7,12 +7,12 @@ import (
 	"errors"
 )
 
-func openNativeFileWith(ctx context.Context, file, program string) error {
+func openNativeFileWith(ctx context.Context, file, program string, lang nativeLanguage) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if program == "" {
-		return errors.New("请选择本机程序，例如 /usr/bin/vlc 或 /usr/bin/gedit")
+		return errors.New(lang.text("请选择本机程序，例如 /usr/bin/vlc 或 /usr/bin/gedit"))
 	}
 	return startExternalFile(program, file)
 }

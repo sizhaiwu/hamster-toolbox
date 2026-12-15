@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -74,6 +75,23 @@ func TestSafetyWindowsAliasesAndDevicePaths(t *testing.T) {
 	}
 	if _, e := safePath(syscall.UTF16ToString(b[:n])); e == nil {
 		t.Fatal("short-name system directory accepted")
+	}
+}
+
+func TestPhysicalExistingLongPath(t *testing.T) {
+	root := t.TempDir()
+	first, err := physicalExistingPath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join(strings.Repeat("a", 130), strings.Repeat("b", 130))
+	long := filepath.Join(root, rel)
+	if err := os.MkdirAll(long, 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := physicalExistingPath(`\\?\` + long)
+	if err != nil || got != filepath.Join(first, rel) {
+		t.Fatalf("long path resolution: %q, %v", got, err)
 	}
 }
 

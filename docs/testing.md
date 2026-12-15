@@ -59,7 +59,9 @@ go test ./cmd/hamster-toolbox -run '^TestNativeMediaRealPlayer$' -count=1 -v -ti
 
 `node tests/desktop-client-close-check.cjs` 覆盖安装版托盘接管、失败回退、心跳中断后的窗口恢复、未保存内容及后台退出保护。`go test ./cmd/hamster-toolbox -race -run TestDesktop` 检查接管身份、续期、过期、旧客户端释放隔离与本机接口边界。
 
-在交互式 Windows 桌面中设置 `TOOLBOX_DESKTOP_TRAY_TEST=1` 后，运行 `go test ./cmd/hamster-toolbox -run ^TestDesktopTraySurvivesGCAndTaskbarRecreation$ -count=1`，可检查真实托盘图标的隐藏、释放及过期恢复，以及任务栏重建时不出现重复图标。此测试仅操作合成测试窗口和图标。
+在交互式 Windows 桌面中设置 `TOOLBOX_DESKTOP_TRAY_TEST=1` 后，运行 `go test ./cmd/hamster-toolbox -run ^TestDesktopTraySurvivesGCAndTaskbarRecreation$ -count=1`，检查图标仍在时重复收到任务栏重建通知、图标丢失后的重建、桌面接管、释放和心跳过期恢复。
+
+将 `TOOLBOX_DESKTOP_TEST_EXE` 同时设为待测 `hamster-toolbox-desktop.exe` 的绝对路径，再运行 `go test ./cmd/hamster-toolbox -run ^TestDesktopGUIAndSingleInstanceIntegration$ -count=1`。测试使用临时数据目录和随机本机端口模拟登录自启及重复启动，只向核对过进程 ID 的测试窗口发送两次 `TaskbarCreated`。通过本机接口模拟桌面端接管后，后台图标应消失，释放后应恢复。测试不会重启资源管理器或向其他窗口广播消息。
 
 ## Docker 管理测试
 

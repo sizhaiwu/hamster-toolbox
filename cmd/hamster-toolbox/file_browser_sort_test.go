@@ -52,6 +52,25 @@ func TestBrowserNaturalOrderingAndDirection(t *testing.T) {
 	}
 }
 
+func TestBrowserNameTiebreakers(t *testing.T) {
+	// Recursive searches can return the same filename in multiple directories.
+	items := []browserEntry{
+		{Name: "clip1.mp4", Path: "b/clip1.mp4"},
+		{Name: "Clip1.mp4", Path: "z/Clip1.mp4"},
+		{Name: "clip1.mp4", Path: "a/clip1.mp4"},
+	}
+	for _, order := range []string{"asc", "desc"} {
+		sortBrowserEntries(items, "size", order)
+		if order == "asc" {
+			if items[0].Name != "Clip1.mp4" || items[1].Path != "a/clip1.mp4" || items[2].Path != "b/clip1.mp4" {
+				t.Fatal(order, items)
+			}
+		} else if items[2].Name != "Clip1.mp4" || items[1].Path != "a/clip1.mp4" || items[0].Path != "b/clip1.mp4" {
+			t.Fatal(order, items)
+		}
+	}
+}
+
 func TestBrowserMetadataOrdering(t *testing.T) {
 	older, newer := time.Unix(1000, 0), time.Unix(2000, 0)
 	for _, test := range []struct {

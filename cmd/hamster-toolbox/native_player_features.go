@@ -90,6 +90,13 @@ func nativeControlsMode(_ string) string {
 func nativeOSCOptions(mode string) string {
 	return "hamster-mode=" + nativeControlsMode(mode)
 }
+func (l nativeLanguage) controlsOptions(mode string) string {
+	options := nativeOSCOptions(mode)
+	if _, ok := nativeCatalog[l]; ok {
+		options += ",hamster-language=" + string(l)
+	}
+	return options
+}
 func nativeEndAction(action string) string {
 	if action == "loop" || action == "close" {
 		return action
@@ -112,10 +119,9 @@ func (m *nativePlayerManager) applyControls(s *nativePlayback) error {
 	s.controlsWrite.Lock()
 	defer s.controlsWrite.Unlock()
 	m.mu.Lock()
-	mode := nativeControlsMode(m.mediaPreferences.Controls)
+	options := m.language.controlsOptions(m.mediaPreferences.Controls)
 	m.mu.Unlock()
 	s.mu.Lock()
-	options := nativeOSCOptions(mode)
 	same := options == s.controlsOptions
 	s.mu.Unlock()
 	if same {
@@ -204,7 +210,7 @@ func (m *nativePlayerManager) cleanMediaHistory(clear bool) error {
 func (m *nativePlayerManager) mediaPlaybackArgs(args []string, kind string) []string {
 	m.mu.Lock()
 	remember := m.mediaPreferences.Remember
-	controls := nativeControlsMode(m.mediaPreferences.Controls)
+	options := m.language.controlsOptions(m.mediaPreferences.Controls)
 	endAction := nativeEndAction(m.mediaPreferences.EndAction)
 	m.mu.Unlock()
 	keepOpen, loopFile := "yes", "no"
@@ -218,7 +224,7 @@ func (m *nativePlayerManager) mediaPlaybackArgs(args []string, kind string) []st
 	args = append([]string{}, args...)
 	for i, arg := range args {
 		if strings.HasPrefix(arg, "--script-opts=") {
-			args[i] = "--script-opts=" + nativeOSCOptions(controls)
+			args[i] = "--script-opts=" + options
 		} else if strings.HasPrefix(arg, "--keep-open=") {
 			args[i] = "--keep-open=" + keepOpen
 		}

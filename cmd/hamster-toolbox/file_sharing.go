@@ -104,7 +104,9 @@ func newFileBrowser(dataDir, ownerToken string) (*fileBrowser, error) {
 	b := &fileBrowser{dataDir: dataDir, ownerToken: ownerToken, localCookie: randomID(), config: sharingConfig{Port: defaultSharingPort, Roots: []sharedFolder{}}, scopes: map[string]*toolbox.BrowserScope{}, sessions: map[string]guestSession{}, logins: map[string]loginWindow{}, thumbSlots: make(chan struct{}, 2), loginSlots: make(chan struct{}, 2)}
 	b.listen = net.Listen
 	b.openDirectory = openNativeDirectory
-	b.openFileWith = openNativeFileWith
+	b.openFileWith = func(ctx context.Context, file, program string) error {
+		return openNativeFileWith(ctx, file, program, readNativeLanguage(dataDir))
+	}
 	b.cookieTag = randomID()[:12]
 	b.references = map[string]browserReference{}
 	data, e := os.ReadFile(filepath.Join(dataDir, "sharing.json"))

@@ -5,7 +5,7 @@
  const temporarilyMuted=new WeakMap();
  const setCopy=(node,message,values={})=>{
   if(window.hamsterPresentation)window.hamsterPresentation.setText(node,message,values);
-  else node.textContent=message.replace(/\{([a-z]+)\}/g,(match,key)=>Object.hasOwn(values,key)?values[key]:match);
+  else node.textContent=message.replace(/\{([a-z]+)\}/g,(match,key)=>Object.hasOwn(values,key)?(typeof values[key]==='function'?values[key]():values[key]):match);
  };
  const node=(tag,text)=>{const n=document.createElement(tag);if(text)setCopy(n,text);return n};
  let mediaName='';
@@ -16,7 +16,7 @@
  // Hide the reused Explorer shell before any asynchronous startup work. The
  // desktop host reveals this window only after the standalone view is painted.
  let loading=null,startupTimer,startupFailed=false;
- function startupError(error){if(!standalone)return;startupFailed=true;clearTimeout(startupTimer);loading?.remove();loading=null;if(document.querySelector('.desktop-media-error'))return;const panel=node('div');panel.className='desktop-media-error';panel.setAttribute('role','alert');panel.append(node('p','无法打开预览：'+error.message));const close=node('button','关闭窗口');close.onclick=()=>window.close();panel.append(close);document.body.append(panel)}
+ function startupError(error){if(!standalone)return;startupFailed=true;clearTimeout(startupTimer);loading?.remove();loading=null;if(document.querySelector('.desktop-media-error'))return;const panel=node('div');panel.className='desktop-media-error';panel.setAttribute('role','alert');const message=node('p');setCopy(message,'无法打开预览：{error}',{error:()=>window.hamsterPresentation?.text(error.message)||error.message});panel.append(message);const close=node('button','关闭窗口');close.onclick=()=>window.close();panel.append(close);document.body.append(panel)}
  if(standalone){
   document.body.classList.add('desktop-media-window');updateWindowTitle();
   window.addEventListener('hamster-presentation-change',updateWindowTitle);
@@ -36,7 +36,7 @@
   }
  }
  function beforeSwitch(){saveImage();activeBookmark?.dispose();activeBookmark=null}
- window.toolboxDesktopMedia={standalone,async openWindow(item){await ready;if(!canUseNativePrograms()||!['image','video'].includes(item.Kind))return false;try{await bridge.openMedia({path:item.Path,kind:item.Kind,size:item.Size,modified:String(item.Modified||''),offset,sort:sortKey,order:sortOrder});return true}catch(error){say('仓鼠预览窗口未能打开：'+error.message,true);return false}},beforeSwitch,
+ window.toolboxDesktopMedia={standalone,async openWindow(item){await ready;if(!canUseNativePrograms()||!['image','video'].includes(item.Kind))return false;try{await bridge.openMedia({path:item.Path,kind:item.Kind,size:item.Size,modified:String(item.Modified||''),offset,sort:sortKey,order:sortOrder});return true}catch(error){say('仓鼠预览窗口未能打开：{error}',true,false,{error:()=>window.hamsterPresentation?.text(error.message)||error.message});return false}},beforeSwitch,
   installBookmark(media,playback,item,itemRoot,id){
    if(!preferences.remember||!canUseNativePrograms())return false;let alive=true,pending=null,last=0;const key=historyKey(item);
    bridge.getMediaHistory(key).then(saved=>{if(!alive||id!==previewRequest||!saved)return;pending=saved;if(typeof saved.volume==='number')media.volume=saved.volume;if(saved.speed){media.playbackRate=media.defaultPlaybackRate=saved.speed;if([...$('videoSpeed').options].some(o=>Number(o.value)===saved.speed))$('videoSpeed').value=String(saved.speed)};media.dataset.resumeAt=String(saved.time||0);restore()}).catch(()=>{});
@@ -62,9 +62,9 @@
   await ready;const host=document.getElementById('generalPlayback');if(!host)return;
   const section=node('section');section.className='desktop-options';section.id='desktopMediaSettings';section.append(node('strong','桌面图片与视频'));
   const status=node('small');status.setAttribute('role','status');
-  const save=async(key,input)=>{input.disabled=true;try{sync(await bridge.saveMediaSettings({[key]:input.type==='checkbox'?input.checked:input.value}));setCopy(status,'已自动保存')}catch(error){sync(preferences);setCopy(status,'保存失败：{error}',{error:error.message})}finally{input.disabled=false}};
+  const save=async(key,input)=>{input.disabled=true;try{sync(await bridge.saveMediaSettings({[key]:input.type==='checkbox'?input.checked:input.value}));setCopy(status,'已自动保存')}catch(error){sync(preferences);setCopy(status,'保存失败：{error}',{error:()=>window.hamsterPresentation?.text(error.message)||error.message})}finally{input.disabled=false}};
   for(const [key,text]of [['focusAudio','仅当前桌面预览窗口发声'],['remember','记住观看位置、音量与图片视图']]){const label=node('label',text),input=node('input');input.type='checkbox';controls[key]=input;input.onchange=()=>save(key,input);label.append(input);section.append(label)}
-  const clear=node('button','清除桌面观看记录');clear.type='button';clear.onclick=async()=>{clear.disabled=true;try{await bridge.clearMediaHistory();setCopy(status,'已清除桌面观看记录')}catch(error){setCopy(status,'{error}',{error:error.message})}finally{clear.disabled=false}};
+  const clear=node('button','清除桌面观看记录');clear.type='button';clear.onclick=async()=>{clear.disabled=true;try{await bridge.clearMediaHistory();setCopy(status,'已清除桌面观看记录')}catch(error){setCopy(status,'{error}',{error:()=>window.hamsterPresentation?.text(error.message)||error.message})}finally{clear.disabled=false}};
   section.append(node('small','图片和视频默认使用仓鼠独立预览窗口，可在上方分别更改。记录默认关闭，仅保存在本机。'),clear,status);host.append(section);sync(preferences);
  }
  mountSettings();
@@ -72,9 +72,9 @@
   await ready;if(!standalone||startupFailed||!canUseNativePrograms())return;
   const title=$('viewerTitle');document.title=window.hamsterPresentation?.text('独立预览 · 仓鼠工具箱')||'独立预览 · 仓鼠工具箱';
   const pin=node('button'),pinLabel=node('span','置顶');
-  pin.type='button';pin.id='viewerPin';pin.className='desktop-media-pin';pin.dataset.actionIcon='pin';pin.title='将此预览窗口保持在其他窗口上方';pin.setAttribute('aria-pressed','false');
+  pin.type='button';pin.id='viewerPin';pin.className='desktop-media-pin';pin.dataset.actionIcon='pin';explorerCopyAttribute(pin,'title','将此预览窗口保持在其他窗口上方');pin.setAttribute('aria-pressed','false');
   pin.append(pinLabel);window.toolboxActions.decorate(pin);
-  pin.onclick=async()=>{try{const value=await bridge.pinMedia(pin.getAttribute('aria-pressed')!=='true');pin.setAttribute('aria-pressed',String(value));setCopy(pinLabel,value?'取消置顶':'置顶')}catch(error){$('viewerHint').textContent=error.message}};
+  pin.onclick=async()=>{try{const value=await bridge.pinMedia(pin.getAttribute('aria-pressed')!=='true');pin.setAttribute('aria-pressed',String(value));setCopy(pinLabel,value?'取消置顶':'置顶')}catch(error){viewerNotice(error.message)}};
   title.closest('.viewer-header').insertBefore(pin,$('viewerClose'));
   $('viewer').addEventListener('close',()=>{saveImage();window.close()});
   try{

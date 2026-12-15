@@ -18,7 +18,7 @@
 - **共享与自动化**：多个目录或磁盘根目录共享，适配电脑、手机和平板；提供 CLI 和页面复制命令。去重可打开另行安装的 Video Duplicate Finder。
 - **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记、计划任务、终端和 Docker 管理。[开启方法](docs/remote-workspace.md)。
 
-当前正式版本为 v0.3.1，功能与升级说明见[版本说明](docs/releases/0.3.1.md)，后续变化见[发布预告](docs/releases/next.md)。
+当前正式版本为 v0.3.2，功能与升级说明见[版本说明](docs/releases/0.3.2.md)，后续变化见[发布预告](docs/releases/next.md)。
 
 [全部功能](docs/features.md) · [输入输出示例](docs/examples.md) · [文档目录](docs/README.md)
 

@@ -63,8 +63,9 @@ window.hamsterCodeEditor={detect,preview({parent,text,name,nonce,wrap=false}){
  const view=new EditorView({state:EditorState.create({doc:text,extensions:[
   EditorView.cspNonce.of(nonce||''),darkTheme,darkSelection,syntaxHighlighting(darkColors),lineNumbers(),highlightSpecialChars(),drawSelection(),keymap.of(defaultKeymap),
   modes[detect(name)](),EditorState.readOnly.of(true),EditorView.editable.of(false),wrapping.of(wrap?EditorView.lineWrapping:[]),
-  EditorView.contentAttributes.of({role:'textbox','aria-label':'预览内容','aria-readonly':'true','aria-multiline':'true',tabindex:'0',spellcheck:'false'})
+  EditorView.contentAttributes.of({role:'textbox','aria-label':window.hamsterPresentation?.text('预览内容')||'预览内容','aria-readonly':'true','aria-multiline':'true',tabindex:'0',spellcheck:'false'})
  ]}),parent});
+ window.hamsterPresentation?.setAttribute(view.contentDOM,'aria-label','预览内容');
  return {view,setText(value){view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value},selection:{anchor:0}})},setWrap(value){view.dispatch({effects:wrapping.reconfigure(value?EditorView.lineWrapping:[])})},resize(){view.requestMeasure()},destroy(){view.destroy()}};
 },mount({parent,source,name,nonce,themeMode='light',indentSize=2,syncSource=true,onChange,onSelection,onSave,onSaveAll,onSearch}){
  const language=new Compartment(),editable=new Compartment(),appearance=new Compartment(),indentation=new Compartment();let quiet=false,disabled=false,sessionEpoch=0;

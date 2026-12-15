@@ -81,6 +81,8 @@ progress{height:6px;accent-color:var(--ui-accent)}progress::-webkit-progress-bar
 .card.terminal-panel{--term-bg:#11161e;--term-border:#28343f;--term-muted:#92a3b1;--term-text:#d7e2eb;padding:0;background:var(--term-bg);color:var(--term-text);border-color:var(--term-border);box-shadow:none}
 .terminal-panel .terminal-title{background:#18212c;padding:13px 17px;border-color:#2b3743;gap:10px}.terminal-title b{font-family:var(--ui-font);font-size:16px;color:#dce6ee;font-weight:500}.terminal-title .terminal-caption{font-size:11px;color:#8296a6}
 .terminal-panel button,.terminal-panel select{background:#1d2a36;border-color:#364a5a;color:#b9cbd9;font-size:12px;border-radius:7px;min-height:34px}
+/* WebKit paints native selects over the panel background. */
+.terminal-panel .preview-toolbar select{color-scheme:dark}
 .terminal-panel button:hover:not(:disabled){background:#2a4050;border-color:#527d7d;color:#e1f5e9}.terminal-panel select:focus{background:#1d2a36;color:#d7e6ee;border-color:#608f7c;outline-color:#82bca4}
 .terminal-actions{gap:6px}.terminal-actions button{padding:6px 9px}.terminal-panel .preview-toolbar{gap:10px}.results.terminal-panel .preview-toolbar{padding:13px 16px 10px}.terminal-panel .preview-toolbar label{font-size:12px}.terminal-panel .preview-toolbar select{font-size:12px;height:36px;min-height:36px;width:133px;margin:0;padding:5px 8px}.terminal-panel .preview-pages span{font-size:11px}.terminal-panel .preview-pages button{font-size:12px;padding:6px 9px;min-height:34px}
 .terminal-panel>.hint{padding-left:16px;padding-right:16px;font-size:12px;line-height:1.8;color:#8e9fac}.terminal-panel th{font-size:12px;background:#151f2a;color:#8ea4b5}.terminal-panel td{padding:12px 16px}.terminal-panel .preview-name{font-size:14px;line-height:1.9}.terminal-panel .preview-name-label{font-size:12px}.terminal-panel .preview-location,.terminal-panel .preview-full-path summary{font-size:11px}.terminal-status,.preview-result-detail{font-size:12px}
@@ -191,6 +193,15 @@ body.terminal-view-open{overflow:hidden}
 #taskHistoryStatus{min-height:22px;overflow-wrap:anywhere;font-size:13px;color:#7b6b4c}
 @media(max-width:760px){.header-actions{gap:5px}#openTaskHistory,#showCLI{font-size:12px;padding:6px 8px;min-height:36px}.history-recovery{flex-wrap:wrap}.history-layout{grid-template-columns:minmax(0,1fr);gap:18px}.history-list{max-height:200px}.history-record{padding:10px}.history-detail h3{font-size:16px}.history-actions button{font-size:12px;padding:7px 9px}.history-paths{grid-template-columns:60px minmax(0,1fr)}}
 
+@media(max-width:760px){
+  .header-path{min-width:min(20vw,6em)}
+  .header-actions{min-width:0;flex-shrink:1}
+  .header-actions :is(#showCLI,#openTaskHistory){min-width:0;flex-shrink:1;white-space:normal;overflow-wrap:anywhere;height:auto}
+  /* WebKit includes the full native option width in the page's scroll area. */
+  #form label:has(>select),#form .password-tools{overflow:clip;overflow-clip-margin:5px}
+  #form .password-tools button{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+  .status .stat-grid{min-width:0;overflow-wrap:anywhere}
+}
 .history-pages label{white-space:nowrap;flex-shrink:0}.history-pages select{width:auto;max-width:180px}
 
 #extractSourceScope{padding:12px;border:1px solid var(--border,#dce5e9);border-radius:8px;margin-bottom:12px}#extractSourceName{overflow-wrap:anywhere;user-select:text}#clearExtractSource{margin-top:6px}

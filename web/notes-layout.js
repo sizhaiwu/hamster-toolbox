@@ -7,6 +7,10 @@
  let collapsed=false,focused=false,wantFullscreen=false,nativeActive=false;
  try{collapsed=localStorage.getItem(key)==='true'}catch{}
  const mobile=()=>innerWidth<=760;
+ const label=(node,name,text)=>{
+  if(window.hamsterPresentation)window.hamsterPresentation.setAttribute(node,name,text);
+  else node.setAttribute(name,text);
+ };
  let viewportBaseline=innerHeight,baselineWidth=innerWidth,revealTimer;
  const editingElement=()=>{const element=document.activeElement;return element?.matches('input,textarea,[contenteditable=true]')?element:null};
  function revealEditor(){
@@ -47,10 +51,10 @@
  function refresh(){
   const workspace=$('workspace'),open=mobile()?workspace.classList.contains('list-open'):!collapsed;
   workspace.classList.toggle('notes-list-collapsed',!mobile()&&collapsed);
-  $('showList').setAttribute('aria-expanded',String(open));$('showList').setAttribute('aria-label',open?'收起笔记列表':'展开笔记列表');$('showList').title=open?'收起笔记列表':'展开笔记列表';
-  $('hideNotesList').title='收起笔记列表';
+  $('showList').setAttribute('aria-expanded',String(open));for(const name of ['aria-label','title'])label($('showList'),name,open?'收起笔记列表':'展开笔记列表');
+  label($('hideNotesList'),'title','收起笔记列表');
   document.body.classList.toggle('notes-fullscreen',focused);
-  $('notesFullscreen').textContent=focused?'退出全屏':'全屏';$('notesFullscreen').setAttribute('aria-pressed',String(focused));$('notesFullscreen').title=focused?'退出全屏（Esc）':'全屏显示笔记工作区';
+  const full=focused?'退出全屏':'全屏';if(window.hamsterPresentation)window.hamsterPresentation.setText($('notesFullscreen'),full);else $('notesFullscreen').textContent=full;$('notesFullscreen').setAttribute('aria-pressed',String(focused));label($('notesFullscreen'),'title',focused?'退出全屏（Esc）':'全屏显示笔记工作区');
  }
  function setList(open){
   if(mobile())$('workspace').classList.toggle('list-open',open);

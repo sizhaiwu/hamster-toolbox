@@ -38,11 +38,18 @@ func desktopCall(name string, args ...uintptr) uintptr {
 	return r
 }
 
-func desktopMessage(owner uintptr, text string, flags uintptr) uintptr {
-	return desktopCall("MessageBoxW", owner, uintptr(unsafe.Pointer(desktopUTF16(text))), uintptr(unsafe.Pointer(desktopUTF16("仓鼠工具箱"))), flags)
+func hostLanguage() string {
+	langs, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	if err == nil && len(langs) > 0 {
+		return langs[0]
+	}
+	return ""
 }
-func desktopError(text string) { desktopMessage(0, text, 0x10) }
-func detachDesktopConsole()    { desktopKernel.NewProc("FreeConsole").Call() }
+func (l nativeLanguage) desktopMessage(owner uintptr, text string, flags uintptr) uintptr {
+	return desktopCall("MessageBoxW", owner, uintptr(unsafe.Pointer(desktopUTF16(l.text(text)))), uintptr(unsafe.Pointer(desktopUTF16(l.text("仓鼠工具箱")))), flags)
+}
+func (l nativeLanguage) desktopError(text string) { l.desktopMessage(0, text, 0x10) }
+func detachDesktopConsole()                       { desktopKernel.NewProc("FreeConsole").Call() }
 
 func prepareDesktop(data string, tray, noOpen bool) (func(), bool, error) {
 	// The installer checks this mutex and asks the user to exit normally;
@@ -115,11 +122,49 @@ type desktopNotifyIcon struct {
 }
 
 func newDesktopNotifyIcon(hwnd, icon uintptr) desktopNotifyIcon {
+	return nativeLanguage("zh-CN").notifyIcon(hwnd, icon)
+}
+func (l nativeLanguage) notifyIcon(hwnd, icon uintptr) desktopNotifyIcon {
 	// NOTIFYICON_VERSION_4 suppresses standard tooltips unless NIF_SHOWTIP
 	// (0x80) is set. We use text, not a custom hover popup.
 	notify := desktopNotifyIcon{Size: uint32(unsafe.Sizeof(desktopNotifyIcon{})), Hwnd: hwnd, ID: 1, Flags: 1 | 2 | 4 | 0x80, Callback: desktopTrayEvent, Icon: icon}
-	copy(notify.Tip[:], syscall.StringToUTF16("仓鼠工具箱 · 单击打开，右键菜单"))
+	copy(notify.Tip[:], syscall.StringToUTF16(l.text("仓鼠工具箱 · 单击打开，右键菜单")))
 	return notify
+}
+
+const (
+	trayAdd        = 0 // NIM_ADD
+	trayModify     = 1 // NIM_MODIFY
+	trayDelete     = 2 // NIM_DELETE
+	traySetVersion = 4 // NIM_SETVERSION
+)
+
+// TaskbarCreated is a request to reconcile with Explorer. It can arrive
+// repeatedly, even when our (HWND, ID) is still registered. Only a successful
+// delete proves we can skip cleanup on the next desktop heartbeat.
+type desktopTrayIcon struct {
+	notify func(uintptr, *desktopNotifyIcon) bool
+	hidden bool
+}
+
+func (i *desktopTrayIcon) show(data desktopNotifyIcon) bool {
+	i.hidden = false
+	if i.notify(trayModify, &data) {
+		return true
+	}
+	if !i.notify(trayAdd, &data) {
+		// Explorer may have finished restoring the icon between both calls.
+		return i.notify(trayModify, &data)
+	}
+	data.Version = 4
+	i.notify(traySetVersion, &data)
+	return true
+}
+
+func (i *desktopTrayIcon) hide(data desktopNotifyIcon) {
+	if !i.hidden {
+		i.hidden = i.notify(trayDelete, &data)
+	}
 }
 
 func runDesktopTray(url string, s *server, service *http.Server, listener net.Listener) error {
@@ -133,34 +178,23 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 	}
 	taskbarCreated := desktopCall("RegisterWindowMessageW", uintptr(unsafe.Pointer(desktopUTF16("TaskbarCreated"))))
 	var hwnd uintptr
-	var notify desktopNotifyIcon
-	var iconVisible bool
-	addIcon := func() bool {
-		notify = newDesktopNotifyIcon(hwnd, icon)
-		r, _, _ := desktopShell.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&notify)))
-		if r != 0 {
-			notify.Version = 4
-			desktopShell.NewProc("Shell_NotifyIconW").Call(4, uintptr(unsafe.Pointer(&notify)))
-		}
-		iconVisible = r != 0
-		return iconVisible
-	}
-	removeIcon := func() {
-		if iconVisible {
-			desktopShell.NewProc("Shell_NotifyIconW").Call(2, uintptr(unsafe.Pointer(&notify)))
-			iconVisible = false
-		}
-	}
+	notifyIcon := desktopShell.NewProc("Shell_NotifyIconW")
+	tray := desktopTrayIcon{notify: func(action uintptr, data *desktopNotifyIcon) bool {
+		r, _, _ := notifyIcon.Call(action, uintptr(unsafe.Pointer(data)))
+		return r != 0
+	}}
+	removeIcon := func() { tray.hide(s.nativeLocale().notifyIcon(hwnd, icon)) }
 	refreshIcon := func() {
 		if s.desktopTrayOwner.active(time.Now()) {
 			removeIcon()
-		} else if !iconVisible {
-			addIcon()
+		} else {
+			tray.show(s.nativeLocale().notifyIcon(hwnd, icon))
 		}
 	}
 	open := func(address string) {
 		if _, err := s.openInterface(address); err != nil {
-			desktopMessage(hwnd, "无法打开工具箱界面："+err.Error(), 0x10)
+			lang := s.nativeLocale()
+			lang.desktopMessage(hwnd, lang.text("无法打开工具箱界面：")+err.Error(), 0x10)
 		}
 	}
 	openAction := func(id int) {
@@ -173,10 +207,12 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 			}
 		}
 		if err != nil {
-			desktopMessage(hwnd, "无法打开所选入口："+err.Error(), 0x10)
+			lang := s.nativeLocale()
+			lang.desktopMessage(hwnd, lang.text("无法打开所选入口：")+lang.text(err.Error()), 0x10)
 		}
 	}
 	requestExit := func() {
+		desktopMessage := s.nativeLocale().desktopMessage
 		if !s.desktopCanExit() {
 			desktopMessage(hwnd, "工具箱任务仍在执行。请先在页面等待完成或取消，再退出。", 0x40)
 			return
@@ -193,8 +229,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 		}
 	}
 	callback := windows.NewCallback(func(window uintptr, message uint32, wparam, lparam uintptr) uintptr {
-		if uintptr(message) == taskbarCreated {
-			iconVisible = false
+		if taskbarCreated != 0 && uintptr(message) == taskbarCreated && hwnd != 0 {
 			refreshIcon()
 			return 0
 		}
@@ -219,8 +254,9 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 					return 0
 				}
 				defer desktopCall("DestroyMenu", menu)
+				lang := s.nativeLocale()
 				appendItem := func(id uintptr, text string, flags uintptr) {
-					desktopCall("AppendMenuW", menu, flags, id, uintptr(unsafe.Pointer(desktopUTF16(text))))
+					desktopCall("AppendMenuW", menu, flags, id, uintptr(unsafe.Pointer(desktopUTF16(lang.text(text)))))
 				}
 				for _, action := range desktopTrayActions {
 					if action.ID == 3 {
@@ -253,7 +289,8 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 		case desktopServerStopped:
 			desktopCall("DestroyWindow", window)
 			return 0
-		case 2:
+		case 2: // WM_DESTROY: remove while the HWND is still valid, before HTTP drain.
+			removeIcon()
 			desktopCall("PostQuitMessage", 0)
 			return 0
 		}
@@ -268,7 +305,7 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 	if hwnd == 0 {
 		return errors.New("无法创建托盘窗口")
 	}
-	if !addIcon() {
+	if !tray.show(s.nativeLocale().notifyIcon(hwnd, icon)) {
 		desktopCall("DestroyWindow", hwnd)
 		return errors.New("无法显示系统托盘图标，请使用普通启动方式")
 	}
