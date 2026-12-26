@@ -62,6 +62,13 @@ func TestBrowserPlaybackFormatsIntegration(t *testing.T) {
 			if _, err = jpeg.DecodeConfig(bytes.NewReader(thumb)); err != nil {
 				t.Fatal(err)
 			}
+			small, err := BrowserSmallVideoThumbnail(ctx, c.FFmpeg, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg, err := jpeg.DecodeConfig(bytes.NewReader(small)); err != nil || cfg.Width > 96 || cfg.Height > 96 {
+				t.Fatal("invalid list preview", cfg, err)
+			}
 			var output bytes.Buffer
 			if err := StreamBrowserMedia(ctx, c.FFmpeg, f, info, 0, BrowserPlaybackAuto, &output); err != nil {
 				t.Fatal(err)

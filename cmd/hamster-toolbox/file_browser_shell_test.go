@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"image"
+	"image/png"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestExplorerShellLocalOnly(t *testing.T) {
+	b, _ := newFileBrowser(t.TempDir(), "shell")
+	for _, tc := range []struct{ local, remote, loop bool }{{false, false, true}, {true, true, true}, {true, false, false}} {
+		r := httptest.NewRequest("POST", "/files/api/explorer-shell", strings.NewReader(`{"Action":"bin"}`))
+		if tc.loop {
+			r.RemoteAddr = "127.0.0.1:2000"
+		}
+		if tc.remote {
+			r = r.WithContext(context.WithValue(r.Context(), serverOwnerKey{}, true))
+		}
+		w := httptest.NewRecorder()
+		b.explorerShellAPI(w, r, tc.local)
+		if w.Code != 404 {
+			t.Errorf("%+v: got %d", tc, w.Code)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	for _, body := range []string{
+		`{"Action":"drive-unlock","Items":[]}`, `{"Action":"drive-status","Items":[{"Path":"\\\\server\\share"}]}`, `{"Action":"drive-unlock","Items":[{"Path":"C:\\file"}]}`, `{"Action":"drive-unlock","Items":[{"Path":"C:\\"},{"Path":"D:\\"}]}`,
+		`{"Action":"restore","Key":"fake"}`, `{"Action":"menu","Items":[{"Path":"C:\\demo.txt","Version":"fake"}]}`, `{"Action":"invoke","Paths":["C:\\sample"]}`} {
+		r := httptest.NewRequest("POST", "/files/api/explorer-shell", strings.NewReader(body))
+		r.RemoteAddr = "127.0.0.1:2000"
+		w := httptest.NewRecorder()
+		b.explorerShellAPI(w, r, true)
+		if w.Code < 400 {
+			t.Fatal("invalid shell request accepted", body)
+		}
+	}
+}
+
+func TestExplorerRecycleLayoutAndShellPins(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows Shell")
+	}
+	data := t.TempDir()
+	b, _ := newFileBrowser(data, "first")
+	save := func(body string) error {
+		r := httptest.NewRequest("POST", "/files/api/preferences", strings.NewReader(body))
+		r.RemoteAddr = "[::1]:5500"
+		_, err := b.saveExplorerPreferences(r)
+		return err
+	}
+	pin := strings.Repeat("a", 64)
+	if err := save(`{"binLayout":{"View":"icons","Size":3,"Sort":"Bytes","Order":"desc"},"shellPins":["` + pin + `"]}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(`{"view":"list"}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"binLayout":{"View":"icons","Size":3,"Sort":"Bad","Order":"desc"}}`, `{"shellPins":["invalid"]}`} {
+		if save(body) == nil {
+			t.Fatal("invalid preferences accepted", body)
+		}
+	}
+	b, _ = newFileBrowser(data, "second")
+	p, err := b.loadExplorerPreferences()
+	if err != nil || p == nil || p.BinLayout == nil || p.BinLayout.View != "icons" || p.BinLayout.Sort != "Bytes" || p.BinLayout.Size != 3 || p.BinLayout.Order != "desc" || len(p.ShellPins) != 1 || p.ShellPins[0] != pin || p.View != "list" {
+		t.Fatal("lost shell preferences", p, err)
+	}
+}
+
+func TestBinPreviewIndexAndAccess(t *testing.T) {
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	key := strings.Repeat("e", 64)
+	dir := filepath.Join(t.TempDir(), "$Recycle.Bin", "S-1-test")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "$Rfixture.png")
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = png.Encode(f, image.NewRGBA(image.Rect(0, 0, 5, 4))); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	items := []explorerBinItem{
+		{Key: key, Kind: "image", MediaPath: name},
+		{Key: "outside", Kind: "image", MediaPath: filepath.Join(t.TempDir(), "$Rbad.png")},
+		{Key: "folder", Kind: "image", MediaPath: name, Dir: true},
+		{Key: "text", Kind: "text", MediaPath: name},
+	}
+	b.indexBinMedia(items)
+	for _, item := range items {
+		if item.MediaPath != "" {
+			t.Fatal("internal path exposed")
+		}
+	}
+	if len(b.binMedia) != 1 || b.binMedia[key] != name {
+		t.Fatal("wrong thumbnail index")
+	}
+	get := func(local bool, addr, token string) int {
+		r := httptest.NewRequest("GET", "/files/bin-thumb?key="+token, nil)
+		r.RemoteAddr = addr
+		w := httptest.NewRecorder()
+		b.dispatch(w, r, local, "bin-thumb")
+		if w.Code == 200 && (w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("Content-Type") != "image/jpeg") {
+			t.Fatal("thumbnail headers")
+		}
+		return w.Code
+	}
+	const host = "127.0.0.1:3000"
+	if get(false, host, key) != 404 || get(true, "192.0.2.1:2000", key) != 404 || get(true, host, "unknown") != 404 {
+		t.Fatal("invalid access")
+	}
+	if runtime.GOOS == "windows" && get(true, host, key) != 200 {
+		t.Fatal("no thumbnail")
+	}
+	b.indexBinMedia(nil)
+	if get(true, host, key) != 404 {
+		t.Fatal("stale thumbnail")
+	}
+}

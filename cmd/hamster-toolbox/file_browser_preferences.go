@@ -8,13 +8,22 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"unicode"
 )
 
 // Explorer settings belong to the local owner, never to a shared-folder guest.
 // They live alongside the other settings, independently of the browser's port.
+type explorerBinLayout struct {
+	View, Sort, Order string
+	Size              int
+}
+
 type explorerPreferences struct {
+	BinLayout        *explorerBinLayout      `json:"binLayout,omitempty"`
+	ShellPins        []string                `json:"shellPins,omitempty"`
+	Display          map[string]string       `json:"display,omitempty"`
 	Workspace        *explorerSavedWorkspace `json:"workspace,omitempty"`
 	FolderLayouts    []explorerFolderLayout  `json:"folderLayouts,omitempty"`
 	RememberLayouts  *bool                   `json:"rememberLayouts,omitempty"`
@@ -44,6 +53,10 @@ type explorerPreferences struct {
 }
 
 type explorerPreferenceChange struct {
+	BinLayout        *explorerBinLayout      `json:"binLayout"`
+	ShellPins        *[]string               `json:"shellPins"`
+	Display          map[string]string       `json:"display"`
+	ForgetLayouts    bool                    `json:"forgetLayouts"`
 	Workspace        *explorerSavedWorkspace `json:"workspace"`
 	FolderLayout     *explorerFolderLayout   `json:"folderLayout"`
 	RememberLayouts  *bool                   `json:"rememberLayouts"`
@@ -71,6 +84,47 @@ type explorerPreferenceChange struct {
 }
 
 const maxExplorerFolderLayouts = 200
+
+// Store individual changes so concurrent windows do not replace unrelated
+// preferences. Values used in styles are limited to known choices or #RRGGBB.
+func validDisplaySetting(key, value string) bool {
+	switch key {
+	case "font":
+		if len([]rune(value)) > 64 {
+			return false
+		}
+		for _, r := range value {
+			if !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && !strings.ContainsRune(" ._-", r) {
+				return false
+			}
+		}
+		return true
+	case "darkStyle":
+		return value == "gray" || value == "black"
+	case "material":
+		return value == "solid" || value == "soft" || value == "glass" || value == "gradient"
+	case "accent":
+		if value == "default" || value == "system" {
+			return true
+		}
+		_, err := strconv.ParseUint(strings.TrimPrefix(value, "#"), 16, 24)
+		return len(value) == 7 && value[0] == '#' && err == nil
+	case "tint", "opacity":
+		n, err := strconv.Atoi(value)
+		return err == nil && n >= 0 && n <= 100 && strconv.Itoa(n) == value
+	case "scale":
+		return value == "90" || value == "100" || value == "110" || value == "125"
+	case "folders":
+		return value == "first" || value == "always" || value == "mixed"
+	case "dates":
+		return value == "short" || value == "full"
+	case "units":
+		return value == "binary" || value == "decimal"
+	case "dotfiles", "protected", "network", "sizes", "single", "hover", "checks", "status", "across", "swipe", "tabs", "tools", "toolsFirst":
+		return value == "on" || value == "off"
+	}
+	return false
+}
 
 type explorerFolderLayout struct {
 	Path   string                  `json:"path"`
@@ -162,6 +216,11 @@ func validExplorerColumn(column string) bool {
 }
 
 func validateExplorerPreferences(p *explorerPreferences) error {
+	for key, value := range p.Display {
+		if !validDisplaySetting(key, value) {
+			return errors.New("目录布局设置无效")
+		}
+	}
 	// Version 1 files created before these controls used the defaults below.
 	var err error
 	p.Sort, p.Order, p.PageSize, err = browserListOptions(p.Sort, p.Order, p.PageSize)
@@ -252,6 +311,39 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 			return nil, err
 		}
 		p.Workspace = change.Workspace
+	}
+	if layout := change.BinLayout; layout != nil {
+		if !explorerLocationsAllowed(r, true) || layout.View != "icons" && layout.View != "details" || layout.Size < 1 || layout.Size > 4 || layout.Order != "asc" && layout.Order != "desc" {
+			return nil, errors.New("操作参数无效")
+		}
+		switch layout.Sort {
+		case "Name", "Location", "Bytes", "DeletedAt":
+			p.BinLayout = layout
+		default:
+			return nil, errors.New("操作参数无效")
+		}
+	}
+	if change.ShellPins != nil {
+		if !explorerLocationsAllowed(r, true) || len(*change.ShellPins) > 12 {
+			return nil, errors.New("操作参数无效")
+		}
+		for _, key := range *change.ShellPins {
+			if len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "" {
+				return nil, errors.New("操作参数无效")
+			}
+		}
+		p.ShellPins = *change.ShellPins
+	}
+	if change.Display != nil {
+		if p.Display == nil {
+			p.Display = make(map[string]string)
+		}
+		for key, value := range change.Display {
+			p.Display[key] = value
+		}
+	}
+	if change.ForgetLayouts {
+		p.FolderLayouts = nil
 	}
 	if change.FolderLayout != nil {
 		if err = updateExplorerFolderLayout(p, *change.FolderLayout); err != nil {

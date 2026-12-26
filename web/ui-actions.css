@@ -13,3 +13,48 @@ button#openGeneralSettings.toolbox-settings-entry .ui-action-icon{width:18px;hei
 .task-row-actions>button.ui-action-button{gap:3px;padding:3px 6px;font-size:13px}
 @media(max-width:760px){.editor-actions .ui-action-icon{width:14px;height:14px}.editor-actions button.ui-action-button{gap:4px}}
 @media(max-width:600px){#generalSettingsDialog :is(input:not([type=checkbox]),select){font-size:max(16px,calc(15px * var(--user-font-scale,1)))!important}}
+
+/* Keep the choice visible when translated text or file names fill a phone screen. */
+:is(#toolboxConfirmDialog,#restoreDialog){
+  --button-accent:var(--explorer-dialog-accent,var(--ui-accent));
+  box-sizing:border-box;width:440px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);
+  margin:auto;padding:20px;border:1px solid var(--ui-line);border-radius:12px;overflow:auto;
+  color:var(--ui-text);background:var(--ui-surface);box-shadow:var(--ui-dialog-shadow);
+  font-family:var(--explorer-dialog-font,var(--ui-font));
+}
+#restoreDialog{width:520px}
+#toolboxConfirmDialog{font-size:calc(15px * var(--dialog-scale,var(--user-font-scale,1)));line-height:1.6}
+:is(#toolboxConfirmDialog,#restoreDialog)[open]{display:flex;flex-direction:column;gap:18px}
+:is(#toolboxConfirmDialog,#restoreDialog)::backdrop{background:#14253666}
+:root[data-ui-theme=dark] :is(#toolboxConfirmDialog,#restoreDialog)::backdrop{background:#070c13bf}
+#toolboxConfirmMessage,#restoreDetails{
+  min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;margin:0;
+}
+#toolboxConfirmMessage{color:inherit;font:inherit;white-space:pre-wrap}
+#restoreLocation{margin-bottom:0;color:var(--ui-muted)}
+#toolboxConfirmDialog>div,#restoreDialog .dialog-actions{
+  display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:0;
+}
+:is(#toolboxConfirmDialog,#restoreDialog) button{
+  box-sizing:border-box;width:auto;max-width:100%;min-height:44px;margin:0;padding:7px 14px;
+  white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:600;
+  border:1px solid var(--ui-line);border-radius:8px;cursor:pointer;
+}
+#toolboxConfirmCancel,#restoreCancel{color:var(--ui-text);background:var(--ui-surface)}
+:is(#toolboxConfirmCancel,#restoreCancel):hover{background:color-mix(in srgb,var(--button-accent) 14%,var(--ui-surface))}
+#toolboxConfirmDialog #toolboxConfirmAccept,#restoreDialog #restoreConfirm{
+  background:var(--button-accent);color:var(--explorer-dialog-ink,#fff);
+  border-color:color-mix(in srgb,currentColor 18%,transparent);
+}
+:is(#toolboxConfirmAccept,#restoreConfirm):hover{filter:brightness(.94)}
+:is(#toolboxConfirmDialog,#restoreDialog) button:focus-visible{outline:2px solid var(--explorer-dialog-accent,var(--ui-focus));outline-offset:2px}
+#toolboxConfirmDialog:has(#toolboxConfirmAccept.danger) #toolboxConfirmMessage::before,
+#restoreDialog:has(#restoreConfirm.danger) #restoreHeading::before{
+  content:"!";display:inline-grid;place-items:center;width:1.3em;height:1.3em;
+  margin-inline-end:.5em;border-radius:50%;background:var(--ui-danger);color:var(--ui-surface);
+  font-weight:700;line-height:1;
+}
+@media(max-width:480px),(max-height:400px){
+  :is(#toolboxConfirmDialog,#restoreDialog)[open]{padding:14px;gap:12px}
+  :is(#toolboxConfirmDialog,#restoreDialog) button{padding-inline:10px}
+}

@@ -14,6 +14,7 @@ type explorerSavedWorkspace struct {
 }
 type explorerSavedTab struct {
 	ID        string  `json:"id"`
+	Bin       bool    `json:"bin,omitempty"`
 	Root      string  `json:"root"`
 	Path      string  `json:"path"`
 	Search    string  `json:"search"`
@@ -32,9 +33,17 @@ func validateSavedWorkspace(w *explorerSavedWorkspace) error {
 	validID := regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
 	seen := map[string]bool{}
 	active := false
+	hasBin := false
 	for _, tab := range w.Tabs {
 		if !validID.MatchString(tab.ID) || seen[tab.ID] || tab.Root != "" || len(tab.Path) > 32768 || tab.Path != "" && !filepath.IsAbs(tab.Path) || len(tab.Search) > 1024 || tab.Offset < 0 || tab.Scroll < 0 || tab.Scroll > 20000000 {
 			return errors.New("标签恢复记录包含无效目录或状态")
+		}
+		if tab.Bin {
+			// The bin is a single virtual tab. Its contents and query are transient.
+			if hasBin || tab.Path != "" || tab.Search != "" || tab.Recursive || tab.Offset != 0 || tab.Scroll != 0 {
+				return errors.New("标签恢复记录包含无效目录或状态")
+			}
+			hasBin = true
 		}
 		seen[tab.ID] = true
 		if tab.ID == w.Active {

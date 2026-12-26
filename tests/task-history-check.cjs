@@ -6,13 +6,14 @@ const pause=()=>new Promise(r=>setTimeout(r,25));
  const config={Tool:'image',Root:'E:/synthetic',Output:'E:/results',Recursive:true,Workers:2,ImageFormats:['.png'],PngMode:'webp-png',PngQuality:90,Quality:75,Magick:'C:/tools/magick.exe'};
  const task={Version:1,ID:'a'.repeat(48),Tool:'image',Status:'interrupted',Started:'2026-01-01T00:00:00Z',Result:{Success:2,Failed:1,Skipped:0},Total:4,Done:3,Config:config,Independent:true,Logs:['synthetic task log']};
  records=[task];let canRetry=true;
- const dom=createUI(10120,true,390,w=>{const base=w.fetch;w.confirm=()=>true;w.fetch=async(url,options)=>{
+ let clearCalls=0;
+ const dom=createUI(10120,true,390,w=>{const base=w.fetch;w.eval(require('node:fs').readFileSync('web/ui-actions.js','utf8'));w.fetch=async(url,options)=>{
   const route=url.replace('/api/',''),body=JSON.parse(options.body);
   const response=value=>({ok:true,json:async()=>JSON.parse(JSON.stringify(value))});
   if(route==='state'){const state=await (await base(url,options)).json(),tool=options.headers['X-Toolbox-Tool'];const selected=liveStates.find(s=>s.Tool===tool)||(state.Tool===tool||!state.Tool?state:{Tool:tool,Status:'idle',Logs:[]});return response({...selected,Tasks:liveStates});}
   if(route==='task-history')return response({Records:records,Interrupted:records.filter(r=>r.Status==='interrupted').length,Keep:50});
   if(route==='task-history-detail'){const record=records.find(r=>r.ID===body.ID)||task;if(detailResolve)return new Promise(resolve=>{detailResolve.resolve=()=>resolve(response({Record:record,Items:[],Total:0,Offset:0,Remaining:2,CanRetry:canRetry}))});return response({Record:record,Items:[{Item:{Source:'E:/synthetic/<script>.png',Conflict:''},Status:'failed',Message:'test failure'}],Total:101,Offset:body.Offset||0,Remaining:2,CanRetry:canRetry});}
-  if(route==='task-history-clear'){records=[];return response({ok:true});}
+  if(route==='task-history-clear'){clearCalls++;records=[];return response({ok:true});}
   if(route==='plan'){scans.push(body);return base(url,options)}
   return base(url,options);
  }});
@@ -38,7 +39,11 @@ const pause=()=>new Promise(r=>setTimeout(r,25));
  liveStates.push({Tool:'rename',Status:'running',TaskID:'started-on-another-page'});$('restoreTaskHistory').click();await until(()=>$('taskHistoryStatus').textContent.includes('其他页面开始任务'),'restore rechecks target state at action time');assert($('taskHistoryDialog').open);assert.equal($('title').textContent,'压缩图片');
  liveStates=liveStates.filter(s=>s.Tool!=='rename');await w.poll();
  $('restoreTaskHistory').click();await until(()=>$('title').textContent==='批量重命名'&&!$('taskHistoryDialog').open,'restore idle tool while another task runs');assert.equal($('Root').value,'E:/synthetic');assert(!w.document.querySelector('[data-tool=image]').disabled);
- $('openTaskHistory').click();await until(()=>!$('taskHistoryDetail').hidden,'clear history');$('clearTaskHistory').click();await until(()=>$('taskHistoryList').textContent.includes('还没有'),'cleared');assert.equal($('taskHistoryList').textContent,'还没有执行记录。');assert.equal($('historyRecoveryNotice').hidden,true);
+ $('openTaskHistory').click();await until(()=>!$('taskHistoryDetail').hidden,'clear history');
+ $('clearTaskHistory').click();assert.equal($('toolboxConfirmAccept').textContent,'清理历史记录');assert($('toolboxConfirmAccept').classList.contains('danger'));
+ $('toolboxConfirmCancel').click();await pause();assert.equal(clearCalls,0);assert($('taskHistoryDialog').open);
+ $('clearTaskHistory').click();$('toolboxConfirmDialog').close();await pause();assert.equal(clearCalls,0);
+ $('clearTaskHistory').click();$('toolboxConfirmAccept').click();await until(()=>$('taskHistoryList').textContent.includes('还没有'),'cleared');assert.equal(clearCalls,1);assert.equal($('taskHistoryList').textContent,'还没有执行记录。');assert.equal($('historyRecoveryNotice').hidden,true);
  await pause();dom.window.close();
  console.log('PASS: history recovery, pagination, targeted rescan, stale response isolation, background progress/completion refresh, target-scoped restore and clearing');
 })().catch(e=>{console.error(e);process.exitCode=1;setTimeout(()=>process.exit(1),100)});

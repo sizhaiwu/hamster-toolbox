@@ -22,7 +22,7 @@
 #generalSettingsDialog .general-settings-tabs button{
   display:flex;align-items:center;justify-content:flex-start;flex:none;gap:9px;
   min-width:0;min-height:40px;padding:7px 10px;border-color:transparent;
-  background:transparent;text-align:start;white-space:normal;
+  background:transparent;text-align:start;white-space:normal;overflow-wrap:anywhere;
   font-size:calc(13px * var(--user-font-scale,1));
 }
 #generalSettingsDialog .general-settings-tabs button:hover{background:var(--ui-accent-soft)}
@@ -46,6 +46,7 @@
 #generalSettingsDialog .hint{font-size:calc(13px * var(--user-font-scale,1));line-height:1.8;color:#81908c;margin:16px 0 0}
 #generalSettingsDialog .settings-page-heading{margin:0 0 16px;color:var(--ui-text);font-size:calc(23px * var(--user-font-scale,1));line-height:1.3}
 #generalSettingsDialog .settings-group-heading{margin:18px 0 6px;color:var(--ui-muted,#516672);font-size:calc(13px * var(--user-font-scale,1));font-weight:650}
+#generalSettingsDialog a:any-link{text-decoration:none}
 .settings-card{border:1px solid var(--ui-line);border-radius:10px;background:var(--ui-surface);overflow:clip}
 #generalSettingsDialog .settings-row{
   display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px 14px;margin:0;padding:10px 14px;
@@ -100,5 +101,6 @@
 @media(max-width:640px){
   #generalSettingsDialog .settings-row:has(>select,.desktop-client-actions){flex-wrap:wrap}
   #generalSettingsDialog .settings-row>select{flex:1 1 100%;width:100%}
+  #generalSettingsDialog .settings-row :is(.desktop-client-actions,button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
 .desktop-client-actions{display:flex;gap:8px;flex-wrap:wrap}.desktop-client-actions button{white-space:nowrap}

@@ -21,9 +21,9 @@ func TestRelativeOutputUsesInputDirectory(t *testing.T) {
 	for _, tool := range []string{"image", "video", "exif", "pdf", "thumbnail", "archive", "extract"} {
 		t.Run(tool, func(t *testing.T) {
 			c := DefaultConfig()
-			c.Tool, c.Root, c.Output = tool, root, filepath.Join("south", "nested")
+			c.Tool, c.Root, c.Output = tool, root, filepath.Join("archives", "nested")
 			if tool == "pdf" {
-				c.Output = filepath.Join("south", "index.pdf")
+				c.Output = filepath.Join("archives", "index.pdf")
 			}
 			c.Magick, c.FFmpeg, c.FFprobe, c.Exiftool, c.SevenZip, c.Font = program, program, program, program, program, font
 			want := filepath.Join(root, c.Output)
@@ -72,7 +72,7 @@ func TestOutputResolutionRetainsSafetyAndLabels(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "windows" {
-		for _, output := range []string{`E:south`, `\south`} {
+		for _, output := range []string{`E:archives`, `\archives`} {
 			c.Output = output
 			if _, err := Normalize(c); err == nil || !strings.Contains(err.Error(), "输出路径") {
 				t.Fatalf("ambiguous Windows output accepted %q: %v", output, err)

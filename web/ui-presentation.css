@@ -47,8 +47,12 @@
 :root[data-ui-font=sans]{--ui-font:system-ui,"Microsoft YaHei UI","PingFang SC",sans-serif}
 :root[data-ui-font=serif]{--ui-font:Georgia,"Noto Serif CJK SC",SimSun,"Songti SC",serif}
 :root[data-ui-font=mono]{--ui-font:Consolas,"Cascadia Mono","Noto Sans Mono CJK SC",monospace}
+/* Drawer backdrops are dismiss buttons. Keep their translucent fills on hover and tap. */
+.nav-backdrop,.toolbox-nav-backdrop{-webkit-tap-highlight-color:transparent}
 :root[data-ui-font]:not([data-ui-font=default]) :is(body,button,input,select,textarea):not(.xterm *,.cm-editor *){font-family:var(--ui-font)}
-:root[data-ui-accent]:not([data-ui-accent=green]) :is(.primary,#fileActions #upload,.file-actions #upload){background-color:var(--ui-accent);border-color:var(--ui-accent)}
+:root[data-ui-accent]:not([data-ui-accent=green]) :is(.primary,#fileActions #upload,.file-actions #upload){
+  background-color:var(--button-accent,var(--ui-accent));border-color:var(--button-accent,var(--ui-accent));
+}
 :root[data-ui-accent]:not([data-ui-accent=green]) :is(#nav button.active,#dockerNav button[aria-pressed=true],.browser-tab.active,.workspace-back.active,.entry.selected){
   background-color:var(--ui-accent-soft);border-color:var(--ui-accent);color:var(--ui-link);
 }
@@ -87,12 +91,12 @@
   background:transparent;color:var(--ui-text);border-color:var(--ui-line);
 }
 [data-ui-theme=dark] :is(button,input:not([type=checkbox],[type=range]),select,textarea,.button-link):not(
-  .viewer *, .floating-window *, .cm-editor *, .xterm *, .ProseMirror *, .primary, .danger, .entry-open
+  .viewer *, .floating-window *, .cm-editor *, .xterm *, .ProseMirror *, .primary, .danger, .entry-open, .nav-backdrop, .toolbox-nav-backdrop
 ){
   background-color:var(--ui-raised);color:var(--ui-text);border-color:var(--ui-line);
 }
 [data-ui-theme=dark] :is(input,textarea)::placeholder{color:var(--ui-muted)}
-[data-ui-theme=dark] :is(button:not(:disabled):hover,.entry.selected,.browser-tab.active,#nav button.active,#nav>a.active,.workspace-schedule-sidebar nav button.active):not(.viewer *,.floating-window *,.cm-editor *,.xterm *,.ProseMirror *,.primary,.danger){
+[data-ui-theme=dark] :is(button:not(:disabled):hover,.entry.selected,.browser-tab.active,#nav button.active,#nav>a.active,.workspace-schedule-sidebar nav button.active):not(.viewer *,.floating-window *,.cm-editor *,.xterm *,.ProseMirror *,.primary,.danger,.nav-backdrop,.toolbox-nav-backdrop){
   background-color:var(--ui-accent-soft);color:var(--ui-link);
 }
 [data-ui-theme=dark] :is(.primary,button.primary){background-color:var(--ui-accent);border-color:var(--ui-accent);color:#fff}

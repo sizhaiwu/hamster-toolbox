@@ -18,5 +18,7 @@ const key=(field,value,extra={})=>field.dispatchEvent(new w.KeyboardEvent('keydo
  hold=true;field.value='old';key(field,'Enter');await wait(0);field.focus();field.value='new';field.dispatchEvent(new w.InputEvent('input'));release();await wait(0);assert.equal(field.value,'new');assert.equal(bar.querySelector('small').textContent,'Enter 查找','old result must not replace the new query status');
  key(field,'Escape');assert(bar.hidden);const stopped=calls.length;await wait(220);assert.equal(calls.length,stopped);command({action:'find-result',revision:calls.findLast(c=>c.text)?.revision,matches:99,activeMatchOrdinal:99});assert(bar.hidden);
  command({action:'find'});hold=true;key(field,'Enter');await wait(0);const other=d.getElementById('other');other.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));other.focus();release();await wait(0);assert.equal(d.activeElement,other,'late search stole focus after an outside click');
+ w.addEventListener('hamster-explorer-find',event=>{event.preventDefault();other.focus()},{once:true});
+ command({action:'find'});assert(bar.hidden);assert.equal(d.activeElement,other,'Explorer owns its search shortcut');
  console.log('PASS desktop find: no native calls during typing/IME/commit, Enter and button submit, legacy IME keys, restored caret/focus, Shift+Enter, stale results, close and outside focus');
 })().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>w.close());

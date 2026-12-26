@@ -1,7 +1,8 @@
 (()=>{
  'use strict';
- const $=id=>document.getElementById(id),token=new URLSearchParams(location.search).get('session')||'';
- const sessions=new Map(),compactID=new URLSearchParams(location.search).get('terminal')||'';if(compactID){document.body.classList.add('terminal-compact','files-hidden');$('toggleFiles').setAttribute('aria-pressed','false');$('pinTerminalWindow').hidden=!window.hamsterDesktop?.pinTerminalWindow}let profiles=[],localConnecting=false,commands=[],activeID='',profileMode='edit',profileBusy=false,profilePin='',decision=null,editor=null,edited=null,editorBusy=false,editorDirty=false,fileEpoch=0,filePage=0,fileRows=[],fileSession='',upload=null,ctrl=false,resizeTimer;
+ const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),token=params.get('session')||'';
+ const sessions=new Map(),compactID=params.get('terminal')||'';if(compactID){document.body.classList.add('terminal-compact','files-hidden');$('toggleFiles').setAttribute('aria-pressed','false');$('pinTerminalWindow').hidden=!window.hamsterDesktop?.pinTerminalWindow}let profiles=[],localConnecting=false,commands=[],activeID='',profileMode='edit',profileBusy=false,profilePin='',decision=null,editor=null,edited=null,editorBusy=false,editorDirty=false,fileEpoch=0,filePage=0,fileRows=[],fileSession='',upload=null,ctrl=false,resizeTimer;
+ let sftpTarget=compactID?'':params.get('sftp')||'';
  const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el};
  const interpolate=(message,values={})=>message.replace(/\{([a-z]+)\}/g,(token,key)=>Object.hasOwn(values,key)?(typeof values[key]==='function'?values[key]('zh-CN'):values[key]):token);
  function copy(el,message,values){
@@ -128,12 +129,12 @@
   $('profilePort').value=p.Port||22;$('profileAuth').value=p.Auth||'password';$('rememberSSH').checked=Boolean(p.HasSecret);copy($('profileFingerprint'),profilePin?'{fingerprint}':'尚未确认',{fingerprint:profilePin});copy($('credentialHint'),p.HasSecret?'已保存登录凭据。留空保留；取消“记住”后保存会清除已存凭据。':'未保存登录凭据时，每次连接需要输入。');copy($('profileError'),'');copy($('profileTitle'),mode==='connect'?'连接 · {name}':p.ID?'编辑服务器':'添加服务器',{name:p.Name});copy($('saveProfile'),mode==='connect'?'连接':'保存服务器');$('connectProfile').hidden=mode==='connect';
   for(const id of ['profileName','profileGroup','profileHost','profilePort','profileUser','profileAuth','profileDirectory','profileJump','profileProxy','profileProxyHost','profileProxyPort','profileProxyUser','profileInteractive','checkFingerprint'])$(id).disabled=mode==='connect';
   for(const el of $('profileForm').querySelectorAll('[data-reveal]'))setReveal(el,false)
-  authFields();$('profileDialog').showModal();if(mode==='connect')($('profileAuth').value==='key'?$('profileKey'):$('profilePassword')).focus();
+  authFields();$('profileDialog').showModal();if(mode==='connect')(p.HasSecret||p.Auth==='interactive'?$('saveProfile'):p.Auth==='key'?$('profileKey'):$('profilePassword')).focus();
  }
  function profileData(){return {JumpID:$('profileJump').value,ProxyType:$('profileProxy').value,ProxyHost:$('profileProxyHost').value,ProxyPort:Number($('profileProxyPort').value),ProxyUser:$('profileProxyUser').value,ProxyPassword:$('profileProxyPassword').value,Interactive:$('profileInteractive').checked,ID:$('profileID').value,Name:$('profileName').value,Group:$('profileGroup').value,Host:$('profileHost').value,Port:Number($('profilePort').value),User:$('profileUser').value,Auth:$('profileAuth').value,Directory:$('profileDirectory').value,Fingerprint:profilePin,Password:$('profileAuth').value==='password'?$('profilePassword').value:'',PrivateKey:$('profileAuth').value==='key'?$('profileKey').value:'',Passphrase:$('profileAuth').value==='key'?$('profilePassphrase').value:''}}
  for(const id of ['profileHost','profilePort'])$(id).oninput=()=>{profilePin='';copy($('profileFingerprint'),'地址已改变，请重新确认')};
  $('addServer').onclick=()=>showProfile();$('welcomeAdd').onclick=()=>showProfile();$('closeProfile').onclick=()=>{if(!profileBusy)$('profileDialog').close()};
- $('profileDialog').addEventListener('cancel',e=>{if(profileBusy)e.preventDefault()});$('profileDialog').addEventListener('close',()=>{for(const id of ['profilePassword','profileKey','profilePassphrase','profileProxyPassword','keyFile'])$(id).value=''});
+ $('profileDialog').addEventListener('cancel',e=>{if(profileBusy)e.preventDefault()});$('profileDialog').addEventListener('close',()=>{if(sftpTarget==='new')sftpTarget='';for(const id of ['profilePassword','profileKey','profilePassphrase','profileProxyPassword','keyFile'])$(id).value=''});
  function setReveal(button,visible){
   const label=button.dataset.reveal==='profilePassphrase'?(visible?'隐藏私钥口令':'显示私钥口令'):(visible?'隐藏密码':'显示密码');
   $(button.dataset.reveal).dataset.hidden=String(!visible);
@@ -152,13 +153,17 @@
   if(!profilePin){copy($('profileError'),'请先检查并确认服务器指纹');return}
   profileBusy=true;$('saveProfile').disabled=true;$('connectProfile').disabled=true;copy($('profileError'),'');
   try{const p=profileData();let saved=p;
-   if(profileMode!=='connect'||$('rememberSSH').checked){saved=await request('save',{Profile:p,ClearCredentials:!$('rememberSSH').checked});await load()}
+   if(profileMode!=='connect'||($('rememberSSH').checked&&(p.Password||p.PrivateKey||p.Passphrase||p.ProxyPassword))){
+    saved=await request('save',{Profile:p,ClearCredentials:!$('rememberSSH').checked});
+    if(sftpTarget==='new')sftpTarget=saved.ID;
+    await load();
+   }
    if(connect||profileMode==='connect')await connectServer(saved,{Password:p.Password,PrivateKey:p.PrivateKey,Passphrase:p.Passphrase,ProxyPassword:p.ProxyPassword});
    $('profileDialog').close();if(!connect&&profileMode!=='connect')note('服务器已保存')
   }catch(e){if(connect||profileMode==='connect')note('');showError($('profileError'),e.message)}finally{profileBusy=false;$('saveProfile').disabled=false;$('connectProfile').disabled=false}
  }
  $('profileForm').onsubmit=e=>{e.preventDefault();saveProfile(false)};$('connectProfile').onclick=()=>saveProfile(true);
- async function openConnection(p){closeMobileSidebar();if(!p.Fingerprint){showProfile(p);copy($('profileError'),'连接前请先确认服务器指纹');return}if(!p.HasSecret){showProfile(p,'connect');return}await connectServer(p)}
+ async function openConnection(p,confirm=false){closeMobileSidebar();if(!p.Fingerprint){showProfile(p);copy($('profileError'),'连接前请先确认服务器指纹');return}if(confirm||!p.HasSecret){showProfile(p,'connect');return}await connectServer(p)}
  function syncViewport(){if(window.visualViewport&&matchMedia('(max-width:760px)').matches)document.body.style.setProperty('--server-viewport',window.visualViewport.height+'px')}
  syncViewport();window.visualViewport?.addEventListener('resize',syncViewport);
  let fontSize=matchMedia('(max-width:760px)').matches?16:14;try{const v=Number(localStorage.getItem('hamster.servers.font.v1'));if([12,14,16,18,20,24,28].includes(v))fontSize=v}catch{}$('terminalFont').value=String(fontSize);
@@ -185,6 +190,14 @@
   const values={name:p.Name};
   note('正在连接 {name}…',false,values);
   const data=await interactiveConnect(p,credentials),session=await mountSession(data,p);
+  if(p.ID===sftpTarget){
+   sftpTarget='';
+   document.body.classList.remove('files-hidden');
+   document.body.classList.toggle('mobile-files-open',mobileSidebar.matches);
+   $('toggleFiles').setAttribute('aria-pressed','true');
+   scheduleFit();
+   requestAnimationFrame(()=>{if(current()===session)$('remoteFiles').focus()});
+  }
   note('已连接 {name}',false,values);
   return session;
  }
@@ -274,6 +287,7 @@
  function renderCommands(){const rows=commands.length?commands:[];$('commandsList').replaceChildren();for(const [i,c]of rows.entries()){const row=node('div',undefined,'command-item'),info=node('div');info.append(node('strong',c.Name),node('code',c.Text));row.append(info,button('插入',()=>{const s=current();if(!s||s.ended)throw Error('请先连接服务器');if(/[\r\n]/.test(c.Text)){queuePaste(s,c.Text);return}sendInput(s,c.Text);$('commandsDialog').close();s.term.focus()}),button('删除',async()=>{if(!await ask({title:'删除常用命令',text:c.Name,rawText:true,accept:'删除'}))return;const next=commands.filter((_,at)=>at!==i);await request('commands',{Commands:next});commands=next;renderCommands()}));$('commandsList').append(row)}if(!rows.length)$('commandsList').append(copy(node('p',undefined,'hint'),'还没有常用命令。可保存 df -h、free -h 等常用命令。'))}
  $('commandLibrary').onclick=()=>{renderCommands();$('commandsDialog').showModal()};$('closeCommands').onclick=()=>$('commandsDialog').close();$('commandForm').onsubmit=async e=>{e.preventDefault();try{await request('commands',{Commands:[...commands,{Name:$('commandName').value,Text:$('commandText').value}]});await load();renderCommands();$('commandForm').reset();copy($('commandMessage'),'常用命令已加密保存')}catch(e){showError($('commandMessage'),e.message)}};
  $('serverHelp').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();
+ window.hamsterRemoteLogoutBlocker=()=>editorDirty?'unsaved':null;
  window.addEventListener('beforeunload',e=>{if(editorDirty){e.preventDefault();e.returnValue=''}});window.addEventListener('pagehide',()=>{for(const s of sessions.values()){s.closing=true;s.abort.abort()}upload?.xhr.abort()});
 
  let menuSession=null,menuSelection='';
@@ -315,5 +329,16 @@
  $('forwardTerminal').onclick=run(async()=>{forwardSession=current();if(!forwardSession||forwardSession.ended)throw Error('请先连接服务器');if(forwardSession.local)throw Error('端口转发仅用于 SSH 连接');await renderForwards();$('sshForwardDialog').showModal()});$('sshForwardClose').onclick=()=>$('sshForwardDialog').close();$('sshForwardAdd').onclick=async()=>{try{await request('forward-add',{ID:forwardSession.id,Forward:{Kind:$('sshForwardKind').value,ListenPort:Number($('sshForwardListen').value),TargetHost:$('sshForwardHost').value,TargetPort:Number($('sshForwardPort').value)}});await renderForwards();copy($('sshForwardMessage'),'转发已开启，仅监听回环地址')}catch(e){showError($('sshForwardMessage'),e.message)}};
  $('autoLogTerminal').onclick=run(async()=>{const s=current();if(!s)throw Error('请先连接服务器');const enabled=!s.autoLogging;if(enabled&&!await ask({title:'启用自动日志',text:'终端输出可能包含敏感数据。日志以明文写入工具箱数据目录 ssh-logs，单文件 10 MB，最多 4 个文件；不会记录未回显的键盘输入。',accept:'启用日志'}))return;await request('logging',{ID:s.id,Enabled:enabled});s.autoLogging=enabled;$('autoLogTerminal').setAttribute('aria-pressed',String(enabled));note(enabled?'自动日志已开启':'自动日志已关闭')});
 
- load(true).catch(noteError);
+ // An Explorer handoff opens a form only, even with saved credentials or background sessions.
+ async function start(){
+  await load(!sftpTarget);
+  if(!sftpTarget)return;
+  params.delete('sftp');
+  history.replaceState(history.state,'',location.pathname+'?'+params+location.hash);
+  if(sftpTarget==='new')return showProfile();
+  const profile=profiles.find(p=>p.ID===sftpTarget);
+  if(!profile){sftpTarget='';note('服务器已不存在，请刷新列表',true);return}
+  await openConnection(profile,true);
+ }
+ start().catch(noteError);
 })();

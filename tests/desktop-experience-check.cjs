@@ -43,7 +43,25 @@ async function main(){
  const workspace={tabs:{active:'a',tabs:[{id:'a',path:root,root:'',view:'photos',sort:'created',recursive:true}]},editorPaths:[file,file],activeEditorPath:file,editorOpen:true,password:'secret',body:'private note'};
  const cleaned=cleanWorkspace(workspace);assert(!JSON.stringify(cleaned).includes('secret'));assert.equal(cleaned.editorPaths.length,1);assert.equal(cleaned.tabs.tabs[0].view,'photos');assert.equal(cleaned.tabs.tabs[0].sort,'created');assert.equal(cleaned.tabs.tabs[0].recursive,true);experience.seed(second,workspace);
  const bootstrap=event(second);events.get('hamster:desktop-bootstrap')(bootstrap);assert.equal(bootstrap.returnValue.workspace.editorPaths[0],file);
- await call(second,'workspace',workspace);const updatedBootstrap=event(second);events.get('hamster:desktop-bootstrap')(updatedBootstrap);assert.equal(updatedBootstrap.returnValue.workspace.editorPaths[0],file,'reload uses current workspace');second.webContents.executeJavaScript=async script=>{assert(script.includes('capture()'));return{...workspace,activeEditorPath:file}};await experience.captureAll();experience.freeze();const persisted=fs.readFileSync(path.join(root,'workspace.json'),'utf8');assert(!persisted.includes(token));assert(!persisted.includes('private note'));assert(!persisted.includes('secret'));
+ const bin={id:'bin',bin:true,root:'',path:'',search:'',recursive:false,sort:'name',order:'asc',view:'grid',offset:0,scroll:0};
+ const withBin={...workspace,tabs:{active:bin.id,tabs:[...workspace.tabs.tabs,{...bin,items:['private bin name'],selection:['private bin path']}]}};
+ const savedTabs=cleanWorkspace(withBin).tabs;
+ assert.deepEqual(savedTabs.tabs,[cleaned.tabs.tabs[0],bin]);
+ assert.equal(savedTabs.active,bin.id);
+ const cleanTabs=tabs=>cleanWorkspace({tabs:{tabs}}).tabs.tabs;
+ assert.deepEqual(cleanTabs([bin,{...bin,id:'second'}]),[bin]);
+ for(const invalid of [{root:'share'},{path:root},{search:'private'},{recursive:true},{offset:1},{scroll:3}]){
+  assert.deepEqual(cleanTabs([{...bin,...invalid}]),[],'invalid bin navigation must be rejected');
+ }
+ assert.deepEqual(cleanTabs([{...bin,view:'details',sort:'DeletedAt',order:'invalid'}]),[bin]);
+ await call(second,'workspace',withBin);
+ const updatedBootstrap=event(second);events.get('hamster:desktop-bootstrap')(updatedBootstrap);
+ assert.equal(updatedBootstrap.returnValue.workspace.editorPaths[0],file,'reload uses current workspace');
+ assert.deepEqual(updatedBootstrap.returnValue.workspace.tabs,savedTabs);
+ second.webContents.executeJavaScript=async script=>{assert(script.includes('capture()'));return{...withBin,activeEditorPath:file}};
+ await experience.captureAll();experience.freeze();
+ const persisted=fs.readFileSync(path.join(root,'workspace.json'),'utf8');
+ assert(!persisted.includes(token));assert(!persisted.includes('private note'));assert(!persisted.includes('secret'));assert(!persisted.includes('private bin'));
  experience.unfreeze();second.emit('hide');assert(second.messages.some(m=>m.value.action==='background'));second.emit('show');assert(second.messages.some(m=>m.value.action==='foreground'));
  state={Completed:[{TaskID:'old',Tool:'image',Status:'finished',Result:{Success:1}}]};await experience.start();assert.equal(notices.length,0,'old completions must not replay');
  state={Tasks:[{TaskID:'a',Tool:'image',Status:'running',Done:25,Total:100},{TaskID:'b',Tool:'video',Status:'running',Done:0,Total:1,Operation:{PercentKnown:true,Percent:50}}]};await experience.start();assert.equal(first.progress,25.5/101);
@@ -59,6 +77,7 @@ async function main(){
  // Legacy multi-window records restore only one window unless explicitly opted in.
  const defaultRestored=createExperience(options);assert.equal(defaultRestored.restoreEntries().length,1);defaultRestored.stop();
  second.emit('focus');await experience.captureAll();experience.freeze();experience.unfreeze();const activeRestored=createExperience(options);const activeEntry=activeRestored.restoreEntries();assert.equal(activeEntry.length,1);assert.equal(new URL(activeEntry[0].url).pathname,'/files/');assert.equal(activeEntry[0].state.editorPaths[0],file);activeRestored.stop();
+ assert.deepEqual(activeEntry[0].state.tabs,savedTabs,'restore the active bin without storing its contents');
  experience.saveSettings({restoreWindows:true});
  experience.freeze();experience.stop();const reopened=createExperience({...options,launch:()=>({...launch,url:origin+'/?session='+'c'.repeat(48)})});const entries=reopened.restoreEntries();assert.equal(entries.length,2);assert(entries.every(e=>!e.url.includes(token)));assert.equal(entries[1].state.editorPaths[0],file);assert.equal(reopened.settings.zoom,100);assert.equal(reopened.bounds({x:1400,y:100,width:900,height:700}).x,1400);
  reopened.saveSettings({restoreWorkspace:false});assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'workspace.json'))),[]);assert.deepEqual(reopened.restoreEntries(),[]);reopened.stop();

@@ -94,6 +94,21 @@ func numberingParser(c Config) (numberParser, error) {
 	if c.NumberStyle != "custom" {
 		return fallback, nil
 	}
+	parsers, err := customNumberPatterns(c)
+	if err != nil {
+		return nil, err
+	}
+	return func(s string) (string, int, int, string, bool) {
+		if prefix, digits, _, ok := matchCustomNumber(parsers, s); ok {
+			if n, err := strconv.Atoi(digits); err == nil {
+				return prefix, n, len(digits), "custom", true
+			}
+		}
+		return fallback(s)
+	}, nil
+}
+
+func customNumberPatterns(c Config) ([]*regexp.Regexp, error) {
 	template := c.NumberTemplate
 	nameCount := strings.Count(template, "{name}")
 	if nameCount > 1 || strings.Count(template, "{number}") != 1 {
@@ -130,30 +145,27 @@ func numberingParser(c Config) (numberParser, error) {
 		}
 		pattern = strings.ReplaceAll(pattern, regexp.QuoteMeta("{name}"), capture)
 		pattern = strings.ReplaceAll(pattern, regexp.QuoteMeta("{number}"), `(?P<number>[0-9]+)`)
-		re, e := regexp.Compile("(?i)^" + pattern + `(?:\s.*)?$`)
+		re, e := regexp.Compile("(?i)^" + pattern + `(?P<tail>\s.*)?$`)
 		if e != nil {
 			return nil, e
 		}
 		parsers = append(parsers, re)
 	}
-	return func(s string) (string, int, int, string, bool) {
-		for _, re := range parsers {
-			m := re.FindStringSubmatch(s)
-			if m == nil {
-				continue
-			}
-			prefix := ""
-			if at := re.SubexpIndex("name"); at >= 0 {
-				prefix = m[at]
-			}
-			digits := m[re.SubexpIndex("number")]
-			n, e := strconv.Atoi(digits)
-			if e == nil {
-				return prefix, n, len(digits), "custom", true
-			}
+	return parsers, nil
+}
+
+func matchCustomNumber(parsers []*regexp.Regexp, s string) (prefix, digits, tail string, ok bool) {
+	for _, re := range parsers {
+		m := re.FindStringSubmatch(s)
+		if m == nil {
+			continue
 		}
-		return fallback(s)
-	}, nil
+		if at := re.SubexpIndex("name"); at >= 0 {
+			prefix = m[at]
+		}
+		return prefix, m[re.SubexpIndex("number")], m[re.SubexpIndex("tail")], true
+	}
+	return "", "", "", false
 }
 
 func formatNumberedName(c Config, n int) string {
@@ -309,13 +321,16 @@ func validateNumberConfig(c Config) error {
 	if _, e := numberingParser(c); e != nil {
 		return e
 	}
-	if c.NumberOrder != "name" && c.NumberOrder != "modified" {
+	if c.NumberOrder != "name" && c.NumberOrder != "modified" && c.NumberOrder != "existing" {
 		return fmt.Errorf("请选择有效的编号顺序")
 	}
 	return nil
 }
 
 func buildNumberPlan(ctx context.Context, c Config, log func(string)) (*Plan, error) {
+	if c.NumberOrder == "existing" {
+		return buildRenumberPlan(ctx, c, log)
+	}
 	parse, e := numberingParser(c)
 	if e != nil {
 		return nil, e

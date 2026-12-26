@@ -5,7 +5,7 @@ const toolboxAttribute = window.hamsterPresentation?.setAttribute || ((node, nam
 const tools = [
   ['format', '目录统计命名', '按图片、视频、音频数量与总大小，统一目录名称。'],
   ['rename', '批量重命名', '批量替换名称、添加前后缀，支持正则表达式。'],
-  ['number', '目录批量编号', '给新增资源目录连续编号，可指定起始值或接着已有编号继续。'],
+  ['number', '目录批量编号', '给新目录续号，或按旧编号顺序重新编号。'],
   ['describe', '媒体信息命名', '把音视频的分辨率、时长和体积添加到文件名。'],
   ['exif', '清理元数据', '清理图片和视频中的标题、注释、作者等元数据，保留原文件。'],
   ['pdf', 'PDF 图册索引', '每个直接子目录生成一页：中文目录名称 + 首张可读取的图片。'],
@@ -273,7 +273,7 @@ function updateActions() {
   $('browse').disabled = locked;
   $('autoDetect').disabled = $('checkDependencies').disabled = locked || checking;
   toolboxCopy($('checkDependencies'),checking?'正在检查…':'检查是否可用');
-  $('detectNumbering').disabled = locked;
+  $('detectNumbering').disabled = locked || $('NumberOrder').value === 'existing';
   toolboxCopy($('detectNumbering'),detectingNumbering ? '正在读取…' : '识别并续号');
 }
 const taskDetail = (message, values) => () => window.hamsterPresentation?.text(message, values) ?? toolboxInterpolate(message, values);
@@ -515,6 +515,9 @@ function updateRenameMode() {
 }
 function updateNumberSample() {
   if (tool !== 'number') return;
+  const existing = $('NumberOrder').value === 'existing';
+  $('renumberHint').hidden = !existing;
+  $('detectNumbering').hidden = $('numberInfo').hidden = $('numberContinueHint').hidden = existing;
   $('numberTemplateOption').hidden = $('NumberStyle').value !== 'custom';
   const name = $('NumberName').value.trim();
   const width = Math.min(9, Math.max(1, Number($('NumberDigits').value) || 3));
@@ -617,7 +620,7 @@ async function selectTool(id, initial = false) {
     const deps = await api('dependencies', { Config: active, Verify: false }); renderDependencies(deps);
     if (id === 'number') {
       toolboxCopy($('numberInfo'),'仅处理直接子目录。选择“仅编号”即可添加 029 - 这样的前缀，无需名称；已有编号会自动跳过。');
-      if (!workspaces[id] && $('Root').value.trim()) await detectNumbering(false);
+      if (!workspaces[id] && $('NumberOrder').value !== 'existing' && $('Root').value.trim()) await detectNumbering(false);
       updateNumberSample();
     }
     await queueSave(config());
@@ -872,6 +875,7 @@ $('download').onclick = async () => {
 };
 function previewNote(message) {
   const text=(source,values)=>window.hamsterPresentation?.text(source,values)||toolboxInterpolate(source,values);
+  if (/^编号 \d+$/.test(message)) return text('编号 {number}',{number:message.slice(3)});
   if (!message.startsWith('每项独立打包 · ') && !message.startsWith('7-Zip 解压 · ')) return text(message);
   return message.split(' · ').map(part=>{
     let match;
@@ -1135,6 +1139,7 @@ async function poll() {
     else if(sameTool&&state.Status==='ready'&&!matchesTask&&!lastActionError)showMessage(secretPlan?'此预览来自其他页面或刷新前。请核对密码并重新扫描后再执行。':'此工具的预览已在其他页面更新，请重新扫描后再执行。',true);
     if (matchingConfig && !lastActionError) {
       if (state.Status === 'scanning') showMessage('正在扫描目录，请稍候…');
+      else if (state.Status === 'ready' && state.Total === 0 && tool === 'number' && $('NumberOrder').value === 'existing') showMessage('没有需要重排的目录。请检查旧编号格式、起始编号和筛选条件。');
       else if (state.Status === 'ready') showMessage(state.Total === 0 ? ({number:'扫描完成，没有待编号目录。请检查直接子目录是否已符合所选编号格式，或调整筛选条件。',video:'扫描完成，没有符合条件的视频。请检查目录、包含子目录开关，以及高级设置的体积和原码率筛选；两个门槛设为 0 可取消这两项筛选。',image:'扫描完成，没有选定格式的待压缩图片。请检查目录、包含子目录开关和处理哪些格式。'})[tool]||'扫描完成，没有需要修改的项目。请核对目录、筛选条件与工具设置。' : '扫描完成：可执行 {actionable} 项，冲突 {conflicts} 项。请查看下方预览。',false,{actionable:state.Actionable,conflicts:state.Conflicts});
       else if (state.Status === 'error') showMessage('扫描失败：{error}',true,{error:taskDetail(state.Error||'任务失败')});
       else if (state.Status === 'cancelled') showMessage('任务已取消。');

@@ -47,3 +47,31 @@
  for(const id of ['jobs','libraryCards']){const container=document.getElementById(id);if(container)observer.observe(container,{childList:true,subtree:true})}
  window.toolboxActions={decorate:watch,icon};
 })();
+
+// The caller formats the message (which may include private user data).
+// Closing the dialog in any way other than pressing Accept means cancellation.
+window.hamsterConfirm=function(message,{confirmText='确认',danger=false}={}){
+ if(document.getElementById('toolboxConfirmDialog'))return Promise.resolve(false);
+ const dialog=document.createElement('dialog'),prompt=document.createElement('p'),actions=document.createElement('div');
+ dialog.id='toolboxConfirmDialog';dialog.setAttribute('role','alertdialog');
+ prompt.id='toolboxConfirmMessage';prompt.textContent=message;
+ dialog.setAttribute('aria-labelledby',prompt.id);
+ function button(id,text){
+  const node=document.createElement('button');
+  node.type='button';node.id=id;node.textContent=window.hamsterPresentation?.text(text)||text;
+  actions.append(node);
+  return node;
+ }
+ const cancel=button('toolboxConfirmCancel','取消'),accept=button('toolboxConfirmAccept',confirmText);
+ cancel.autofocus=true;
+ accept.className=danger?'danger':'primary';
+ dialog.append(prompt,actions);document.body.append(dialog);
+ return new Promise(resolve=>{
+  let accepted=false;
+  cancel.onclick=()=>dialog.close();
+  accept.onclick=()=>{if(dialog.open){accepted=true;dialog.close()}};
+  dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted)},{once:true});
+  dialog.showModal();
+  if(prompt.scrollHeight>prompt.clientHeight)prompt.tabIndex=0;
+ });
+};

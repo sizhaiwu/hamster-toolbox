@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 func validUILanguage(value string) bool {
@@ -34,10 +35,14 @@ func validUIFont(value string) bool {
 // Seed presentation before the first paint. Only validated display choices
 // leave the preferences file, including on anonymous sign-in pages.
 func workspacePresentationHTML(dataDir string, page []byte) []byte {
-	var prefs struct{ UILanguage, UITheme, UIAccent, UIFont string }
+	var prefs struct {
+		UILanguage, UITheme, UIAccent, UIFont string
+		FontScale                             int
+	}
 	if data, err := os.ReadFile(filepath.Join(dataDir, "settings.json")); err == nil {
 		if json.Unmarshal(data, &prefs) != nil {
 			prefs.UILanguage, prefs.UITheme, prefs.UIAccent, prefs.UIFont = "", "", "", ""
+			prefs.FontScale = 0
 		}
 	}
 	if !validUILanguage(prefs.UILanguage) {
@@ -52,8 +57,11 @@ func workspacePresentationHTML(dataDir string, page []byte) []byte {
 	if !validUIFont(prefs.UIFont) {
 		prefs.UIFont = "default"
 	}
+	if prefs.FontScale != 110 && prefs.FontScale != 125 {
+		prefs.FontScale = 100
+	}
 	attrs := `<html lang="zh-CN" data-ui-language="` + prefs.UILanguage + `" data-ui-theme-mode="` + prefs.UITheme +
-		`" data-ui-accent="` + prefs.UIAccent + `" data-ui-font="` + prefs.UIFont + `"`
+		`" data-ui-accent="` + prefs.UIAccent + `" data-ui-font="` + prefs.UIFont + `" data-ui-font-scale="` + strconv.Itoa(prefs.FontScale) + `"`
 	page = bytes.Replace(page, []byte(`<html lang="zh-CN"`), []byte(attrs), 1)
 	presentation := `<link rel="stylesheet" href="/ui-presentation.css">`
 	if prefs.UILanguage != "zh-CN" {

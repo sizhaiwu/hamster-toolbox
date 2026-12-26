@@ -25,3 +25,26 @@ body.local-terminal-active #filePane{display:none}
 #openLocalTerminal{width:100%}
 
 body.workspace-terminal #message{position:fixed;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);margin:0;max-width:min(520px,calc(100vw - 32px));max-height:45dvh;text-align:center;pointer-events:none;width:max-content;overflow:auto;background:rgba(0,0,0,.78);color:#fff;border:0;border-radius:3px;padding:12px 24px;min-width:120px;font-size:14px;font-weight:400;line-height:24px;box-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Keep intrinsic input widths and long host names inside the dialog. */
+dialog :is(.two,.host-fields)>*,dialog .secret-row input,.dialog-head>div{min-width:0}
+dialog :is(.two,.host-fields) :is(input,select),dialog select{max-width:100%}
+.dialog-head h2,.dialog-head small,#decisionDetail{overflow-wrap:anywhere}
+.dialog-actions,.file-actions{flex-wrap:wrap}
+#welcome{overflow-y:auto}
+@media(max-width:520px){
+  .two,.host-fields{grid-template-columns:minmax(0,1fr);gap:0}
+  dialog :is(.two,.host-fields)>label{margin-block:7px}
+  header{flex-wrap:wrap}
+  .head-actions{max-width:100%;flex:1 1 auto;justify-content:space-between}
+  .head-actions button{flex:1}
+}
+@media(max-height:640px){
+  /* A short landscape window cannot fit the fixed controls above both lists. */
+  #serverSidebar,#filePane{overflow-y:auto;overscroll-behavior:contain}
+  #serverSidebar>*,#filePane>*{flex-shrink:0}
+  #serverList,#remoteFiles{flex:1 0 auto;overflow:visible}
+  #welcome{padding-block:10px}
+  #welcome .welcome-symbol{font-size:32px}
+  #welcome h2{margin-block:8px}
+}

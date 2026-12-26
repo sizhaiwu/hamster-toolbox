@@ -171,31 +171,282 @@ function copySelectedResources(action){
  resourceClipboard={action,root,items:items.map(x=>({...x}))};syncResourceClipboard();say(action==='move'?'已剪切 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。':'已复制 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。',false,false,{count:items.length})
 }
 function openTransferPicker(action){transferAction=action;setExplorerCopy($('moveDialog').querySelector('h2'),action==='copy'?'选择复制目标文件夹':'选择移动目标文件夹');setExplorerCopy($('moveSave'),action==='copy'?'复制到这里':'移动到这里');$('moveDialog').showModal();browseMove(path)}
-function chooseTransferConflict(item){
+const fileUndo=[],fileRedo=[];
+function rememberFileChange(tokens){
+  if(!local||!tokens.length)return;
+  fileRedo.length=0;fileUndo.push(tokens);
+  if(fileUndo.length>40)fileUndo.shift();
+}
+function updateFileHistory(){
+  for(const [id,stack] of [['undoFile',fileUndo],['redoFile',fileRedo]]){
+    $(id).hidden=!local;
+    $(id).disabled=mutating||loading||!stack.length;
+  }
+}
+// Keep only the last interrupted operation in this tab. Large lists use a
+// single read-only field, never thousands of interactive DOM nodes.
+let lastTransferDetails=null;
+function saveTransferDetails(done,pending,skipped=[],backups=[]){
+  lastTransferDetails={done,pending,skipped,backups};
+  $('lastTransferDetails').hidden=false;
+}
+function showTransferDetails(){
+  if(!lastTransferDetails)return;
+  const {done,pending,skipped,backups}=lastTransferDetails;
+  $('moreActions').open=false;
+  const dialog=document.createElement('dialog'),heading=document.createElement('h2');
+  dialog.className='transfer-details explorer-dialog';
+  setExplorerCopy(heading,'上次中断的传输');
+  explorerCopyAttribute(dialog,'aria-label','上次中断的传输');
+  const groups=document.createElement('div'),paths=document.createElement('textarea');
+  groups.className='transfer-groups';paths.readOnly=true;paths.spellcheck=false;paths.translate=false;
+  for(const [label,entries] of [['未完成或需核对（{count}）',pending],['已完成（{count}）',done],['已跳过（{count}）',skipped],['备份位置（{count}）',backups]]){
+    if(!entries.length)continue;
+    const values={count:entries.length};
+    const action=explorerAction(label,()=>{
+      for(const tab of groups.children)tab.setAttribute('aria-pressed',String(tab===action));
+      explorerCopyAttribute(paths,'aria-label',label,values);
+      paths.value=entries.join('\n');paths.scrollTop=0;
+    },'',values);
+    groups.append(action);
+  }
+  const actions=document.createElement('div');actions.className='dialog-actions';
+  actions.append(explorerAction('关闭',()=>dialog.close()));
+  dialog.append(heading,groups,paths,actions);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);groups.firstElementChild?.click();dialog.showModal();
+}
+function transferErrorText(error){
+  const text=String(error||'');
+  for(const label of ['副本已保存，源文件未全部移除，请核对：{error}','源目录已变化，保留源文件：{error}','替换失败，原文件保留在备份目录：{error}']){
+    const prefix=label.slice(0,label.indexOf('{error}'));
+    if(text.startsWith(prefix))return explorerText(label,{error:()=>transferErrorText(text.slice(prefix.length))});
+  }
+  const backup=/^原文件仍在备份目录 (.+?): (.+)$/.exec(text);
+  if(backup)return explorerText('原文件仍在备份目录 {path}: {error}',{path:backup[1],error:()=>explorerText(backup[2])});
+  if(/Failed to fetch|NetworkError|Load failed/i.test(text))return explorerText('网络连接失败');
+  return explorerText(text);
+}
+async function replayFiles(redo){
+  const source=redo?fileRedo:fileUndo,target=redo?fileUndo:fileRedo;
+  if(!local||mutating||loading||!source.length)return;
+  closeContextMenu();mutating=true;actions();
+  const tokens=source.at(-1);
+  let failure='',completed=0;
+  try{
+    if(tokens.length===1){
+      await api('file-history',{ID:tokens[0],Redo:redo});
+      completed=1;
+    }else{
+      const result=await api('file-history',{IDs:[...tokens].reverse(),Redo:redo,Apply:true});
+      completed=result.Completed||0;
+      if(!result.OK)failure=result.Error||'文件操作记录已过期';
+    }
+  }catch(error){
+    failure=error.message;
+    // An expired group has made no changes and cannot be retried.
+    if(error.status===409)tokens.length=0;
+  }finally{
+    if(completed)target.push(tokens.splice(-completed).reverse());
+    if(!tokens.length)source.pop();
+    mutating=false;
+    if(failure)await refreshAfterOperation('{error}',{error:()=>transferErrorText(failure)},{page:offset},true);
+    else await refreshAfterOperation(redo?'已重做文件操作':'已撤销文件操作',{},{page:offset});
+    actions();
+  }
+}
+let cancelRequested=false;
+async function cancelTransfer(){
+  if(!activeTransferID){
+    transferController?.abort();uploadRequest?.abort();return;
+  }
+  const id=activeTransferID;
+  if(cancelRequested)return;
+  cancelRequested=true;
+  $('cancelUpload').disabled=$('pauseTransfer').disabled=true;
+  say('正在取消传输，正在核对已完成的项目…');
+  // Keep the response stream alive for the committed paths and undo token.
+  try{await api('transfer-control',{ID:id,Cancel:true})}
+  catch(e){
+    if(id!==activeTransferID)return;
+    if(e.status===404)return;
+    cancelRequested=false;
+    $('cancelUpload').disabled=$('pauseTransfer').disabled=false;
+    say(e.message,true);
+  }
+}
+let activeTransferID='',pausedTransfer=false;
+function clearTransferPause(){
+  cancelRequested=false;
+  $('cancelUpload').disabled=false;
+  activeTransferID='';
+  pausedTransfer=false;
+  $('pauseTransfer').hidden=true;
+  $('pauseTransfer').disabled=false;
+  setExplorerCopy($('pauseTransfer'),'暂停传输');
+}
+async function toggleTransferPause(){
+  const id=activeTransferID,button=$('pauseTransfer'),pause=!pausedTransfer;
+  if(!id||button.disabled)return;
+  button.disabled=true;
+  try{
+    await api('transfer-control',{ID:id,Paused:pause});
+    if(id!==activeTransferID||cancelRequested)return;
+    pausedTransfer=pause;
+    say(pause?'传输已暂停':'正在继续传输…');
+    setExplorerCopy(button,pause?'继续传输':'暂停传输');
+  }catch(error){if(id===activeTransferID&&error.status!==404)say(error.message,true)}
+  finally{if(id===activeTransferID&&!cancelRequested)button.disabled=false}
+}
+function chooseTransferConflict(item,other,action){
  return new Promise(resolve=>{
-  const dialog=document.createElement('dialog');dialog.className='transfer-conflict-dialog';dialog.setAttribute('aria-label','目标存在同名项目');
+  const dialog=document.createElement('dialog');dialog.className='transfer-conflict-dialog explorer-dialog';explorerCopyAttribute(dialog,'aria-label','目标存在同名项目');
   const heading=document.createElement('h2');setExplorerCopy(heading,'目标存在同名项目');const name=document.createElement('p');name.textContent=item.Name;
   const label=document.createElement('label');setExplorerCopy(label,'如何处理？');const select=document.createElement('select');select.id='transferConflictPolicy';explorerCopyAttribute(select,'aria-label','同名处理方式');
-  for(const [value,text]of [['rename','保留两份（自动改名）'],['skip','合并目录，跳过同名文件'],['overwrite','合并目录，替换同名文件并备份原文件']]){const option=document.createElement('option');option.value=value;setExplorerCopy(option,text);select.append(option)}
-  label.append(select);const hint=document.createElement('p');hint.className='hint';setExplorerCopy(hint,'只处理源目录中存在的文件，目标独有文件保留。替换前校验新副本，原文件保存在目标旁的 .toolbox-replaced-… 目录。此选择用于本次剩余传输中的同名项目。');
-  let choice=null;const actions=document.createElement('div');actions.className='dialog-actions';actions.append(explorerAction('取消',()=>dialog.close()),explorerAction('继续',()=>{choice=select.value;dialog.close()},'primary'));
-  dialog.append(heading,name,label,hint,actions);dialog.addEventListener('close',()=>{dialog.remove();resolve(choice)},{once:true});document.body.append(dialog);dialog.showModal();
+  const bothDirs=item.Dir&&other.Dir!==false;
+  const mismatch=typeof other.Dir==='boolean'&&!!item.Dir!==other.Dir;
+  const options=[['rename','保留两份（自动改名）'],['skip',bothDirs?'合并目录，跳过同名文件':'跳过']];
+  if(!other.Same&&!mismatch)options.push(['overwrite',bothDirs?'合并目录，替换同名文件并备份原文件':'替换并备份原文件']);
+  if(other.Same&&action==='move')options.shift();
+  for(const [value,text]of options){const option=document.createElement('option');option.value=value;setExplorerCopy(option,text);select.append(option)}
+  label.append(select);
+  dialog.append(heading,name);
+  if(!item.Dir&&other.Dir===false){
+    for(const [key,entry]of [['源文件：{size} · {date}',item],['目标文件：{size} · {date}',other]]){
+      dialog.append(explorerMessage(key,{size:bytes(entry.Size),date:new Date(entry.Modified).toLocaleString()}),document.createElement('br'));
+    }
+  }
+  const apply=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.id='applyTransferPolicy';
+  apply.className='transfer-apply';apply.append(box,explorerMessage('对后续同类冲突使用相同选择'));
+  const hint=document.createElement('p');hint.className='hint';setExplorerCopy(hint,'替换前会校验副本，原文件保存在目标旁的 .toolbox-replaced-… 目录中。');
+  let choice=null;const actions=document.createElement('div');actions.className='dialog-actions';actions.append(explorerAction('取消',()=>dialog.close()),explorerAction('继续',()=>{choice={policy:select.value,apply:box.checked};dialog.close()},'primary'));
+  dialog.append(label,apply);if(options.some(([key])=>key==='overwrite'))dialog.append(hint);
+  dialog.append(actions);dialog.addEventListener('close',()=>{dialog.remove();resolve(choice)},{once:true});document.body.append(dialog);dialog.showModal();
  });
 }
-async function streamTransfer(item,target,action,requestRoot,signal,conflict=''){
- const response=await fetch(endpoint('api/transfer',{},requestRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify({Action:action,Path:item.Path,Target:target,Version:item.Version,Conflict:conflict}),signal});
- if(response.status===409&&!conflict){const error=Error('目标存在同名项目');error.conflict=true;throw error}
+async function streamTransfer(item,target,action,requestRoot,signal,conflict='',expected='',batch=null){
+ const body=batch?{Target:target,Items:batch.files.map(({Path,Version})=>({Path,Version}))}:{Action:action,Path:item.Path,Target:target,Version:item.Version,Conflict:conflict,Expected:expected};
+ const response=await fetch(endpoint(batch?'api/transfer-batch':'api/transfer',{},requestRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify(body),signal});
+ if(response.status===409&&!conflict){
+   if(batch)return null;
+   const error=Error('目标存在同名项目');error.conflict=true;error.other=response.json?await response.json():{};throw error;
+ }
  if(!response.ok)throw Error((await response.text()).trim());const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
- let result={};const consume=line=>{if(!line.trim())return;const data=JSON.parse(line);if(data.Error)throw Error(data.Error);if(data.Total>0){$('uploadBar').value=data.Done/data.Total*100;if(data.Done===data.Total&&!data.Finished)say('正在校验副本：{name}；校验成功后才发布并处理源文件。',false,false,{name:item.Name})}if(data.Finished){finished=true;result=data}};
- try{while(true){const {value,done}=await reader.read();pending+=decoder.decode(value||new Uint8Array(),{stream:!done});const lines=pending.split('\n');pending=lines.pop();for(const line of lines)consume(line);if(done)break}if(pending)consume(pending);if(!finished)throw Error('传输未完成，请核对目标目录。');return result}finally{if(!finished)await reader.cancel?.().catch(()=>{});reader.releaseLock()}
+ let result={};
+ const consume=line=>{
+   if(!line.trim())return;
+   const data=JSON.parse(line);
+   if(data.Error&&!data.Finished)throw Error(data.Error);
+   if(data.Control){activeTransferID=data.Control;$('pauseTransfer').hidden=false}
+   if(data.Finished){finished=true;result=data;return}
+   if(pausedTransfer||cancelRequested)return;
+   if(batch&&Number.isInteger(data.Copied)){
+     say('正在复制：{name} · {index}/{total}',false,false,{name:batch.files[Math.min(data.Copied,batch.files.length-1)].Name,index:batch.start+data.Copied,total:batch.total});
+   }
+   if(data.Total>0){
+     const percent=Math.min(100,Math.floor(data.Done/data.Total*100));
+     $('uploadBar').value=percent;
+     if(data.Phase==='verify'||data.Phase==='cleanup'){
+       say(data.Phase==='verify'?'正在校验副本：{name} · {percent}%':'正在核对并清理源文件：{name} · {percent}%',false,false,{name:item.Name,percent});
+     }else if(!batch&&data.Done===data.Total&&!data.Phase){
+       say('正在校验副本：{name}；校验成功后才发布并处理源文件。',false,false,{name:item.Name});
+     }else if(!batch&&data.Phase==='copy'&&percent<100){
+       say(action==='copy'?'正在复制：{name} · {percent}%':'正在移动：{name} · {percent}%',false,false,{name:item.Name,percent});
+     }
+   }
+ };
+ try{while(true){const {value,done}=await reader.read();pending+=decoder.decode(value||new Uint8Array(),{stream:!done});const lines=pending.split('\n');pending=lines.pop();for(const line of lines)consume(line);if(done)break}if(pending)consume(pending);if(!finished)throw Error('传输未完成，请核对目标目录。');return result}
+ finally{
+  if(cancelRequested&&transferController?.signal===signal)transferController.abort();
+  clearTransferPause();if(!finished)await reader.cancel?.().catch(()=>{});reader.releaseLock();
+ }
 }
 async function transferResources(items,target,action,requestRoot=root,clipboard=null){
- if(mutating||!items.length)return;mutating=true;transferController=new AbortController();actions();$('uploadProgress').hidden=false;let completed=0,message='',values={},bad=false,conflict='',skipped=0;const backups=[];
- try{for(const item of items){say(action==='copy'?'正在复制：{name} · {index}/{total}':'正在移动：{name} · {index}/{total}',false,false,{name:item.Name,index:completed+1,total:items.length});$('uploadBar').value=0;let result;
-  try{result=await streamTransfer(item,join(target,item.Name),action,requestRoot,transferController.signal,conflict)}catch(e){if(!e.conflict)throw e;conflict=await chooseTransferConflict(item);if(!conflict)throw new DOMException('cancelled','AbortError');result=await streamTransfer(item,join(target,item.Name),action,requestRoot,transferController.signal,conflict)}
-  if(result.Backup)backups.push(result.Backup);skipped+=result.Skipped||0;completed++}message='传输完成：{count} 项{skip}{backup}';values={count:completed,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；原文件备份：{paths}',{paths:backups.join('；')}):''};if(clipboard?.action==='move'&&clipboard===resourceClipboard&&!skipped)resourceClipboard=null}
- catch(e){message='传输未全部完成：已完成 {count} 项；{error}';values={count:completed,error:()=>explorerText(e.name==='AbortError'?'已取消，已完成的副本保留。':e.message)};bad=true}
- finally{mutating=false;transferController=null;$('uploadProgress').hidden=true;await navigate(path,{remember:false,page:offset,force:true});say(message,bad,false,values);actions()}
+ if(mutating||!items.length)return;
+ mutating=true;transferController=new AbortController();actions();$('uploadProgress').hidden=false;
+ const {signal}=transferController,policies=new Map(),backups=[],tokens=[];
+ let completed=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false;
+ const donePaths=[],pendingPaths=[],skippedPaths=[];
+ function rememberResult(result){
+   if(result.History)tokens.push(result.History);
+   if(result.HistoryUnavailable)historyUnavailable=true;
+   if(result.Backup)backups.push(result.Backup);
+   for(const path of result.SkippedPaths||[])skippedPaths.push(path);
+ }
+ try{
+  while(completed<items.length){
+   if(signal.aborted)throw new DOMException('cancelled','AbortError');
+   const item=items[completed];
+   say(action==='copy'?'正在复制：{name} · {index}/{total}':'正在移动：{name} · {index}/{total}',false,false,{name:item.Name,index:completed+1,total:items.length});
+   $('uploadBar').value=0;
+   if(local&&action==='copy'&&completed>=batchUntil&&items.length-completed>=8){
+     const batch=[];
+     for(const entry of items.slice(completed,completed+64)){
+       if(entry.Dir||entry.Size>1048576||entry.Network)break;
+       batch.push(entry);
+     }
+     if(batch.length>=8){
+       batchUntil=completed+batch.length;
+       const result=await streamTransfer(item,target,action,requestRoot,signal,'','',{files:batch,start:completed,total:items.length});
+       if(result){
+         rememberResult(result);
+         if(result.PartialError||result.Cancelled||result.Copied!==batch.length){
+           const done=new Set(result.CompletedPaths||[]);
+           for(const entry of batch)(done.has(entry.Path)?donePaths:pendingPaths).push(entry.Path);
+           resumeAt=batchUntil;
+           if(!pendingPaths.length)completed=batchUntil;
+           throw Error(result.Cancelled?'已取消，已完成的副本保留。':result.PartialError||'传输未完成，请核对目标目录。');
+         }
+         donePaths.push(...batch.map(entry=>entry.Path));
+         completed+=batch.length;
+         continue;
+       }
+     }
+   }
+   const dest=join(target,item.Name);
+   let result;
+   try{result=await streamTransfer(item,dest,action,requestRoot,signal)}
+   catch(e){
+    if(!e.conflict)throw e;
+    const key=[!!item.Dir,!!e.other.Dir,!!e.other.Same].join('/');
+    const choice=policies.get(key)||await chooseTransferConflict(item,e.other,action);
+    if(!choice)throw new DOMException('cancelled','AbortError');
+    if(choice.apply)policies.set(key,choice);
+    result=await streamTransfer(item,dest,action,requestRoot,signal,choice.policy,e.other.Expected);
+   }
+   rememberResult(result);
+   skipped+=result.Skipped||0;
+   if(result.Error||result.Cancelled){
+     for(const path of result.CompletedPaths||[])donePaths.push(path);
+     for(const path of result.PendingPaths||[])pendingPaths.push(path);
+     if(!pendingPaths.length)pendingPaths.push(item.Path);
+     throw Error(result.Cancelled?'已取消，已完成的副本保留。':result.Error);
+   }
+   if(!result.Skipped)donePaths.push(item.Path);
+   else if(!result.SkippedPaths?.length)skippedPaths.push(item.Path);
+   completed++;
+  }
+  message='传输完成：{count} 项{skip}{backup}';values={count:completed,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；原文件备份：{paths}',{paths:backups.join('；')}):''};
+  if(clipboard?.action==='move'&&clipboard===resourceClipboard&&!skipped)resourceClipboard=null;
+ }catch(e){
+  if(!pendingPaths.length)pendingPaths.push(...items.slice(completed).map(item=>item.Path));
+  else pendingPaths.push(...items.slice(resumeAt||completed+1).map(item=>item.Path));
+  message='传输未全部完成：已完成 {count} 项；{error}';
+  values={count:donePaths.length,error:()=>transferErrorText(e.name==='AbortError'?'已取消，已完成的副本保留。':e.message)};
+  bad=true;
+ }finally{
+  const interrupted=bad;
+  if(interrupted)saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups);
+  if(historyUnavailable||tokens.length>2048){
+    const original=message,args=values;
+    message='{result}。本次无法完整撤销，请核对文件。';
+    values={result:()=>explorerText(original,args)};bad=true;
+    // Never offer an apparently complete undo for an incomplete token set.
+    tokens.length=0;fileRedo.length=0;
+  }
+  rememberFileChange(tokens);clearTransferPause();mutating=false;transferController=null;$('uploadProgress').hidden=true;
+  await refreshAfterOperation(message,values,{page:offset},bad,interrupted);actions();
+ }
 }
 function pasteSelectedResources(target=path){
  if(!resourceClipboard){say('请先复制或剪切文件，再点击粘贴。',true);return}
@@ -397,15 +648,36 @@ function initializeExplorerResourceDrag(){
 async function sampleUploadFile(file){const first=new Uint8Array(await file.slice(0,65536).arrayBuffer()),last=new Uint8Array(await file.slice(Math.max(65536,file.size-65536)).arrayBuffer());let binary='';for(const data of [first,last])for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(binary)}
 async function uploadResumableFiles(files,directories=[]){
  if(mutating||!files.length&&!directories.length)return;mutating=true;const folder=path,itemRoot=root;transferController=new AbortController();actions();$('uploadProgress').hidden=false;let completed=0,failed=[];
+ const uploaded=new Set();
+ const uploadError=e=>/Failed to fetch|NetworkError|Load failed/i.test(e.message)?'网络中断，请重新选择相同文件续传':e.message;
  try{for(const directory of directories){await api('upload-init',{Path:folder,RelativePath:directory,Directory:true,Size:0,Sample:''},itemRoot,transferController.signal)}for(const file of files){
   if(transferController.signal.aborted)throw new DOMException('cancelled','AbortError');const relative=uploadRelativePaths.get(file)||file.webkitRelativePath||file.name;say('正在上传 {name} · {index}/{total}',false,false,{name:relative,index:completed+failed.length+1,total:files.length});
   try{const session=await api('upload-init',{Path:folder,RelativePath:relative,Size:file.size,Modified:file.lastModified||0,Sample:await sampleUploadFile(file)},itemRoot,transferController.signal);let offset=session.Offset;if(typeof session.ID!=='string'||!Number.isInteger(offset)||offset<0||offset>file.size)throw Error('上传响应无效，请重新选择文件续传');
    while(offset<file.size){const start=offset,chunk=file.slice(start,Math.min(file.size,start+4*1024*1024));offset=await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadRequest=xhr;xhr.open('POST',endpoint('api/upload-chunk',{id:session.ID,offset:start},itemRoot));xhr.setRequestHeader('X-Hamster-Browser','1');xhr.upload.onprogress=e=>{if(e.lengthComputable)$('uploadBar').value=(start+e.loaded)/Math.max(1,file.size)*100};xhr.onload=()=>{if(xhr.status!==200){reject(Error(xhr.responseText||'本段上传失败'));return}try{resolve(JSON.parse(xhr.responseText).Offset)}catch{reject(Error('上传响应无效'))}};xhr.onerror=()=>reject(Error('网络中断，请重新选择相同文件续传'));xhr.onabort=()=>reject(new DOMException('cancelled','AbortError'));xhr.send(chunk)})}
    const finish=await fetch(endpoint('api/upload-finish',{id:session.ID},itemRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:'{}',signal:transferController.signal});if(!finish.ok)throw Error((await finish.text()).trim());
-   completed++;
-  }catch(e){if(e.name==='AbortError')throw e;failed.push({relative,error:e.message});if(/网络|Failed to fetch|NetworkError/.test(e.message))throw e}
- }}catch(e){if(e.name==='AbortError')failed.push('已取消，断点保留 7 天；重新选择相同文件或文件夹继续。');else failed.push(e.message)}
- finally{mutating=false;uploadRequest=null;transferController=null;$('uploadProgress').hidden=true;$('uploadInput').value='';$('uploadFolderInput').value='';await navigate(folder,{remember:false,force:true});say(failed.length?'上传完成 {done} 项；未完成 {failed} 项：{errors}{more}':'上传完成 {done} 项',Boolean(failed.length),false,{done:completed,failed:failed.length,errors:()=>failed.slice(0,5).map(item=>typeof item==='string'?explorerText(item):item.relative+'：'+explorerText(item.error)).join('；'),more:()=>failed.length>5?explorerText('；其余项目请重新选择后续传'):''});actions()}
+   completed++;uploaded.add(file);
+  }catch(e){
+   if(e.name==='AbortError')throw e;
+   const failure={relative,error:uploadError(e)};
+   if(failure.error.includes('网络')){failed.unshift(failure);break}
+   failed.push(failure);
+  }
+ }}catch(e){failed.unshift(e.name==='AbortError'?'已取消，断点保留 7 天；重新选择相同文件或文件夹继续。':uploadError(e))}
+ finally{
+  mutating=false;uploadRequest=null;transferController=null;$('uploadProgress').hidden=true;$('uploadInput').value='';$('uploadFolderInput').value='';
+  // A cancellation or a lost connection can leave many files unattempted.
+  // The error list explains the interruption, not the number of files left.
+  const values={done:completed,failed:files.length-completed,
+   errors:()=>failed.slice(0,5).map(item=>typeof item==='string'?explorerText(item):item.relative+'：'+explorerText(item.error)).join('；'),
+   more:()=>failed.length>5?explorerText('；其余项目请重新选择后续传'):''};
+  const message=!failed.length?'上传完成 {done} 项':files.length?'上传完成 {done} 项；未完成 {failed} 项：{errors}{more}':'{errors}{more}';
+  if(failed.length){
+    const name=file=>uploadRelativePaths.get(file)||file.webkitRelativePath||file.name;
+    const pending=files.filter(file=>!uploaded.has(file)).map(name);
+    saveTransferDetails([...uploaded].map(name),pending.length?pending:directories);
+  }
+  await refreshAfterOperation(message,values,{},Boolean(failed.length),Boolean(failed.length));actions();
+ }
 }
 function initializeExplorerUpgrades(){
  initializeQuickExtraction();
@@ -414,7 +686,11 @@ function initializeExplorerUpgrades(){
  $('toolboxLaunchClose').onclick=()=>$('toolboxLaunchDialog').close();
  $('copyTo').onclick=()=>openTransferPicker('copy');$('move').onclick=()=>openTransferPicker('move');
  $('moveSave').onclick=async()=>{if(!moveReady||mutating)return;const items=selected(),target=movePath;$('moveDialog').close();await transferResources(items,target,transferAction)};
- $('cancelUpload').onclick=()=>{transferController?.abort();uploadRequest?.abort()};
+ $('pauseTransfer').onclick=toggleTransferPause;
+ $('undoFile').onclick=()=>replayFiles(false);
+ $('redoFile').onclick=()=>replayFiles(true);
+ $('cancelUpload').onclick=cancelTransfer;
+ $('lastTransferDetails').onclick=$('noticeDetails').onclick=showTransferDetails;
  $('uploadInput').onchange=()=>uploadResumableFiles([...$('uploadInput').files]);$('uploadFolder').onclick=()=>$('uploadFolderInput').click();$('uploadFolderInput').onchange=()=>uploadResumableFiles([...$('uploadFolderInput').files]);
  $('entries').addEventListener('dragover',event=>{if(writable()&&path&&!mutating)event.preventDefault()});$('entries').addEventListener('drop',async event=>{
   if(!writable()||!path||mutating)return;event.preventDefault();const originalPath=path,originalRoot=root,files=[],directories=[];

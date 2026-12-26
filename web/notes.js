@@ -182,8 +182,32 @@ $('newNote').onclick=()=>run(async()=>{await flush();const data=await api('save'
 $('noteTitle').oninput=changed;$('markdown').oninput=()=>{updateMarkdownColors();changed()};$('searchNotes').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{listLimit=100;renderList()},150)};$('showList').onclick=()=>window.hamsterNotesLayout?.toggleList();
 $('save').onclick=()=>run(flush);
 for(const [id,mode] of [['modeEdit','edit'],['modeSplit','split'],['modePreview','preview']])$(id).onclick=()=>setEditorMode(mode);
-$('deleteNote').onclick=()=>run(async()=>{await flush();if(!current||!confirm(noteText('将“{title}”移入加密回收站？',{title:current.Title})))return;await api('delete',{Note:current,Confirm:true});notes=notes.filter(n=>n.ID!==current.ID);choose(notes[0]||null);say('已移入加密回收站')});
-$('exportMarkdown').onclick=()=>run(async()=>{await flush();if(current&&confirm(noteText('导出的 Markdown 是未加密明文，可能包含密码。确认导出？')))download(safeName(current.Title)+'.md',current.Markdown,'text/markdown;charset=utf-8')});
+// A confirmation yields to the page. Never apply a delayed answer to another note or vault.
+async function confirmNoteAction(message,confirmText,danger=false){
+ const epoch=notesEpoch,note=current,version=editVersion;
+ if(!notesSession||noteLockPending||idleLockPending)return false;
+ const accepted=await window.hamsterConfirm(message,{confirmText,danger});
+ return accepted&&epoch===notesEpoch&&note===current&&version===editVersion&&!noteLockPending&&!idleLockPending;
+}
+async function savedNoteForAction(){
+ const version=editVersion;
+ if(!current||noteLockPending||idleLockPending)return null;
+ await flush();
+ return editVersion===version?current:null;
+}
+$('deleteNote').onclick=()=>run(async()=>{
+ const note=await savedNoteForAction();
+ if(!note||note.Locked||!await confirmNoteAction(noteText('将“{title}”移入加密回收站？',{title:note.Title}),'删除',true))return;
+ await api('delete',{Note:note,Confirm:true});
+ notes=notes.filter(n=>n.ID!==note.ID);
+ if(current===note)choose(notes[0]||null);else renderList();
+ say('已移入加密回收站');
+});
+$('exportMarkdown').onclick=()=>run(async()=>{
+ const note=await savedNoteForAction();
+ if(note&&await confirmNoteAction(noteText('导出的 Markdown 是未加密明文，可能包含密码。确认导出？'),'导出此篇'))
+  download(safeName(note.Title)+'.md',note.Markdown,'text/markdown;charset=utf-8');
+});
 $('lock').onclick=()=>run(async()=>{rememberPosition();await flush();await saveEditorSettings();const data=await api('lock');clearWorkspace();say(data.BackupWarning||'笔记已锁定',Boolean(data.BackupWarning))});
 $('security').onclick=()=>{setSecurity();setAutoLock(autoLockMinutes);$('securityDialog').showModal();run(loadBackupStatus)};$('securityClose').onclick=()=>$('securityDialog').close();
 $('autoLockChoice').onchange=()=>{$('autoLockCustomRow').hidden=$('autoLockChoice').value!=='custom';if($('autoLockChoice').value==='custom')$('autoLockCustom').focus()};
@@ -208,6 +232,7 @@ setInterval(()=>{
  if(now-lastActivity>=timeout){idleLockPending=true;run(async()=>{let failed=false,preserved=false;const epoch=notesEpoch;try{await flushBeforeIdleLock()}catch{if(epoch!==notesEpoch){idleLockPending=false;return}failed=true;preserved=await preserveDraft()}try{await api('lock')}catch{}finally{clearWorkspace();idleLockPending=false;say(failed?(preserved?'空闲锁定；未保存内容已保留为加密草稿，解锁后可恢复':'空闲锁定；未保存内容未能保留，请检查磁盘和浏览器存储'):'空闲超时，笔记已锁定',failed)}})}
  else if(lastActivity>lastServerActivity&&now-lastServerActivity>=Math.min(60000,timeout/3)){run(()=>api('keepalive'))}
 },5000);
+window.hamsterRemoteLogoutBlocker=()=>dirty?'unsaved':null;
 window.addEventListener('beforeunload',e=>{rememberPosition();if(dirty){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>{const keep=rememberNotesResume();if(notesSession&&!keep)fetch('/api/notes/lock',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Toolbox-Token':ownerToken,'X-Notes-Session':notesSession},body:'{}'}).catch(()=>{});clearWorkspace(false,keep)});
 window.addEventListener('pageshow',e=>{if(e.persisted){clearWorkspace(false,true);run(()=>startNotes(true))}});
@@ -251,8 +276,22 @@ for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=
 async function loadHistory(){if(!current)return;const id=current.ID,data=await api('history',{Note:{ID:id}});if(current?.ID!==id)return;selectedVersion='';$('restoreVersion').disabled=true;$('historyContent').hidden=true;$('historyContent').value='';$('historyList').replaceChildren();for(const v of data.Versions||[]){const b=document.createElement('button');b.textContent=new Date(v.At).toLocaleString()+' · '+v.Title;b.onclick=()=>run(async()=>{const result=await api('history-read',{Note:{ID:id},VersionID:v.ID});if(current?.ID!==id)return;selectedVersion=v.ID;$('historyContent').hidden=false;$('historyContent').value=result.Version.Note.Markdown;$('restoreVersion').disabled=Boolean(current.Locked)});$('historyList').append(b)}if(!data.Versions?.length){const empty=document.createElement('span');setNoteCopy(empty,'还没有历史版本。修改内容会自动保留快照，也可以手动保存。');$('historyList').append(empty)}$('snapshotNow').disabled=Boolean(current.Locked)}
 $('openHistory').onclick=()=>run(async()=>{await flush();$('historyDialog').showModal();await loadHistory()});
 $('snapshotNow').onclick=()=>run(async()=>{await flush();await api('snapshot',{Note:current});await loadHistory();say('已保存当前快照')});
-$('restoreVersion').onclick=()=>run(async()=>{if(!current||!selectedVersion||!confirm(noteText('恢复此版本？当前已保存内容也会留作历史快照。')))return;await flush();const data=await api('history-restore',{Note:current,VersionID:selectedVersion,Confirm:true});notes=notes.map(n=>n.ID===data.Note.ID?data.Note:n);choose(data.Note);$('historyDialog').close();say('历史版本已恢复')});
-async function loadTrash(){const data=await api('trash');$('trashList').replaceChildren();for(const item of data.Trash||[]){const row=document.createElement('div'),text=document.createElement('span'),restore=document.createElement('button'),remove=document.createElement('button');row.className='trash-row';text.textContent=item.Title+' · '+new Date(item.Deleted).toLocaleString();setNoteCopy(restore,'恢复');setNoteCopy(remove,'彻底删除');remove.className='danger';restore.onclick=()=>run(async()=>{const result=await api('trash-restore',{Note:{ID:item.ID},Confirm:true});notes.push(result.Note);choose(result.Note);await loadTrash();say('笔记已恢复')});remove.onclick=()=>run(async()=>{if(!confirm(window.hamsterPresentation?.text('彻底删除这篇笔记及其历史版本？此操作不能撤销，已有备份中的副本不会删除。')||'彻底删除这篇笔记及其历史版本？此操作不能撤销，已有备份中的副本不会删除。'))return;await api('trash-delete',{Note:{ID:item.ID},Confirm:true});await loadTrash();say('已彻底删除')});row.append(text,restore,remove);$('trashList').append(row)}if(!data.Trash?.length){const empty=document.createElement('span');setNoteCopy(empty,'回收站为空');$('trashList').append(empty)}}
+$('restoreVersion').onclick=()=>run(async()=>{
+ const version=selectedVersion,note=await savedNoteForAction();
+ if(!note||note.Locked||!version||!await confirmNoteAction(noteText('恢复此版本？当前已保存内容也会留作历史快照。'),'恢复此版本'))return;
+ if(version!==selectedVersion||!$('historyDialog').open)return;
+ const data=await api('history-restore',{Note:note,VersionID:version,Confirm:true});
+ notes=notes.map(n=>n.ID===data.Note.ID?data.Note:n);
+ if(current===note){choose(data.Note);$('historyDialog').close()}else renderList();
+ say('历史版本已恢复');
+});
+async function loadTrash(){const data=await api('trash');$('trashList').replaceChildren();for(const item of data.Trash||[]){const row=document.createElement('div'),text=document.createElement('span'),restore=document.createElement('button'),remove=document.createElement('button');row.className='trash-row';text.textContent=item.Title+' · '+new Date(item.Deleted).toLocaleString();setNoteCopy(restore,'恢复');setNoteCopy(remove,'彻底删除');remove.className='danger';restore.onclick=()=>run(async()=>{const result=await api('trash-restore',{Note:{ID:item.ID},Confirm:true});notes.push(result.Note);choose(result.Note);await loadTrash();say('笔记已恢复')});
+ remove.onclick=()=>run(async()=>{
+  if(!await confirmNoteAction(noteText('彻底删除这篇笔记及其历史版本？此操作不能撤销，已有备份中的副本不会删除。'),'彻底删除',true))return;
+  if(!$('trashDialog').open||!row.isConnected)return;
+  await api('trash-delete',{Note:{ID:item.ID},Confirm:true});await loadTrash();say('已彻底删除');
+ });
+ row.append(text,restore,remove);$('trashList').append(row)}if(!data.Trash?.length){const empty=document.createElement('span');setNoteCopy(empty,'回收站为空');$('trashList').append(empty)}}
 $('openTrash').onclick=()=>run(async()=>{await flush();$('trashDialog').showModal();await loadTrash()});
 async function loadBackupStatus(){const data=await api('backup-status');const b=data.Settings||{Enabled:true,IntervalMinutes:30,Keep:10};$('autoBackupEnabled').checked=b.Enabled;$('autoBackupDirectory').value=b.Directory||'';$('autoBackupInterval').value=b.IntervalMinutes;$('autoBackupKeep').value=b.Keep;
  const latest=data.LastBackup&&!data.LastBackup.startsWith('0001-')?new Date(data.LastBackup):null;
@@ -290,7 +329,10 @@ async function offerRecoveredDraft(data){if(!pendingDraft)return;const draft=pen
 $('draftDialog').addEventListener('cancel',e=>e.preventDefault());
 $('recoverDraft').onclick=()=>run(async()=>{if(!pendingDraft)return;const note={...pendingDraft.Note,ID:'',Revision:0,Locked:false,Title:noteText('恢复草稿：{title}',{title:pendingDraft.Note.Title||noteText('未命名笔记')}).slice(0,200)};const data=await api('save',{Note:note});notes.push(data.Note);choose(data.Note);await discardEncryptedDraft();say('草稿已恢复为新笔记')});
 async function discardEncryptedDraft(){try{localStorage.removeItem(draftStorageKey())}catch{}await api('draft-clear');pendingDraft=null;draftEnvelope=null;$('draftContent').value='';$('draftDialog').close()}
-$('discardDraft').onclick=()=>run(async()=>{if(confirm(noteText('确认放弃这份未保存的草稿？')))await discardEncryptedDraft()});
+$('discardDraft').onclick=()=>run(async()=>{
+ const draft=pendingDraft;
+ if(draft&&await confirmNoteAction(noteText('确认放弃这份未保存的草稿？'),'放弃此草稿',true)&&draft===pendingDraft&&$('draftDialog').open)await discardEncryptedDraft();
+});
 async function resetDraftPassword(password){if(!draftVaultID||!crypto?.subtle)return;await draftFlight.catch(()=>{});clearTimeout(draftUploadTimer);try{localStorage.removeItem(draftStorageKey())}catch{}await api('draft-clear');draftSalt=crypto.getRandomValues(new Uint8Array(16));draftKey=await deriveDraftKey(password,draftSalt);draftEnvelope=null;pendingDraft=null;}
 
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&notesSession&&!document.querySelector('dialog[open]')){e.preventDefault();$('findBar').hidden=false;$('findText').focus()}if(e.key==='Escape'&&!$('findBar').hidden)$('findBar').hidden=true});
@@ -348,7 +390,16 @@ async function loadAttachmentViews(note){
  clearAttachmentViews();if(!note?.Attachments?.length)return;const generation=attachmentGeneration,fragment=document.createDocumentFragment();$('noteAttachments').hidden=false;
  for(const a of note.Attachments){const row=document.createElement('div'),name=document.createElement('span'),downloadButton=document.createElement('button');row.className='attachment-card';name.textContent=a.Name+' · '+(a.Size/1024/1024>=1?(a.Size/1024/1024).toFixed(1)+' MB':Math.ceil(a.Size/1024)+' KB');setNoteCopy(downloadButton,'下载');noteAttribute(downloadButton,'title','下载解密后的文件');downloadButton.onclick=()=>run(async()=>{const data=await fetchNoteAttachment(note,a.ID);if(current?.ID!==note.ID)return;download(a.Name,data.Blob,'application/octet-stream');say('已下载解密后的文件，请妥善保管')});row.append(name);
  if(noteImageMime(a.Mime)){const view=document.createElement('button');setNoteCopy(view,'查看图片');view.onclick=()=>run(()=>openNoteImage(note,a,generation));row.append(view)}
- row.append(downloadButton);if(!note.Locked){const remove=document.createElement('button');setNoteCopy(remove,'移除');noteAttribute(remove,'title','历史版本和已有备份中的附件仍会保留');remove.onclick=()=>run(async()=>{if(noteLockPending||!confirm(window.hamsterPresentation?.text('从当前笔记移除此附件？历史版本和已有备份中的副本仍会保留。')||'从当前笔记移除此附件？历史版本和已有备份中的副本仍会保留。'))return;await flush();const data=await api('attachment-remove',{Note:current,AttachmentID:a.ID});notes=notes.map(n=>n.ID===data.Note.ID?data.Note:n);choose(data.Note)});row.append(remove)}fragment.append(row)}
+ row.append(downloadButton);if(!note.Locked){const remove=document.createElement('button');setNoteCopy(remove,'移除');noteAttribute(remove,'title','历史版本和已有备份中的附件仍会保留');
+ remove.onclick=()=>run(async()=>{
+  const target=await savedNoteForAction();
+  if(!target||target.Locked||target.ID!==note.ID||generation!==attachmentGeneration)return;
+  if(!await confirmNoteAction(noteText('从当前笔记移除此附件？历史版本和已有备份中的副本仍会保留。'),'移除',true)||generation!==attachmentGeneration)return;
+  const data=await api('attachment-remove',{Note:target,AttachmentID:a.ID});
+  notes=notes.map(n=>n.ID===data.Note.ID?data.Note:n);
+  if(current===target)choose(data.Note);else renderList();
+ });
+ row.append(remove)}fragment.append(row)}
  $('noteAttachments').append(fragment);
  let bytes=0,count=0;for(const a of note.Attachments){if(generation!==attachmentGeneration)break;if(noteImageMime(a.Mime)&&a.Size<=5*1024*1024&&bytes+a.Size<=20*1024*1024&&count<8){bytes+=a.Size;count++;try{await showAttachmentImage(note,a,generation)}catch(e){if(generation===attachmentGeneration)say('图片附件未能加载，可点击重试：{name}',true,{name:a.Name})}}}
 }

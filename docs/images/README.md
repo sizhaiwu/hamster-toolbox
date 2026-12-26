@@ -2,7 +2,7 @@
 
 [文档目录](../README.md) · [仓库首页](../../README.md)
 
-以下为使用演示素材的界面示例。带「开发版」标记的截图来自待发布源码。
+以下截图使用演示素材。v0.3.3 的资源管理器截图展示了新版侧栏、回收站标签和不同文件视图。部分旧图保留了拍摄时的版本标记。
 
 | 场景 | 截图 |
 | --- | --- |
@@ -19,7 +19,8 @@
 | 刷新恢复、空闲锁定与备份入口 | [安全与备份](private-notes-settings.png) |
 | 笔记库锁定后的入口 | [解锁页](private-notes-lock.png) |
 | 笔记保护范围与限制 | [安全说明](private-notes-security.png) |
-| 本机资源管理器 | [此电脑与网络位置](explorer-computer-current.jpg) · [照片瀑布流](explorer-photos-current.jpg) |
+| 本机资源管理器 | [此电脑与网络位置](explorer-computer-current.jpg) · [照片瀑布流](explorer-photos-current.jpg) · [手机侧栏](explorer-mobile.jpg) |
+| Windows 回收站 | [详细列表与选中大小](explorer-recycle-current.jpg) · [大图标与缩略图](explorer-recycle-icons-current.jpg) |
 | 当前只读共享浏览 | [桌面访客网格](explorer-current.jpg) · [手机访客网格](explorer-mobile-grid.jpg) |
 | 当前计划任务与远程管理员入口 | [计划任务列表](schedules-current.jpg) |
 | 终端、远程文件与编辑 | [终端](servers-desktop-current.png) · [远程编辑器](servers-editor-current.png) · [手机终端](servers-mobile-current.png) · [右键操作](servers-context-current.png) · [独立小窗](servers-popup-current.png) · [分屏](servers-split-current.png) · [远程手机终端](servers-remote-mobile-current.png) |

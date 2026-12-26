@@ -9,6 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -16,10 +19,16 @@ type copySnapshot struct {
 	rel      string
 	info     os.FileInfo
 	identity fileIdentity
+	proof    *moveProof // only needed if a source may be removed
 }
 
 // Publish a complete, verified copy before removing any source of a cross-volume move.
 func BrowserCopy(ctx context.Context, source, target string, move bool, progress func(int64, int64)) error {
+	return browserCopy(ctx, source, target, move, progress, nil)
+}
+
+// A merge stages one file at a time. Keep its proof across the final rename.
+func browserCopy(ctx context.Context, source, target string, move bool, progress func(int64, int64), staged *moveProof) error {
 	src, err := safePath(source)
 	if err != nil {
 		return err
@@ -40,7 +49,7 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 		if e != nil {
 			return e
 		}
-		if e = ctx.Err(); e != nil {
+		if e = transferCheckpoint(ctx); e != nil {
 			return e
 		}
 		if unsafeEntry(path, d) {
@@ -61,7 +70,14 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 			return e
 		}
 		rel, _ := filepath.Rel(src, path)
-		snapshots = append(snapshots, copySnapshot{rel, st, id})
+		if staged != nil && !st.Mode().IsRegular() {
+			return errors.New("源文件已变化，停止合并")
+		}
+		proof := staged
+		if move {
+			proof = new(moveProof)
+		}
+		snapshots = append(snapshots, copySnapshot{rel: rel, info: st, identity: id, proof: proof})
 		if st.Mode().IsRegular() {
 			total += st.Size()
 		}
@@ -76,95 +92,9 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 	}
 	defer os.RemoveAll(parent)
 	tmp := filepath.Join(parent, "resource")
-	var done int64
 	progress(0, total)
-	for _, it := range snapshots {
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		out := tmp
-		if it.rel != "." {
-			out = filepath.Join(tmp, it.rel)
-		}
-		if it.info.IsDir() {
-			if err = os.MkdirAll(out, 0755); err != nil {
-				return err
-			}
-			continue
-		}
-		inPath := src
-		if it.rel != "." {
-			inPath = filepath.Join(src, it.rel)
-		}
-		in, e := BrowseOpen(inPath)
-		if e != nil {
-			return e
-		}
-		outFile, e := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if e != nil {
-			in.Close()
-			return e
-		}
-		hash := sha256.New()
-		buffer := make([]byte, 1024*1024)
-		for {
-			if e = ctx.Err(); e != nil {
-				break
-			}
-			var n int
-			n, e = in.Read(buffer)
-			if n > 0 {
-				if _, we := outFile.Write(buffer[:n]); we != nil {
-					e = we
-					break
-				}
-				hash.Write(buffer[:n])
-				done += int64(n)
-				progress(done, total)
-			}
-			if e == io.EOF {
-				e = nil
-				break
-			}
-			if e != nil {
-				break
-			}
-		}
-		if e == nil {
-			e = outFile.Sync()
-		}
-		in.Close()
-		closeErr := outFile.Close()
-		if e == nil {
-			e = closeErr
-		}
-		if e != nil {
-			return e
-		}
-		st, e := os.Stat(inPath)
-		id, ie := snapshotFileIdentity(inPath)
-		if e != nil || ie != nil || !sameFileIdentity(id, it.identity) || st.Size() != it.info.Size() || !st.ModTime().Equal(it.info.ModTime()) {
-			return errors.New("源文件已变化，未发布副本")
-		}
-		verify, e := os.Open(out)
-		if e != nil {
-			return e
-		}
-		check := sha256.New()
-		_, e = io.Copy(check, contextReader{ctx, verify})
-		verify.Close()
-		if e != nil {
-			return e
-		}
-		if string(check.Sum(nil)) != string(hash.Sum(nil)) {
-			return errors.New("复制内容校验失败，保留源文件")
-		}
-		if e = os.Chmod(out, it.info.Mode().Perm()); e != nil {
-			return e
-		}
-		if e = os.Chtimes(out, time.Now(), it.info.ModTime()); e != nil {
-			return e
-		}
+	if err = copySnapshotFiles(ctx, src, tmp, snapshots, total, progress); err != nil {
+		return err
 	}
 	// Check the complete source tree again, including newly added or removed entries.
 	index := 0
@@ -186,14 +116,23 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 		if e != nil || rel != it.rel || !sameFileIdentity(id, it.identity) || !st.ModTime().Equal(it.info.ModTime()) || st.Size() != it.info.Size() {
 			return errors.New("源目录内容已变化")
 		}
-		return ctx.Err()
+		return transferCheckpoint(ctx)
 	})
-	if err != nil || index != len(snapshots) {
-		return fmt.Errorf("源目录已变化，保留源文件：%v", err)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("源目录已变化，保留源文件：%w", err)
+	}
+	if index != len(snapshots) {
+		return errors.New("源目录已变化，保留源文件")
 	}
 	for i := len(snapshots) - 1; i >= 0; i-- {
 		it := snapshots[i]
 		if it.info.IsDir() {
+			if err := transferCheckpoint(ctx); err != nil {
+				return err
+			}
 			out := tmp
 			if it.rel != "." {
 				out = filepath.Join(tmp, it.rel)
@@ -201,7 +140,7 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 			os.Chtimes(out, time.Now(), it.info.ModTime())
 		}
 	}
-	if err = ctx.Err(); err != nil {
+	if err = transferCheckpoint(ctx); err != nil {
 		return err
 	}
 	if _, err = safePath(dst); err != nil {
@@ -211,10 +150,236 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 		return err
 	}
 	if move {
-		if err = BrowserDelete(ctx, src, true); err != nil {
+		if err = cleanupMovedSource(ctx, src, dst, snapshots); err != nil {
 			return fmt.Errorf("副本已保存，源文件未全部移除，请核对：%w", err)
 		}
 	}
 	progress(total, total)
+	return nil
+}
+
+// A small-file tree benefits from overlapping metadata, writeback and reads.
+// Avoid competing sequential streams for large files and cap remote I/O.
+func copySnapshotFiles(ctx context.Context, src, tmp string, snapshots []copySnapshot, total int64, progress func(int64, int64)) error {
+	files := 0
+	for _, it := range snapshots {
+		if !it.info.IsDir() {
+			files++
+			continue
+		}
+		if err := transferCheckpoint(ctx); err != nil {
+			return err
+		}
+		dir := filepath.Join(tmp, it.rel)
+		if err := os.Mkdir(dir, 0755); err != nil {
+			return err
+		}
+		if it.proof != nil {
+			id, err := snapshotFileIdentity(dir)
+			if err != nil {
+				return err
+			}
+			it.proof.targetID = id
+		}
+	}
+	if files == 0 {
+		return nil
+	}
+	workers := 1
+	if files >= 8 && total <= int64(files)*(1<<20) {
+		workers = min(runtime.GOMAXPROCS(0), 8)
+		if strings.HasPrefix(src, "\\\\") || strings.HasPrefix(tmp, "\\\\") {
+			workers = min(workers, 4)
+		}
+	}
+	var mu sync.Mutex
+	// Workers verify each file while it is still hot. Publish the aggregate
+	// verification phase only once the last copy has finished writing.
+	var done, checked int64
+	advance := func(n int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		done += n
+		progress(done, total)
+	}
+	verified := func(n int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		checked += n
+		if done == total {
+			reportTransferPhase(ctx, "verify", checked, total)
+		}
+	}
+	size := 1024 * 1024
+	if total <= int64(files)*65536 {
+		size = 65536
+	}
+	if workers == 1 {
+		buf := make([]byte, size)
+		for _, it := range snapshots {
+			if !it.info.IsDir() {
+				if err := copySnapshotFile(ctx, src, tmp, it, buf, advance, verified); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	jobs := make(chan copySnapshot)
+	var group sync.WaitGroup
+	for range workers {
+		group.Go(func() {
+			buf := make([]byte, size)
+			for it := range jobs {
+				if err := copySnapshotFile(ctx, src, tmp, it, buf, advance, verified); err != nil {
+					cancel(err)
+					return
+				}
+			}
+		})
+	}
+dispatch:
+	for _, it := range snapshots {
+		if it.info.IsDir() {
+			continue
+		}
+		select {
+		case jobs <- it:
+		case <-ctx.Done():
+			break dispatch
+		}
+	}
+	close(jobs)
+	group.Wait()
+	return context.Cause(ctx)
+}
+
+func copySnapshotFile(ctx context.Context, src, tmp string, it copySnapshot, buffer []byte, advance, verified func(int64)) error {
+	out := filepath.Join(tmp, it.rel)
+	inPath := src
+	if it.rel != "." {
+		inPath = filepath.Join(src, it.rel)
+	}
+	hash := sha256.New()
+	// Close both handles on pause. Only append to the same temporary file at
+	// its previous length; the full verification below includes its prefix.
+	var resume os.FileInfo
+	e := transferStep(ctx, func() (err error) {
+		in, err := BrowseOpen(inPath)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+		if resume != nil {
+			id, e := snapshotFileIdentity(inPath)
+			if e != nil || !sameFileIdentity(id, it.identity) {
+				return errors.New("源文件已变化，未发布副本")
+			}
+			if _, err = in.Seek(resume.Size(), io.SeekStart); err != nil {
+				return err
+			}
+			flags = os.O_WRONLY | os.O_APPEND
+		}
+		outFile, err := os.OpenFile(out, flags, 0600)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if e := outFile.Close(); e != nil && (err == nil || err == errTransferPaused) {
+				err = e
+			}
+		}()
+		if resume != nil {
+			st, e := outFile.Stat()
+			if e != nil || !os.SameFile(st, resume) || st.Size() != resume.Size() {
+				return errors.New("复制内容校验失败，保留源文件")
+			}
+		}
+		for {
+			if e := transferInterrupt(ctx); e != nil {
+				if e == errTransferPaused {
+					if resume, err = outFile.Stat(); err != nil {
+						return err
+					}
+				}
+				return e
+			}
+			n, e := in.Read(buffer)
+			if n > 0 {
+				if _, err := outFile.Write(buffer[:n]); err != nil {
+					return err
+				}
+				hash.Write(buffer[:n])
+				advance(int64(n))
+			}
+			if e == io.EOF {
+				return outFile.Sync()
+			}
+			if e != nil {
+				return e
+			}
+		}
+	})
+	if e != nil {
+		return e
+	}
+	st, e := os.Stat(inPath)
+	id, ie := snapshotFileIdentity(inPath)
+	if e != nil || ie != nil || !sameFileIdentity(id, it.identity) || st.Size() != it.info.Size() || !st.ModTime().Equal(it.info.ModTime()) {
+		return errors.New("源文件已变化，未发布副本")
+	}
+	var sum [sha256.Size]byte
+	hash.Sum(sum[:0])
+	if it.proof != nil {
+		it.proof.targetID, e = snapshotFileIdentity(out)
+		if e != nil {
+			return e
+		}
+		it.proof.sum = sum
+	}
+	verified(0)
+	var high int64
+	var pinned os.FileInfo
+	e = transferStep(ctx, func() error {
+		verify, err := os.Open(out)
+		if err != nil {
+			return err
+		}
+		defer verify.Close()
+		if pinned != nil {
+			st, err := verify.Stat()
+			if err != nil || !os.SameFile(st, pinned) {
+				return errors.New("复制内容校验失败，保留源文件")
+			}
+		}
+		// A pause releases the file. Re-read it from byte zero on resume,
+		// never credit the same bytes twice or trust a stale prefix.
+		err = verifyMoveContents(ctx, verify, nil, sum, buffer, func(n int64) {
+			if n > high {
+				verified(n - high)
+				high = n
+			}
+		})
+		if err == errTransferPaused && pinned == nil {
+			var e error
+			if pinned, e = verify.Stat(); e != nil {
+				return e
+			}
+		}
+		return err
+	})
+	if e != nil {
+		return e
+	}
+	if e = os.Chmod(out, it.info.Mode().Perm()); e != nil {
+		return e
+	}
+	if e = os.Chtimes(out, time.Now(), it.info.ModTime()); e != nil {
+		return e
+	}
+
 	return nil
 }

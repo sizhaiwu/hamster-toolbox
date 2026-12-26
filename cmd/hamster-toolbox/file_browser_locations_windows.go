@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"unicode"
 	"unsafe"
 
@@ -37,7 +37,10 @@ func explorerUserRegistryValues(branch, value string) map[string]string {
 }
 
 func windowsExplorerPlaces() explorerWindowsPlaces {
-	places := explorerWindowsPlaces{WSL: []explorerSystemFavorite{}, Mapped: []explorerSystemFavorite{}}
+	places := explorerWindowsPlaces{WSL: []explorerSystemFavorite{}, explorerNetworkDrives: windowsNetworkProvider().drives()}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) && filepath.Dir(home) != home {
+		places.Home = &explorerSystemFavorite{Name: filepath.Base(home), Path: home, Kind: "user"}
+	}
 	distributions := explorerUserRegistryValues("Software\\Microsoft\\Windows\\CurrentVersion\\Lxss", "DistributionName")
 	for _, name := range distributions {
 		if name == "" || strings.TrimRight(name, ". ") != name || strings.ContainsAny(name, "\\/:*?\"<>|") || strings.ContainsFunc(name, unicode.IsControl) {
@@ -47,17 +50,6 @@ func windowsExplorerPlaces() explorerWindowsPlaces {
 	}
 	places.WSL = cleanExplorerSystemFavorites(places.WSL, nil)
 	sort.Slice(places.WSL, func(i, j int) bool { return strings.ToLower(places.WSL[i].Name) < strings.ToLower(places.WSL[j].Name) })
-	mappings := explorerUserRegistryValues("Network", "RemotePath")
-	for letter, remote := range mappings {
-		letter = strings.ToUpper(letter)
-		if len(letter) != 1 || letter[0] < 'A' || letter[0] > 'Z' {
-			continue
-		}
-		if _, parts, err := explorerNetworkPath(remote); err == nil && len(parts) > 1 {
-			places.Mapped = append(places.Mapped, explorerSystemFavorite{Name: letter + ": · " + remote, Path: letter + ":\\", Kind: "drive"})
-		}
-	}
-	sort.Slice(places.Mapped, func(i, j int) bool { return places.Mapped[i].Path < places.Mapped[j].Path })
 	return places
 }
 
@@ -109,12 +101,13 @@ type explorerShareInfo struct {
 }
 
 func windowsNetworkShares(ctx context.Context, host string) ([]string, error) {
+	unavailable := errors.New("无法列出共享，请检查服务器地址和 Windows 网络访问权限")
 	server, err := windows.UTF16PtrFromString("\\\\" + host)
 	if err != nil {
-		return nil, err
+		return nil, unavailable
 	}
 	if err = explorerNetShareEnum.Find(); err != nil {
-		return nil, err
+		return nil, unavailable
 	}
 	names := []string{}
 	var resume uint32
@@ -142,7 +135,7 @@ func windowsNetworkShares(ctx context.Context, host string) ([]string, error) {
 			return names, nil
 		}
 		if status != uintptr(windows.ERROR_MORE_DATA) || resume == previous {
-			return nil, fmt.Errorf("无法列出共享，请检查服务器地址和 Windows 网络访问权限：%w", syscall.Errno(status))
+			return nil, unavailable
 		}
 	}
 }

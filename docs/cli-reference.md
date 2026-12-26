@@ -34,7 +34,7 @@
 | `--config <文件或->` | 无 | 不读取文件 | 读取 UTF-8 JSON 配置，最多 1 MB；`-` 表示从标准输入读取。显式命令行参数覆盖 JSON，JSON 未填写项使用 CLI 默认值。 |
 | `--password-env <变量名>` | 无 | 不读取环境变量 | 仅打包、解压使用；从指定环境变量获取密码。变量缺失或为空时报错。不是直接填写密码。 |
 | `--root <目录>` | `Root` | 无，批处理必填 | 输入目录。不是单个文件路径。不能使用盘符根目录、系统或其他受保护目录。 |
-| `--output <路径>` | `Output` | 各工具不同 | 通常为输出目录；相对路径以输入目录为基准，例如 `south` 表示 `<输入目录>/south`，完整绝对路径保持原位置。PDF 必须是 `.pdf` 文件路径。默认输出见各节。输出目录不能与输入目录相同或包含输入目录。 |
+| `--output <路径>` | `Output` | 各工具不同 | 通常为输出目录；相对路径以输入目录为基准，例如 `archives` 表示 `<输入目录>/archives`，完整绝对路径保持原位置。PDF 必须是 `.pdf` 文件路径。默认输出见各节。输出目录不能与输入目录相同或包含输入目录。 |
 | `--recursive` | `Recursive` | `true` | 是否继续扫描子目录；关闭后通常只处理下一层。统计命名的统计、清理范围有例外，见该工具章节。编号、打包、PDF 不提供此参数。 |
 | `--files` | `Files` | `true` | 批量重命名、打包时是否处理文件。 |
 | `--dirs` | `Dirs` | `true` | 批量重命名、打包时是否处理文件夹。与 `--files` 不能同时关闭。 |
@@ -106,7 +106,7 @@
 
 ## number 目录批量编号
 
-给输入目录下尚未编号的直接子目录添加连续编号，跳过能识别为已有编号的目录。不处理文件或深层目录。
+默认只给尚未编号的直接子目录添加连续编号。使用 `--number-order existing` 可保留旧编号顺序，直接重排已有编号的子目录。不处理文件或深层目录。
 
 通用参数：`--root`。不需要外部程序。CLI 不会自动使用页面“识别已有编号”的结果；续编必须填写 `--start-number`，同编号占用会标记冲突。
 
@@ -118,12 +118,14 @@
 | `--start-number` | `StartNumber` | `1` | 起始编号，整数 `0–999999999`。例如从 099 更新则填 `99`。 |
 | `--number-digits` | `NumberDigits` | `3` | 最少位数 `1–9`，不足补零。例如 29 → 029；实际数字更长时不会截断。 |
 | `--number-keep-original` | `NumberKeepOriginal` | `true` | 编号后追加空格和原目录名。`number` 样式额外使用 ` - ` 分隔，例如 `029 - 原目录`；关闭后仅保留生成名称。 |
-| `--number-order` | `NumberOrder` | `name` | `name` 按自然名称排序（资源2 在资源10前）；`modified` 按修改时间从旧到新，同时间再按名称排序。 |
-| `--number-filter` | `NumberFilter` | 空 | 只处理名称包含指定文字的未编号目录，不区分大小写；空表示不过滤。不是正则。 |
+| `--number-order` | `NumberOrder` | `name` | `name` 和 `modified` 分别按名称自然顺序、修改时间从旧到新给新目录编号。`existing` 仅处理已编号目录，按旧编号升序连续重排，同号按名称自然排序。 |
+| `--number-filter` | `NumberFilter` | 空 | 按原目录名包含的文字筛选，不区分大小写，留空表示不过滤。 |
 
 ```powershell
 # 相册A → 029 - 相册A；下一目录为 030 - 相册B
 .\hamster-toolbox.exe cli number --root 'E:\示例资源' --number-style number --start-number 29
+# 保留原顺序，预览从 (No.074) 开始连续重排
+.\hamster-toolbox.exe cli number --root 'E:\示例资源' --number-order existing --number-style custom --number-template '(No.{number})' --start-number 74 --number-digits 3
 # 相册A → 029（只保留编号）
 .\hamster-toolbox.exe cli number --root 'E:\示例资源' --number-style number --start-number 29 --number-keep-original=false
 # 相册A → 示例作者 第099期 相册A

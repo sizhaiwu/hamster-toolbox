@@ -82,7 +82,12 @@ func executeFiles(ctx context.Context, p *Plan, log func(string), progress func(
 		}
 		return r
 	}
-	for i, it := range p.Items {
+	for i := range p.Items {
+		index := i
+		if len(p.renumberOrder) != 0 {
+			index = p.renumberOrder[i]
+		}
+		it := p.Items[index]
 		if ctx.Err() != nil {
 			log("任务已取消")
 			break
@@ -145,6 +150,19 @@ func executeFiles(ctx context.Context, p *Plan, log func(string), progress func(
 			log(message)
 		}
 		progress(i+1, total)
+		// Subsequent renumbering steps may need the number just vacated.
+		// A failed move must not leave another folder with that number.
+		if e != nil && len(p.renumberOrder) != 0 {
+			for _, rest := range p.renumberOrder[i+1:] {
+				r.Skipped++
+				observeFile(ctx, p.Items[rest], "skipped", "前序改名失败，请重新预览")
+			}
+			if i+1 < total {
+				log("前序改名失败，请重新预览")
+				progress(total, total)
+			}
+			break
+		}
 	}
 	return r
 }

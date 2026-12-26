@@ -117,7 +117,7 @@
 /* A bounded directory picker shared by every owner workspace. */
 #sharePicker.share-picker-dialog{width:640px;max-width:calc(100vw - 24px);max-height:min(640px,calc(100dvh - 32px));padding:0;overflow:hidden;font-family:var(--ui-font);font-size:14px;box-sizing:border-box}
 #sharePicker[open]{display:flex;flex-direction:column}
-#sharePicker .share-picker-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;min-height:0;padding:16px 18px 12px;border-bottom:1px solid var(--ui-line);flex:none}
+#sharePicker .share-picker-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;height:auto;min-height:0;padding:16px 18px 12px;border-bottom:1px solid var(--ui-line);flex:none}
 #sharePicker .share-picker-heading h2{margin:0;font-size:19px;line-height:1.4;font-weight:700}
 #sharePicker .share-picker-heading p{margin:5px 0 0;font-size:12px;line-height:1.6;color:var(--ui-muted)}
 #sharePicker #sharePickerCancel{flex:none;min-height:32px;height:32px;padding:5px 9px;font-size:12px;white-space:nowrap}
@@ -166,3 +166,15 @@
 
 #sharePicker .share-picker-heading h2{color:var(--ui-text)}
 #sharePicker button.primary:disabled{background:#eef1f3;border-color:var(--ui-line);color:var(--ui-muted);opacity:.7}
+
+[data-ui-theme=dark] #sharingDialog :is(.share-dialog-header,.share-savebar,.share-help,.share-section,.share-advanced){background:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharingDialog :is(.share-root,.workspace-sharing,.share-enabled-card,.share-url){background:var(--ui-canvas);color:var(--ui-text);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharingDialog :is(input:not([type=checkbox]),select,button:not(.primary,.danger)){background:var(--ui-raised);border-color:var(--ui-line);color:var(--ui-text)}
+[data-ui-theme=dark] #sharingDialog .share-permission-badge{background:var(--ui-raised);color:var(--ui-muted);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharingDialog :is(.share-permission-badge.writable,.share-header-badge,.share-count,.share-section-tag,.share-enabled-card:has(input:checked)){background:var(--ui-accent-soft);color:var(--ui-link);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharingDialog :is(h2,h3,b,label,.share-permission-text,summary){color:var(--ui-text)}
+[data-ui-theme=dark] #sharingDialog :is(small,p:not(.error),.share-root-path,.share-field-hint){color:var(--ui-muted)}
+[data-ui-theme=dark] #sharePicker,[data-ui-theme=dark] #sharePicker .share-picker-heading{background:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharePicker button:not(.primary){background:var(--ui-raised);color:var(--ui-text);border-color:var(--ui-line)}
+[data-ui-theme=dark] #sharePicker .picker-folder button{background:transparent;color:var(--ui-text)}
+[data-ui-theme=dark] #sharePicker #sharePickerSelection,[data-ui-theme=dark] #sharingDialog .share-url a{color:var(--ui-link)}

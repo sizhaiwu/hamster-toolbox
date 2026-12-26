@@ -120,7 +120,9 @@
       const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='hamster-task-'+r.ID.slice(0,8)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
     };
     $('clearTaskHistory').onclick=async()=>{
-      if(acting||!confirm(text('清理历史记录和保存的日志？正在执行的记录会保留；源文件和处理结果不会删除。')))return;
+      if(acting)return;
+      const confirmed=await window.hamsterConfirm(text('清理历史记录和保存的日志？正在执行的记录会保留；源文件和处理结果不会删除。'),{confirmText:'清理历史记录',danger:true});
+      if(!confirmed||acting||!$('taskHistoryDialog').open)return;
       acting=true;syncUI();try{await api('task-history-clear');loaded=null;$('retryUnfinished').hidden=true;selected='';await refresh(true);note('历史已清理，资源文件保持原样。');}catch(e){note('清理失败：{error}',{error:()=>text(e.message)});}finally{acting=false;syncUI();}
     };
     refresh();

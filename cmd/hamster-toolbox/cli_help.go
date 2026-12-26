@@ -21,7 +21,7 @@ var cliFieldHelp = map[string]string{
 	"NumberName":          "编号使用的资源名称；留空不加名称，不会自动从目录名推断",
 	"NumberStyle":         "编号样式：dash、underscore、space、number 纯编号、custom 自定义",
 	"NumberTemplate":      "自定义编号模板；须有一次 {number}，可有一次 {name}",
-	"NumberOrder":         "编号顺序：name 自然名称排序（默认）、modified 修改时间从旧到新",
+	"NumberOrder":         "name 按名称给新目录编号（默认），modified 按修改时间给新目录编号，existing 按旧编号升序重排已编号目录",
 	"NumberFilter":        "仅编号目录名包含此文字的目录，不区分大小写",
 	"StartNumber":         "起始编号 0–999999999，默认 1；续编需要手动指定起点",
 	"NumberDigits":        "编号最少位数 1–9，不足补零，默认 3",

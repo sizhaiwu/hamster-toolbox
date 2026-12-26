@@ -6,7 +6,19 @@ if(ui)ui.setAttribute(anchor,'title',data.Error||'管理脚本与 HTTP 定时任
 let b=anchor.querySelector('.schedule-badge');if(!b){b=document.createElement('small');b.className='schedule-badge';anchor.append(b)}
 const badge=()=>[data.Active?(ui?.text('{count} 运行中',{count:data.Active})||data.Active+' 运行中'):'',data.Queued?(ui?.text('{count} 等待',{count:data.Queued})||data.Queued+' 等待'):''].filter(Boolean).map(v=>' · '+v).join('');
 if(ui)ui.setText(b,'{badge}',{badge});else b.textContent=badge();}
-let played=false;for(const run of data.Runs||[]){if(run.Status==='running'||seen.has(run.ID))continue;seen.add(run.ID);if(new Date(run.Finished).getTime()<started)continue;const ok=run.Status==='success',prefs=window.toolboxSettings||{};if(!played&&prefs.TaskSound!==false&&sound?.state==='running'){played=true;const osc=sound.createOscillator(),gain=sound.createGain();osc.connect(gain);gain.connect(sound.destination);gain.gain.setValueAtTime(.06,sound.currentTime);gain.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.3);osc.frequency.value=ok?660:330;osc.start();osc.stop(sound.currentTime+.3)}}
+let played=false;
+for(const run of data.Runs||[]){
+  if(run.Status==='running'||seen.has(run.ID))continue;
+  seen.add(run.ID);
+  if(run.Status==='success'||new Date(run.Finished).getTime()<started)continue;
+  if(played||window.toolboxSettings?.TaskSound===false||sound?.state!=='running')continue;
+  played=true;
+  const osc=sound.createOscillator(),gain=sound.createGain();
+  osc.connect(gain);gain.connect(sound.destination);
+  gain.gain.setValueAtTime(.06,sound.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.3);
+  osc.frequency.value=330;osc.start();osc.stop(sound.currentTime+.3);
+}
 seen=new Set((data.Runs||[]).filter(r=>seen.has(r.ID)).map(r=>r.ID));}catch{}finally{busy=false}}
 document.addEventListener('pointerdown',()=>{try{if(!sound)sound=new(window.AudioContext||window.webkitAudioContext)();if(sound.state==='suspended')sound.resume()}catch{}},{once:true});poll();setInterval(poll,5000);
 })();

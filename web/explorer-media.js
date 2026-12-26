@@ -98,6 +98,7 @@ function videoHoverAllowed(){
 }
 function updateHoverPreviewControl(){
   const toggle=$('hoverPreview');if(!toggle)return;
+  for(const controls of selectionCards)if(controls.card.explorerEntry.Kind==='video')syncEntryOpenHint(controls);
   toggle.setAttribute('aria-pressed',String(hoverPreviewEnabled));
   setExplorerCopy(toggle,hoverPreviewEnabled?'悬停预览：开':'悬停预览：关');
   explorerCopyAttribute(toggle,'title',hoverPreviewEnabled?'鼠标停留约半秒后播放静音短片；点击关闭以减少流量':'点击开启视频静音悬停预览');
@@ -141,7 +142,6 @@ function installVideoHover(open,icon,card,item,itemRoot){
   };
   for(const type of ['pointerenter','pointermove','mouseenter','mousemove'])open.addEventListener(type,enter);
   for(const type of ['pointerleave','mouseleave'])open.addEventListener(type,()=>{if(videoHover?.card===card)stopVideoHover()});
-  explorerCopyAttribute(open,'title','选择 {name}，双击打开；鼠标悬停可静音预览',{name:item.Name});
 }
 let viewerQueueOpen=false,viewerQueueRows=null,viewerQueueKind='',viewerQueueRoot='';
 function clearViewerQueue(){viewerQueueRows=null;for(const card of $('viewerQueueItems').children)releaseListingVideo(card);$('viewerQueueItems').replaceChildren();$('viewerQueue').hidden=true}
@@ -174,12 +174,87 @@ const mediaTime=value=>{value=Math.max(0,Math.floor(Number(value)||0));const h=M
 // Only visible/nearby videos are probed. Leaving a directory releases the queue
 // and its requests; a bounded cache avoids probing the same files on return.
 let listingMediaObserver=null,listingMediaQueue=[],listingMediaActive=new Map(),listingMediaGeneration=0;
+let folderPreviewObserver=null;
+const folderPreviewQueue=new Set(),activeFolderPreviews=new Map();
+
+// Only grid layouts give the stack a box. Switching to a list automatically
+// stops pending work and leaves the ordinary folder symbol in place.
+function watchFolderPreview(icon,item,itemRoot){
+  if(typeof IntersectionObserver!=='function'||(local&&item.ManualSize))return;
+  if(!folderPreviewObserver){
+    const observer=new IntersectionObserver(entries=>{
+      if(observer!==folderPreviewObserver)return;
+      for(const {target,isIntersecting} of entries){
+        const task=target.previewTask;
+        if(!task||task.done)continue;
+        if(isIntersecting)folderPreviewQueue.add(task);
+        else{
+          folderPreviewQueue.delete(task);
+          activeFolderPreviews.get(task)?.abort();
+        }
+      }
+      pumpFolderPreviews();
+    });
+    folderPreviewObserver=observer;
+  }
+  const stack=document.createElement('span');
+  stack.className='folder-stack';stack.setAttribute('aria-hidden','true');
+  stack.previewTask={stack,item,itemRoot};
+  icon.append(stack);folderPreviewObserver.observe(stack);
+}
+function pumpFolderPreviews(){
+  if(document.hidden)return;
+  for(const task of folderPreviewQueue){
+    if(activeFolderPreviews.size>=3)break;
+    if(activeFolderPreviews.has(task))continue;
+    folderPreviewQueue.delete(task);
+    if(!task.stack.isConnected||task.done)continue;
+    const controller=new AbortController();
+    activeFolderPreviews.set(task,controller);
+    loadFolderPreview(task,controller.signal).catch(()=>{}).finally(()=>{
+      activeFolderPreviews.delete(task);
+      if(!controller.signal.aborted){
+        task.done=true;
+        folderPreviewObserver?.unobserve(task.stack);
+      }
+      pumpFolderPreviews();
+    });
+  }
+}
+document.addEventListener('visibilitychange',pumpFolderPreviews);
+async function loadFolderPreview({stack,item,itemRoot},signal){
+  const paths=await api('folder-previews',{Path:item.Path,Version:item.Version},itemRoot,signal);
+  if(!Array.isArray(paths))return;
+  for(const path of paths){
+    if(signal.aborted||!stack.isConnected||stack.childElementCount>=2)return;
+    if(stack.firstElementChild?.getAttribute('src')===endpoint('thumb',{path},itemRoot))continue;
+    // Use only small, cached thumbnails. Never fetch an original as fallback.
+    const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.fetchPriority='low';
+    const ok=await new Promise(resolve=>{
+      const finish=success=>{
+        img.onload=img.onerror=null;
+        signal.removeEventListener('abort',abort);
+        resolve(success);
+      };
+      const abort=()=>{img.removeAttribute('src');finish(false)};
+      signal.addEventListener('abort',abort,{once:true});
+      img.onload=()=>finish(true);img.onerror=()=>finish(false);
+      img.src=endpoint('thumb',{path},itemRoot);
+    });
+    if(!ok||signal.aborted||!stack.isConnected)continue;
+    stack.append(img);stack.parentElement.classList.add('has-folder-preview');
+  }
+}
 const listingMediaCache=new Map();
 function releaseListingVideo(card){
   const task=card.mediaInfoTask;if(!task)return;
   task.done=true;task.visible=false;task.queued=false;listingMediaObserver?.unobserve(card);listingMediaQueue=listingMediaQueue.filter(value=>value!==task);listingMediaActive.get(task)?.abort();card.mediaInfoTask=null;
 }
 function stopListingMedia(){
+  folderPreviewObserver?.disconnect();folderPreviewObserver=null;
+  folderPreviewQueue.clear();
+  for(const controller of activeFolderPreviews.values())controller.abort();
+  activeFolderPreviews.clear();
   listingMediaGeneration++;listingMediaObserver?.disconnect();listingMediaObserver=null;listingMediaQueue=[];
   for(const controller of listingMediaActive.values())controller.abort();listingMediaActive.clear();
 }

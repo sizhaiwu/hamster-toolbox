@@ -59,13 +59,14 @@ type Item struct {
 	Modified                       time.Time
 }
 type Plan struct {
-	formatStats map[string]directoryStats
-	safety      *planSafety
-	archives    []archiveJob
-	extracts    []extractJob
-	Config      Config
-	Items       []Item
-	Created     time.Time
+	renumberOrder []int
+	formatStats   map[string]directoryStats
+	safety        *planSafety
+	archives      []archiveJob
+	extracts      []extractJob
+	Config        Config
+	Items         []Item
+	Created       time.Time
 }
 
 const Images = ".jpg .jpeg .jpe .jfif .png .gif .bmp .tif .tiff .webp .heic .heif .avif .psd .ico .svg .wmf .jpg2 .dif"
@@ -263,7 +264,7 @@ func Normalize(c Config) (Config, error) {
 				c.Output = filepath.Join(c.Root, "视频预览图")
 			}
 		}
-		// UI users enter folder names such as "south". Resolve those inside
+		// UI users enter folder names such as "archives". Resolve those inside
 		// the selected input directory, never against the launcher's working
 		// directory (which is commonly the protected application directory).
 		if !filepath.IsAbs(c.Output) {
@@ -594,6 +595,8 @@ func buildPlan(ctx context.Context, c Config, log func(string)) (*Plan, error) {
 	return p, nil
 }
 
+const targetExistsConflict = "目标已存在"
+
 func checkPlanConflicts(p *Plan) {
 	seen := map[string]int{}
 	for i := range p.Items {
@@ -610,7 +613,7 @@ func checkPlanConflicts(p *Plan) {
 			p.Items[previous].Conflict = "多个输入映射到同一目标"
 		}
 		if _, e := os.Lstat(it.Target); e == nil {
-			it.Conflict = "目标已存在"
+			it.Conflict = targetExistsConflict
 		} else if !os.IsNotExist(e) {
 			it.Conflict = e.Error()
 		}

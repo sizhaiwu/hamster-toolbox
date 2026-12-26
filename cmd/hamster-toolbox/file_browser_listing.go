@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,11 @@ type directoryListingSnapshot struct {
 }
 
 func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, search string, dirs, recursive, force, hideHidden bool, sortKey string) ([]browserEntry, error) {
+	return b.directoryListing(r, path, scope, browserListRequest{Search: search, DirectoriesOnly: dirs, Recursive: recursive, Force: force, HideHidden: hideHidden, Sort: sortKey})
+}
+
+func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, req browserListRequest) ([]browserEntry, error) {
+	search, dirs, recursive, force, hideHidden, sortKey := req.Search, req.DirectoriesOnly, req.Recursive && req.Search != "", req.Force, req.HideHidden, req.Sort
 	directory, err := toolbox.BrowseOpen(path)
 	if err != nil {
 		return nil, err
@@ -29,6 +35,9 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 	info, err := directory.Stat()
 	if err != nil || !info.IsDir() {
 		return nil, errors.New("不是可读取的目录")
+	}
+	if req.watchStamp != nil {
+		*req.watchStamp = strconv.FormatInt(info.ModTime().UnixNano(), 10)
 	}
 	b.mu.Lock()
 	revision := b.revision
@@ -40,7 +49,7 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 	b.listingMu.Lock()
 	epoch := b.listingEpoch
 	metadata := browserMetadataSort(sortKey)
-	key := fmt.Sprintf("%s|%s|%s|%t|%t|%t|%s|%d|%d", scopeKey, path, search, dirs, recursive, hideHidden, metadata, revision, epoch)
+	key := fmt.Sprintf("%s|%s|%s|%t|%t|%t|%t|%t|%s|%d|%d", scopeKey, path, search, dirs, recursive, hideHidden, req.ShowDotfiles, req.HideSystem, metadata, revision, epoch)
 	cached, ok := b.listings[key]
 	b.listingMu.Unlock()
 	if !force && ok && time.Since(cached.At) < 5*time.Second && cached.Modified.Equal(info.ModTime()) {
@@ -82,7 +91,7 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 				if strings.HasPrefix(d.Name(), ".toolbox-") || d.Type()&os.ModeSymlink != 0 {
 					continue
 				}
-				if hideHidden && strings.HasPrefix(d.Name(), ".") {
+				if hideHidden && !req.ShowDotfiles && strings.HasPrefix(d.Name(), ".") {
 					continue
 				}
 				// Reject entries we won't use before doing per-path filesystem I/O.
@@ -110,9 +119,9 @@ func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *
 				}
 				var st os.FileInfo
 				var err error
-				if hideHidden {
+				if hideHidden || req.HideSystem {
 					st, err = d.Info()
-					if err != nil || browserHiddenAttribute(st) {
+					if err != nil || hideHidden && browserHiddenAttribute(st) || req.HideSystem && browserSystemAttribute(st) {
 						continue
 					}
 				}
@@ -181,5 +190,6 @@ func (b *fileBrowser) invalidateDirectoryListings() {
 	b.listingMu.Lock()
 	b.listingEpoch++
 	b.listings = nil
+	b.directorySizes = nil
 	b.listingMu.Unlock()
 }

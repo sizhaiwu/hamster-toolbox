@@ -13,7 +13,25 @@ function cleanWorkspace(value){
  if(typeof value.editorOpen==='boolean')result.editorOpen=value.editorOpen;
  // Directory state contains navigation only, no file contents or credentials.
  if(value.tabs&&Array.isArray(value.tabs.tabs)){
-  const tabs=value.tabs.tabs.filter(t=>t&&validPath(t.path)&&t.root==='').slice(0,20).map(t=>({id:typeof t.id==='string'?t.id.slice(0,80):'',root:'',path:t.path,search:typeof t.search==='string'?t.search.slice(0,256):'',recursive:t.recursive===true,sort:policy.validExplorerSort(t.sort)?t.sort:'name',order:t.order==='desc'?'desc':'asc',view:['grid','list','compact','columns','photos'].includes(t.view)?t.view:'grid',offset:Math.max(0,Math.min(10000000,Number(t.offset)||0)),scroll:Math.max(0,Math.min(20000000,Number(t.scroll)||0))}));
+  const tabs=[];
+  let hasBin=false;
+  for(const t of value.tabs.tabs){
+   if(tabs.length>=20)break;
+   if(!t||t.root!=='')continue;
+   const bin=t.bin===true;
+   if(bin){
+    // The virtual bin has no folder, query or persisted items. Keep only one per window.
+    if(hasBin||t.path!==''||(t.search??'')!==''||(t.recursive??false)!==false||(t.offset??0)!==0||(t.scroll??0)!==0)continue;
+    hasBin=true;
+   }else if(!validPath(t.path))continue;
+   tabs.push({
+    id:typeof t.id==='string'?t.id.slice(0,80):'',...(bin?{bin:true}:{}),root:'',path:t.path,
+    search:typeof t.search==='string'?t.search.slice(0,256):'',recursive:t.recursive===true,
+    sort:policy.validExplorerSort(t.sort)?t.sort:'name',order:t.order==='desc'?'desc':'asc',
+    view:['grid','list','compact','columns','photos'].includes(t.view)?t.view:'grid',
+    offset:Math.max(0,Math.min(10000000,Number(t.offset)||0)),scroll:Math.max(0,Math.min(20000000,Number(t.scroll)||0))
+   });
+  }
   result.tabs={version:1,active:typeof value.tabs.active==='string'?value.tabs.active.slice(0,80):'',tabs};
  }
  return result;

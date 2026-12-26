@@ -1,0 +1,91 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {setup,wait,unlock,input}=require('./private-notes-check.cjs');
+const t=setup(true,{vaultID:'1234567890abcdef1234567890abcdef'}),{w,$,d,calls}=t;
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const deleted=()=>calls.filter(r=>r.action==='delete');
+async function open(button,label){
+ button.click();
+ await wait(()=>$('toolboxConfirmDialog')?.open,'open '+label);
+ assert.equal($('toolboxConfirmAccept').textContent,label);
+}
+(async()=>{
+ let native=0,downloads=0;
+ w.confirm=()=>{native++;return false};
+ w.HTMLAnchorElement.prototype.click=()=>downloads++;
+ w.eval(fs.readFileSync('web/ui-actions.js','utf8'));
+ const mockFetch=w.fetch;
+ const responses={
+  history:{Versions:[{ID:'v1',Title:'Older',At:1000}]},
+  'history-read':{Version:{Note:{Markdown:'Previous'}}},
+  trash:{Trash:[{ID:'discarded',Title:'Old note',Deleted:1000}]}
+ };
+ w.fetch=async(url,opts)=>{
+  const action=url.split('/').at(-1);
+  if(!Object.hasOwn(responses,action))return mockFetch(url,opts);
+  return {ok:true,status:200,json:async()=>responses[action]};
+ };
+ t.data.notes[0].Attachments=[{ID:'attachment-1',Name:'demo.txt',Mime:'text/plain',Size:10}];
+ t.data.notes.push({...t.data.notes[0],ID:'n2',Title:'Second note',Attachments:[]});
+ await unlock(t);
+ await open($('exportMarkdown'),'导出此篇');
+ $('toolboxConfirmCancel').click();await tick();
+ assert.equal(downloads,0);
+ await open($('exportMarkdown'),'导出此篇');
+ $('toolboxConfirmAccept').click();await tick();
+ assert.equal(downloads,1);
+ await open($('noteAttachments').querySelector('button:last-child'),'移除');
+ $('toolboxConfirmDialog').close();await tick();
+ assert(!calls.some(r=>r.action==='attachment-remove'));
+ $('openHistory').click();
+ await wait(()=>$('historyList').firstElementChild,'history');
+ $('historyList').firstElementChild.click();
+ await wait(()=>!$('restoreVersion').disabled,'read history');
+ await open($('restoreVersion'),'恢复此版本');
+ $('toolboxConfirmCancel').click();await tick();
+ assert($('historyDialog').open&&!calls.some(r=>r.action==='history-restore'));
+ $('historyDialog').close();
+ $('openTrash').click();
+ await wait(()=>$('trashList').querySelector('.danger'),'trashed note');
+ await open($('trashList').querySelector('.danger'),'彻底删除');
+ $('toolboxConfirmCancel').click();await tick();
+ assert($('trashDialog').open&&!calls.some(r=>r.action==='trash-delete'));
+ $('trashDialog').close();
+ await open($('deleteNote'),'删除');
+ assert($('toolboxConfirmMessage').textContent.includes('Test note'));
+ assert($('toolboxConfirmAccept').classList.contains('danger'));
+ d.querySelector('.note-card[aria-current="false"]').click();
+ await wait(()=>$('noteTitle').value==='Second note','switch while confirming');
+ $('toolboxConfirmAccept').click();await tick();
+ assert.equal(deleted().length,0,'the answer must not apply to the newly selected note');
+ await open($('deleteNote'),'删除');
+ $('lock').click();
+ await wait(()=>$('workspace').hidden,'vault locked');
+ assert(!$('toolboxConfirmDialog'),'lock removes pending confirmation and title');
+ assert.equal(deleted().length,0);
+ await unlock(t);
+ const title=$('noteTitle').value;
+ await open($('deleteNote'),'删除');
+ $('toolboxConfirmAccept').click();
+ await wait(()=>deleted().length===1,'delete confirmed note');
+ assert.equal(deleted()[0].body.Note.Title,title);
+ assert.equal(deleted()[0].body.Confirm,true);
+ await tick();
+ t.data.failSave=true;
+ input(t,'markdown','fixture draft');
+ t.clock.now+=11*60*1000;
+ t.timers.find(timer=>timer.ms===5000).fn();
+ await wait(()=>$('workspace').hidden,'idle lock');
+ t.data.failSave=false;
+ await unlock(t);
+ await wait(()=>$('draftDialog').open,'draft recovery');
+ await open($('discardDraft'),'放弃此草稿');
+ $('toolboxConfirmCancel').click();await tick();
+ assert($('draftDialog').open);
+ assert.equal($('draftContent').value,'fixture draft');
+ await open($('discardDraft'),'放弃此草稿');
+ $('toolboxConfirmAccept').click();
+ await wait(()=>!$('draftDialog').open,'discarded draft');
+ assert.equal(native,0);
+ assert.deepEqual(t.errors,[]);
+ console.log('PASS notes confirmations: export, attachment, history, trash, switch, lock, targeted deletion and draft');
+})().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>w.close());

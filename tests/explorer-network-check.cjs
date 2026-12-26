@@ -1,0 +1,92 @@
+const assert=require('node:assert/strict');
+const {setup,wait}=require('./explorer-check.cjs');
+
+(async()=>{
+  const reply=value=>({ok:true,json:async()=>structuredClone(value)});
+  const places={Available:['Z:','X:'],Mapped:[],Saved:[]};
+  let failConnection=true,delayConnection=false,finishConnection;
+  const t=setup(true,{windowsShell:true,requestHook:({route,body})=>{
+    if(route==='servers')return reply({Profiles:[{ID:'b'.repeat(48),Name:'<demo>',User:'reader',Host:'files.example.com',Port:22}]});
+    if(route!=='windows-locations')return;
+    switch(body.Action){
+      case 'list':return reply(places);
+      case 'dialog':return reply({Cancelled:true});
+      case 'open-ftp':return reply({});
+      case 'disconnect':places.Mapped=[];return reply({});
+      case 'connect':{
+        if(delayConnection)return new Promise(resolve=>{finishConnection=()=>resolve(reply({Path:body.Drive+'\\'}))});
+        if(failConnection){places.Available=['Z:'];return {ok:false,status:400,text:async()=>'用户名或密码错误，或没有访问权限'}}
+        const Path=body.Drive+'\\';
+        places.Mapped=[{Path,Name:'mapped',Drive:body.Drive,Remote:body.Path,Kind:'drive'}];
+        return reply({Path});
+      }
+      default:throw Error('Unexpected network action '+body.Action);
+    }
+  }});
+  const {$,d,w}=t,dialog=$('explorerNetworkDialog'),drive=$('explorerNetworkDrive'),password=$('explorerNetworkPassword');
+  const select=mode=>d.querySelector('button[data-protocol="'+mode+'"]').click();
+  const enter=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new w.Event('input',{bubbles:true}))};
+  const calls=action=>t.calls.filter(c=>c.route==='windows-locations'&&c.body.Action===action);
+  const open=()=>{$('explorerNetworkAdd').click();assert(dialog.open);assert.equal(drive.value,'');assert.equal(password.value,'')};
+  const submit=()=>$('explorerNetworkSave').click();
+  await wait(()=>!$('explorerNetwork').hidden&&calls('list').length,'local places ready');
+  open();
+  await wait(()=>drive.options.length===3,'optional free letters');
+  assert.equal(password.type,'password');
+  assert($('explorerNetworkRemember').disabled);
+  enter('explorerNetworkPath','\\\\nas\\docs');
+  enter('explorerNetworkDrive','X:');
+  enter('explorerNetworkUser','domain\\demo');
+  enter('explorerNetworkPassword','test-fixture-only');
+  assert($('explorerNetworkBookmark').disabled);
+  $('explorerNetworkRemember').click();submit();submit();
+  await wait(()=>!$('explorerNetworkError').hidden,'account error');
+  assert(dialog.open);
+  await wait(()=>$('explorerNetworkSave').disabled&&drive.selectedOptions[0]?.disabled,'changed letter stays invalid');
+  assert.equal(drive.value,'X:');
+  assert.equal(calls('connect').length,1,'single submission');
+  assert.deepEqual(calls('connect')[0].body,{Action:'connect',Path:'\\\\nas\\docs',Username:'domain\\demo',Drive:'X:',Password:'test-fixture-only',Remember:true});
+  assert(!JSON.stringify(w.localStorage).includes('test-fixture-only'));
+  select('dav');
+  assert.equal(password.value,'');assert(!$('explorerNetworkRemember').checked);
+  assert.equal(drive.value,'Z:');assert.equal(drive.options.length,1);
+  enter('explorerNetworkPath','http://nas/dav');submit();assert.equal(calls('connect').length,1);
+  assert(!$('explorerNetworkError').hidden);
+  failConnection=false;
+  enter('explorerNetworkPath','https://nas/dav');submit();
+  await wait(()=>!dialog.open&&d.querySelector('.network-disconnect'),'drive mapping appears');
+  assert.deepEqual(calls('connect')[1].body,{Action:'connect',Path:'https://nas/dav',Username:'',Drive:'Z:',Password:'',Remember:false});
+  w.confirm=()=>{throw Error('unexpected native confirmation')};
+  d.querySelector('.network-disconnect').click();
+  assert($('toolboxConfirmDialog').open);
+  assert($('toolboxConfirmMessage').textContent.includes('https://nas/dav'));
+  $('toolboxConfirmCancel').click();await Promise.resolve();
+  assert(!calls('disconnect').length);
+  d.querySelector('.network-disconnect').click();
+  $('toolboxConfirmAccept').click();
+  await wait(()=>!d.querySelector('.network-disconnect'),'mapping removed');
+  assert.deepEqual(calls('disconnect')[0].body,{Action:'disconnect',Drive:'Z:',Path:'https://nas/dav'});
+  open();
+  $('explorerNetworkNative').click();
+  await wait(()=>!$('explorerNetworkNative').disabled,'native cancelled');
+  assert(dialog.open);assert.deepEqual(calls('dialog')[0].body,{Action:'dialog'});
+  select('sftp');
+  await wait(()=>!$('explorerSFTPProfile').disabled,'SFTP profiles');
+  assert.equal($('explorerSFTPProfile').options.length,2);
+  assert.equal($('explorerSFTPProfile').value,'b'.repeat(48));assert(!$('explorerSFTPProfile').querySelector('demo'));
+  assert.equal(t.calls.filter(c=>c.route==='servers').length,1);assert($('explorerNetworkPath').disabled);
+  select('ftp');assert(password.disabled&&drive.disabled);
+  enter('explorerNetworkPath','ftp://nas/public');submit();
+  await wait(()=>!dialog.open,'FTP launch');
+  assert.deepEqual(calls('open-ftp')[0].body,{Action:'open-ftp',Path:'ftp://nas/public'});
+  delayConnection=true;
+  open();
+  enter('explorerNetworkPath','\\\\nas\\docs');enter('explorerNetworkDrive','Z:');
+  const before=$('location').value;
+  submit();await wait(()=>finishConnection,'delayed native call');
+  assert(!$('explorerNetworkPending').hidden);$('explorerNetworkCancel').click();assert(!dialog.open);
+  finishConnection();await wait(()=>!$('explorerNetworkAdd').disabled,'background connection finished');
+  assert.equal($('location').value,before,'a background completion cannot navigate the active tab');
+  assert.deepEqual(t.errors,[]);t.dom.window.close();
+  console.log('PASS: network form, credential isolation, free drives, confirmed disconnect, native cancellation, SFTP selection, HTTPS WebDAV and FTP');
+})().catch(err=>{console.error(err);process.exitCode=1});

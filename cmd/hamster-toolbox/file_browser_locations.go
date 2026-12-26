@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -25,7 +24,7 @@ func explorerNetworkPath(value string) (string, []string, error) {
 	}
 	parts := strings.Split(strings.TrimRight(value[2:], "\\"), "\\")
 	host := parts[0]
-	if !networkHostName.MatchString(host) || strings.EqualFold(host, "wsl.localhost") || strings.EqualFold(host, "wsl$") {
+	if !networkHostName.MatchString(host) || strings.Contains(host, "..") || strings.EqualFold(strings.TrimSuffix(host, "."), "wsl.localhost") {
 		return "", nil, errors.New("请输入有效的共享服务器名称或 IP 地址")
 	}
 	for _, part := range parts[1:] {
@@ -40,9 +39,10 @@ func explorerNetworkPath(value string) (string, []string, error) {
 }
 
 type explorerWindowsPlaces struct {
-	WSL    []explorerSystemFavorite
-	Mapped []explorerSystemFavorite
-	Saved  []string
+	explorerNetworkDrives
+	Home  *explorerSystemFavorite `json:",omitempty"`
+	WSL   []explorerSystemFavorite
+	Saved []string
 }
 
 func explorerLocationsAllowed(r *http.Request, local bool) bool {
@@ -54,12 +54,14 @@ func (b *fileBrowser) explorerLocationsAPI(w http.ResponseWriter, r *http.Reques
 		http.NotFound(w, r)
 		return
 	}
-	var req struct{ Action, Path string }
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		fail(w, errors.New("网络位置参数无效"))
+	w.Header().Set("Cache-Control", "no-store")
+	req, err := readExplorerLocationRequest(r.Body)
+	if err != nil {
+		fail(w, err)
 		return
 	}
-	if req.Action == "list" {
+	switch req.Action {
+	case "list":
 		places := windowsExplorerPlaces()
 		p, err := b.loadExplorerPreferences()
 		if err != nil {
@@ -70,6 +72,21 @@ func (b *fileBrowser) explorerLocationsAPI(w http.ResponseWriter, r *http.Reques
 			places.Saved = p.NetworkLocations
 		}
 		send(w, places)
+		return
+	case "open-ftp":
+		if err := openExplorerFTP(req.Path); err != nil {
+			fail(w, err)
+			return
+		}
+		send(w, struct{}{})
+		return
+	case "connect", "dialog", "disconnect":
+		result, err := b.explorerNetworkAction(req, windowsNetworkProvider())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		send(w, result)
 		return
 	}
 	locations, err := b.updateExplorerNetworkLocations(req.Action, req.Path)

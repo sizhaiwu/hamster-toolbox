@@ -69,6 +69,15 @@ body.notes-fullscreen>header{display:none}
 body.notes-fullscreen #workspace{height:100dvh}
 body.notes-fullscreen #notice{top:10px}
 body.notes-fullscreen{overflow:hidden}
+[data-ui-theme=dark] #richEditor :is(h1,h2,h3,h4,h5,h6){color:#253c46}
+[data-ui-theme=dark] #deleteNote{background:var(--ui-raised);border-color:var(--ui-line);color:var(--ui-danger)}
+@media(min-width:761px) and (max-height:560px){
+ .workspace-notes #workspace>.editor,.workspace-notes #notesSidebar{overflow-y:auto;overscroll-behavior:contain}
+ .workspace-notes #workspace>.editor>*{flex-shrink:0}
+ .workspace-notes #workspace .editor-body{flex:1 0 220px;min-height:220px}
+ .workspace-notes #workspace .editor-body[data-mode=split]{flex-basis:400px;min-height:400px}
+ .workspace-notes #notesList{flex:1 0 120px}
+}
 #notesFullscreen[aria-pressed=true]{color:var(--ui-accent);background:var(--ui-accent-soft);border-color:#b7d6c9}
 
 @media(max-width:760px){.editor-tools>.editor-actions{display:contents}.editor-tools{padding-inline:8px}.editor-tools .editor-actions button{padding-inline:6px}.editor-tools .view-modes{gap:1px}}
@@ -77,7 +86,7 @@ body.notes-fullscreen{overflow:hidden}
 @media(max-width:760px){
  body{height:auto;min-height:var(--notes-viewport-height,100dvh);display:block;overflow-x:hidden;overflow-y:auto}
  body>header{height:auto;min-height:56px;flex:0 0 auto;flex-wrap:wrap;gap:6px;padding:8px 12px}
- body>header .brand{min-width:0}.head-actions{flex:1 1 100%;min-width:0;max-width:100%;flex-wrap:wrap;gap:6px}
+ body>header .brand{min-width:0}.head-actions{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:wrap;gap:6px}
  .head-actions>button{font-size:13px;padding:5px 8px;min-width:0;max-width:100%;white-space:normal}
  #gate{min-height:0;overflow:visible}#workspace{height:auto;min-height:calc(var(--notes-viewport-height,100dvh) - 56px);width:100%;max-width:100%;overflow:visible}
  .editor{overflow:visible}.editor-tools,.writing-tools,#noteTitle,#editorHint{flex-shrink:0}

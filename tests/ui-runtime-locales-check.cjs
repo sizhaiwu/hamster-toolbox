@@ -212,6 +212,11 @@ test('password actions, picker paths and task badges translate after interaction
     await wait(()=>$('builtInReady').hidden===false&&!$('preview').disabled,'toolbox ready');
     w.hamsterPresentation.apply({language:'en'},false);
     await w.selectTool('archive');
+    for(const language of languages){
+      w.hamsterPresentation.apply({language},false);
+      assert.match($('outputPathHint').textContent,/archives/,language);
+    }
+    w.hamsterPresentation.apply({language:'en'},false);
     $('toggleArchivePassword').click();
     assert.equal($('toggleArchivePassword').textContent,'Hide password');
     assert.equal($('toggleArchivePassword').getAttribute('aria-label'),'Hide archive password');
@@ -864,7 +869,7 @@ test('runtime file labels stay localized and pinned names remain literal', async
       assert(items().includes(ui.text('按默认方式打开')), language);
     }
     ui.apply({language:'en'});
-    assert.equal(d.querySelector('.explorer-network-empty').textContent, 'Add an SMB server or shared folder');
+    assert.match(d.querySelector('.explorer-network-empty').textContent, /SFTP.*WebDAV.*FTP/);
     assert.equal($('sidebarVersion').textContent, 'v0.2.2-dev (development)');
     assert.equal($('versionBadge').textContent, 'Update available');
     assert.match($('openVersionInfo').title, /v0\.3\.0 is available/);

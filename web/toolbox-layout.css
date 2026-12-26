@@ -130,6 +130,7 @@ dialog label{font-size:14px}dialog .hint{font-size:13px}textarea{font-size:14px;
   .dependency-panel{padding:13px}.dependency-card{padding:12px}.dependency-actions{gap:6px}.dependency-actions button{font-size:12px}.dependency-card-heading{display:block}.dependency-card-heading b{font-size:14px}.dependency-status{font-size:12px}.dependency-links{gap:12px;flex-wrap:wrap}
   .workspace-results{gap:16px}.workspace-results .status{padding:18px;gap:12px 15px}.status .count{font-size:30px}.stat-grid b{font-size:21px}.status .stat-grid{gap:14px}
   .terminal-title .terminal-caption{font-size:10px}.terminal-panel .terminal-title{padding:12px;gap:8px}.terminal-title b{font-size:15px}.terminal-actions{gap:5px}.terminal-actions button{font-size:11px;padding:5px 8px;min-height:34px}
+  .terminal-panel .preview-toolbar,.terminal-panel .preview-toolbar label,.terminal-panel .preview-pages{flex-wrap:wrap;max-width:100%;white-space:normal;overflow-wrap:anywhere}
   .results.terminal-panel .preview-toolbar{padding:12px;gap:9px}.terminal-panel .preview-toolbar select{width:125px;font-size:12px;min-height:36px;height:36px}.terminal-panel .preview-pages button{min-height:34px;font-size:11px}.terminal-panel>.hint{padding:0 12px;font-size:11px}
   .workspace-results .terminal-panel .preview-name-line{grid-template-columns:56px minmax(0,1fr);gap:6px}.terminal-panel .preview-name{font-size:13px}.terminal-panel .preview-name-label{font-size:11px}.terminal-panel td{padding:11px 9px}.workspace-results .results th:last-child{width:96px}.terminal-status,.preview-result-detail{font-size:11px}
   #logs{font-size:12px;padding:12px;max-height:320px}.terminal-log-line{grid-template-columns:8ch minmax(0,1fr);gap:8px}.terminal-footer{padding:9px 12px;font-size:10px}
@@ -199,8 +200,15 @@ body.terminal-view-open{overflow:hidden}
   .header-actions :is(#showCLI,#openTaskHistory){min-width:0;flex-shrink:1;white-space:normal;overflow-wrap:anywhere;height:auto}
   /* WebKit includes the full native option width in the page's scroll area. */
   #form label:has(>select),#form .password-tools{overflow:clip;overflow-clip-margin:5px}
-  #form .password-tools button{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+  #form .input-row{flex-wrap:wrap;row-gap:0}
+  #form .input-row input{flex:1 1 9rem}
+  #form .input-row button{flex:1 0 auto;min-width:0;min-height:46px}
+  #form .input-row button,#form .password-tools button{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
   .status .stat-grid{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+  header .header-path{display:none}
+  header .header-actions{margin-inline-start:auto}
 }
 .history-pages label{white-space:nowrap;flex-shrink:0}.history-pages select{width:auto;max-width:180px}
 

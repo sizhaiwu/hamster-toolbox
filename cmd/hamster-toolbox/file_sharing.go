@@ -65,6 +65,7 @@ type loginWindow struct {
 	Count int
 }
 type fileBrowser struct {
+	binMedia                         map[string]string // guarded by listingMu
 	workspace                        *remoteWorkspace
 	workspaceMFASetup                *workspaceMFASetup
 	workspaceMFALimit                loginWindow
@@ -75,11 +76,16 @@ type fileBrowser struct {
 	listingMu                        sync.Mutex
 	listingEpoch                     uint64
 	directorySizeRunning             bool
+	directorySizeBackground          *backgroundSizeScan
 	listings                         map[string]directoryListingSnapshot
+	directorySizes                   map[string]cachedDirectorySize
 	mu                               sync.Mutex
 	configuration                    sync.Mutex
 	revision                         uint64
 	operations                       sync.Mutex
+	transferID                       string
+	transferControl                  *toolbox.BrowserTransferControl
+	fileHistory                      []*fileHistoryEntry
 	explorerSettings                 sync.Mutex
 	config                           sharingConfig
 	scopes                           map[string]*toolbox.BrowserScope

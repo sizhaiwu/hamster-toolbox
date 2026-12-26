@@ -13,49 +13,131 @@ import (
 )
 
 func (b *fileBrowser) checkPropertyReference(path, version string) error {
+	ref, err := b.propertyReference(version)
+	if err != nil || ref == nil {
+		return err
+	}
+	return ref.Check(path)
+}
+
+func (b *fileBrowser) propertyReference(version string) (*toolbox.BrowserItemRef, error) {
 	if version == "" {
-		return nil
+		return nil, nil
 	}
 	b.mu.Lock()
 	ref, ok := b.references[version]
 	b.mu.Unlock()
 	if !ok || time.Since(ref.At) > 15*time.Minute {
-		return errors.New("选择已过期，请刷新目录后重新选择")
+		return nil, errors.New("选择已过期，请刷新目录后重新选择")
 	}
-	return ref.Ref.Check(path)
+	return ref.Ref, nil
+}
+
+type backgroundSizeScan struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// All clients share one traversal slot. An explicit request may interrupt
+// speculative work, but must wait until that walk actually exits.
+func (b *fileBrowser) startSizeScan(ctx context.Context, auto bool) (context.Context, func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if active := b.directorySizeBackground; active != nil && !auto {
+		active.cancel()
+		b.mu.Unlock()
+		select {
+		case <-active.done:
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+		b.mu.Lock()
+	}
+	if b.directorySizeRunning || ctx.Err() != nil {
+		return nil, nil
+	}
+	b.directorySizeRunning = true
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	if auto {
+		b.directorySizeBackground = &backgroundSizeScan{cancel, make(chan struct{})}
+	}
+	return ctx, func() {
+		cancel()
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.directorySizeRunning = false
+		if auto {
+			close(b.directorySizeBackground.done)
+			b.directorySizeBackground = nil
+		}
+	}
 }
 
 func (b *fileBrowser) resourceDirectorySize(w http.ResponseWriter, r *http.Request, local bool) {
-	var req struct{ Path, Version string }
+	var req struct {
+		Path, Version string
+		Auto, Full    bool
+	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if d.Decode(&req) != nil {
+	if d.Decode(&req) != nil || (req.Auto && (!local || req.Version == "" || networkSizePath(req.Path))) {
 		browserFail(w, local, errors.New("目录统计请求无效"))
 		return
 	}
 	p, scope, err := b.resolve(r, local, false, req.Path)
-	if err == nil {
-		err = b.checkPropertyReference(p, req.Version)
+	if err != nil {
+		browserFail(w, local, err)
+		return
+	}
+	ref, err := b.propertyReference(req.Version)
+	if err == nil && ref != nil {
+		err = ref.CheckReadMetadata(p)
 	}
 	if err != nil {
 		browserFail(w, local, err)
 		return
 	}
-	b.mu.Lock()
-	if b.directorySizeRunning {
-		b.mu.Unlock()
+	ctx, finish := b.startSizeScan(r.Context(), req.Auto)
+	if finish == nil {
+		if req.Auto {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		browserFail(w, local, errors.New("已有目录正在计算大小，请稍后重试"))
 		return
 	}
-	b.directorySizeRunning = true
-	b.mu.Unlock()
-	defer func() { b.mu.Lock(); b.directorySizeRunning = false; b.mu.Unlock() }()
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-	defer cancel()
-	result, err := toolbox.BrowserDirectorySize(ctx, p, scope)
+	defer finish()
+	// A short first pass lets small siblings finish before a large folder.
+	// Both passes have the same background priority and can be preempted.
+	if req.Auto && !req.Full {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+	}
+	var result toolbox.DirectorySize
+	var samples map[string]toolbox.DirectorySizeSample
+	var epoch uint64
+	started := time.Now()
+	if local && ref != nil && !networkSizePath(p) {
+		b.listingMu.Lock()
+		epoch = b.listingEpoch
+		b.listingMu.Unlock()
+		result, samples, err = toolbox.LocalDirectorySizes(ctx, p, req.Auto)
+	} else {
+		result, err = toolbox.BrowserDirectorySize(ctx, p, scope)
+	}
 	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded) {
 		browserFail(w, local, err)
 		return
+	}
+	if ref != nil {
+		if err := ref.CheckReadMetadata(p); err != nil {
+			browserFail(w, local, err)
+			return
+		}
+	}
+	if samples != nil && !errors.Is(ctx.Err(), context.Canceled) {
+		b.cacheFolderSizes(ref.SnapshotPath(), samples, epoch, time.Since(started))
 	}
 	send(w, result)
 }
@@ -76,7 +158,11 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 		browserFail(w, local, err)
 		return
 	}
-	if err = b.checkPropertyReference(p, req.Version); err != nil {
+	ref, err := b.propertyReference(req.Version)
+	if err == nil && ref != nil {
+		err = ref.CheckReadMetadata(p)
+	}
+	if err != nil {
 		browserFail(w, local, err)
 		return
 	}

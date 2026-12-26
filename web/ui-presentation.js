@@ -3,7 +3,7 @@
   const root = document.documentElement;
   const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)');
   const languages = ['zh-CN','zh-TW','en','ja','ko','de','fr','es','system'];
-  const choices = {language:languages, theme:['light','dark','system'], accent:['green','blue','violet','orange','rose','slate'], font:['default','sans','serif','mono']};
+  const choices = {language:languages, theme:['light','dark','system'], accent:['green','blue','violet','orange','rose','slate'], font:['default','sans','serif','mono'], fontScale:[100,110,125]};
   const catalog = new Map(`
 通用设置|Settings
 工作空间|Workspaces
@@ -513,7 +513,8 @@ Docker 设置|Docker settings
     language: root.dataset.uiLanguage || 'zh-CN',
     theme: root.dataset.uiThemeMode || 'light',
     accent: root.dataset.uiAccent || 'green',
-    font: root.dataset.uiFont || 'default'
+    font: root.dataset.uiFont || 'default',
+    fontScale: choices.fontScale.includes(Number(root.dataset.uiFontScale)) ? Number(root.dataset.uiFontScale) : 100
   };
   let language = 'zh-CN';
 
@@ -670,6 +671,13 @@ Docker 设置|Docker settings
     root.dataset.uiTheme = prefs.theme === 'system' ? (systemTheme?.matches ? 'dark' : 'light') : prefs.theme;
     root.dataset.uiAccent = prefs.accent;
     root.dataset.uiFont = prefs.font;
+    root.dataset.uiFontScale = String(prefs.fontScale);
+    root.style.setProperty('--user-font-scale', String(prefs.fontScale / 100));
+    // Workspaces with a settings controller mark the body once its initial load is complete.
+    const body = document.body;
+    if (body?.hasAttribute('data-font-scale') && body.dataset.fontScale !== root.dataset.uiFontScale) {
+      body.dataset.fontScale = root.dataset.uiFontScale;
+    }
     // xterm copies its prompt label when a terminal opens. Update existing SSH and container inputs too.
     const terminal = window.hamsterTerminal?.Terminal?.strings;
     if (terminal) {

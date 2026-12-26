@@ -5,7 +5,60 @@ const go=async(t,path)=>{t.$('location').value=path;t.$('go').click();await wait
 const click=(t,index,modifiers={})=>t.d.querySelectorAll('.entry-open')[index].dispatchEvent(new t.w.MouseEvent('click',{bubbles:true,...modifiers}));
 const picked=t=>t.d.querySelectorAll('.entry.selected').length;
 const checksVisible=t=>[...t.d.querySelectorAll('.entry-check')].some(label=>!label.hidden);
+async function checkSizeUnits(){
+ const t=setup(true,{
+  extraScript:'window.flushPreferences=()=>preferenceWrites;',
+  extraEntries:[{Name:'mb.bin',Path:'E:\\demo\\mb.bin',Kind:'file',Size:1000000},{Name:'gb.bin',Path:'E:\\demo\\gb.bin',Kind:'file',Size:1000000000}],
+  directorySizeHook:async()=>({ok:true,json:async()=>({Size:1000000,Complete:true,Files:1,Directories:0})})
+ });
+ const choose=(key,value)=>{const input=t.$('option-'+key);input.value=value;input.dispatchEvent(new t.w.Event('change'))};
+ const groups=()=>[...t.d.querySelectorAll('.entry-group-heading')].map(el=>el.textContent);
+ const free=()=>t.d.querySelector('.computer-drive-space').textContent;
+ try{
+  await ready(t);
+  assert.equal(free(),'5.00 GiB');
+  choose('units','decimal');
+  assert.equal(free(),'5.37 GB');
+  assert.match(t.d.querySelector('.computer-drive').title,/5\.37 GB.*107\.37 GB/);
+  assert.match(t.d.querySelector('.entry-open').title,/5\.37 GB.*107\.37 GB/);
+  assert.match(t.d.querySelector('.disk-usage').textContent,/5\.37 GB.*107\.37 GB/);
+  await go(t,'E:\\demo');
+  t.$('option-details').click();click(t,1);
+  const preview=t.$('detailsPreview').querySelector('img');
+  assert.match(t.$('summary').textContent,/12\.35 KB/);
+  choose('units','binary');
+  assert.equal(free(),'5.00 GiB');
+  assert.match(t.$('summary').textContent,/12\.06 KiB/);
+  assert.match(t.$('detailsFields').textContent,/12\.06 KiB/);
+  assert(preview?.isConnected,'changing units keeps the detail preview loaded');
+  assert.equal(t.d.querySelector('.entry.selected .entry-meta').textContent,'12.06 KiB');
+  t.$('option-group').click();choose('sort','size');
+  await wait(()=>!t.$('newFolder').disabled&&groups().includes('小于 1 MiB'),'group by file size');
+  assert.deepEqual(groups(),['文件夹','小于 1 MiB','1 MiB 至 1 GiB']);
+  click(t,0);const folder=t.d.querySelector('.entry-size');
+  folder.click();
+  await wait(()=>folder.textContent==='976.56 KiB','manual folder size');
+  const reads=()=>t.calls.filter(call=>['list','properties-size'].includes(call.route)).length;
+  const before=reads();
+  choose('units','decimal');
+  assert.deepEqual(groups(),['文件夹','小于 1 MB','1 MB 至 1 GB','1 GB 及以上']);
+  assert(folder.isConnected);
+  assert.equal(folder.textContent,'1.00 MB');
+  assert.match(t.$('summary').textContent,/1\.00 MB/);
+  click(t,1,{ctrlKey:true});
+  assert.match(t.$('summary').textContent,/1\.01 MB/);
+  choose('units','binary');
+  assert.match(t.$('summary').textContent,/988\.62 KiB/);
+  assert.equal(reads(),before,'changing units must reuse the current listing and folder sizes');
+  folder.click();choose('units','decimal');
+  assert.equal(folder.getAttribute('aria-busy'),'true','an active size request should continue');
+  folder.click();
+  assert.equal(folder.textContent,'1.00 MB','cancelling restores the previous value in the current unit');
+  assert.deepEqual(t.errors,[]);
+ }finally{await t.w.flushPreferences();t.dom.window.close()}
+}
 (async()=>{
+ await checkSizeUnits();
  const t=setup(true);await ready(t);assert.equal(t.$('openLocal').disabled,true);assert.equal(t.$('selectMode').disabled,false);assert.equal(t.$('backToolbox').hidden,false);assert.equal(t.$('backToolbox').getAttribute('href'),'/?session=test');
  await go(t,'E:\\demo');assert.equal(checksVisible(t),false,'previews must not be covered by checkboxes');assert.equal(t.$('selectAll').hidden,true);
  for(const id of ['back','forward','up','refresh','newTab','sidebarToggle'])assert(t.$(id).querySelector('svg.control-icon'),id+' uses a consistent vector icon');

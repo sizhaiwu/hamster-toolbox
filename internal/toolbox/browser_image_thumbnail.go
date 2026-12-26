@@ -12,6 +12,12 @@ import (
 	"strings"
 )
 
+func BrowserImageProgram() string { return detectProgram("magick", "imagemagick") }
+
+func BrowserSmallImageThumbnail(ctx context.Context, program string, input *os.File, format string) ([]byte, error) {
+	return browserImageRaster(ctx, program, input, format, 96, 96, 78)
+}
+
 // BrowserImageThumbnail uses a pinned file as stdin and an explicit decoder.
 // JPEG decoder scaling avoids allocating a full-size image for large photos.
 // No user filename, delegate format or URL is passed to ImageMagick.

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ func securityBrowserHeaders(w http.ResponseWriter) {
 // This includes only embedded UI assets, never configuration or file APIs.
 func browserStaticAsset(path string) bool {
 	switch path {
-	case "ui-actions.js", "ui-actions.css", "workspace-shell.css", "desktop-media.js", "desktop-media.css", "desktop-experience.js", "desktop-experience.css", "", "explorer.html", "file-code-editor.js", "explorer-editor-window.js", "version-info.js", "network-settings.js", "network-settings.css", "general-settings.css", "task-feedback.js", "explorer-upgrades.js", "explorer.css", "theme.css", "explorer-layout.css", "explorer.js", "explorer-tabs.js", "explorer-media.js", "explorer-shell.js", "explorer-native.js", "explorer-floating.js", "explorer-floating.css":
+	case "ui-actions.js", "ui-actions.css", "workspace-shell.css", "desktop-media.js", "desktop-media.css", "desktop-experience.js", "desktop-experience.css", "", "explorer.html", "file-code-editor.js", "explorer-editor-window.js", "version-info.js", "network-settings.js", "network-settings.css", "general-settings.css", "task-feedback.js", "explorer-upgrades.js", "explorer.css", "theme.css", "explorer-layout.css", "explorer.js", "explorer-tabs.js", "explorer-media.js", "explorer-options.js", "explorer-shell.js", "explorer-native.js", "explorer-floating.js", "explorer-floating.css":
 		return true
 	}
 	return workspacePresentationAsset(path) || brandContentType(path) != ""
@@ -133,6 +134,9 @@ type browserEntry struct {
 	Dir              bool
 	Size             int64
 	Modified         time.Time
+	FolderSize       *listingFolderSize   `json:",omitempty"`
+	ManualSize       bool                 `json:",omitempty"`
+	Network          bool                 `json:",omitempty"`
 	Disk             *browserDiskUsage    `json:",omitempty"`
 	SortMetadata     *browserSortMetadata `json:",omitempty"`
 }
@@ -142,7 +146,7 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		b.static(w, r, path)
 		return
 	}
-	preview := path == "thumb" || path == "media-play" || path == "media-play.m3u8" || path == "media-play.ts" || path == "image-preview" || path == "video-preview"
+	preview := path == "bin-thumb" || path == "thumb" || path == "media-play" || path == "media-play.m3u8" || path == "media-play.ts" || path == "image-preview" || path == "video-preview"
 	if preview || path == "raw" || path == "text" {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.Error(w, "GET required", 405)
@@ -154,6 +158,10 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 				http.Error(w, "请从工具箱页面预览资源", http.StatusForbidden)
 				return
 			}
+		}
+		if path == "bin-thumb" {
+			b.binThumbnail(w, r, local)
+			return
 		}
 		b.content(w, r, local, path)
 		return
@@ -179,6 +187,10 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 	if path == "api/preferences" {
 		bodyLimit = 512 * 1024
 	}
+	if path == "api/explorer-shell" && explorerLocationsAllowed(r, local) {
+		// A full Recycle Bin selection can exceed the usual 128 KiB.
+		bodyLimit = 128*1024 + maxBinSelection*67
+	}
 	if path == "api/text-save" {
 		bodyLimit = 16 << 20
 	}
@@ -186,6 +198,19 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 	switch path {
 	case "api/text-open", "api/text-save":
 		b.editText(w, r, local, path == "api/text-save")
+	case "api/transfer-control", "api/file-history", "api/transfer-batch":
+		if !local {
+			http.NotFound(w, r)
+			return
+		}
+		switch path {
+		case "api/transfer-control":
+			b.controlTransfer(w, r)
+		case "api/file-history":
+			b.replayFileOperation(w, r)
+		case "api/transfer-batch":
+			b.copyFileBatch(w, r)
+		}
 	case "api/transfer":
 		b.transfer(w, r, local)
 	case "api/cache-clear":
@@ -208,7 +233,7 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			if preferences != nil {
 				preferences.NetworkLocations = nil
 			}
-			send(w, map[string]any{"Local": true, "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError})
+			send(w, map[string]any{"Local": true, "WindowsShell": explorerLocationsAllowed(r, local), "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError})
 			return
 		}
 		b.mu.Lock()
@@ -269,12 +294,18 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		b.resourceProperties(w, r, local)
 	case "api/properties-size":
 		b.resourceDirectorySize(w, r, local)
+	case "api/folder-previews":
+		b.folderPreviews(w, r, local)
 	case "api/native-player":
 		if !local {
 			http.NotFound(w, r)
 			return
 		}
 		b.nativePlayerAPI(w, r)
+	case "api/directory-watch":
+		b.watchDirectory(w, r, local)
+	case "api/explorer-shell":
+		b.explorerShellAPI(w, r, local)
 	case "api/open-local":
 		if !local {
 			http.NotFound(w, r)
@@ -308,9 +339,13 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 }
 
 type browserListRequest struct {
-	Path, Search, Sort, Order                     string
-	DirectoriesOnly, Recursive, Force, HideHidden bool
-	Offset, PageSize                              int
+	Live                                                      bool
+	watchStamp                                                *string
+	ShowDotfiles, HideSystem, SkipFolderSizes, MeasureFolders bool
+	FolderOrder                                               string
+	Path, Search, Sort, Order                                 string
+	DirectoriesOnly, Recursive, Force, HideHidden             bool
+	Offset, PageSize                                          int
 }
 
 func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
@@ -342,7 +377,7 @@ func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 		send(w, map[string]any{"Path": "", "Parent": "", "Entries": drives, "Total": len(drives), "Offset": 0, "PageSize": req.PageSize, "Order": req.Order})
 		return
 	}
-	if local && runtime.GOOS == "windows" && (strings.HasPrefix(strings.ReplaceAll(req.Path, "/", "\\"), "\\\\") || explorerNetworkDrive(req.Path)) {
+	if local && networkSizePath(req.Path) {
 		serveExplorerNetworkRead(w, r, func(w http.ResponseWriter, r *http.Request) { b.listDirectory(w, r, local, req) })
 		return
 	}
@@ -350,7 +385,10 @@ func (b *fileBrowser) list(w http.ResponseWriter, r *http.Request, local bool) {
 }
 
 func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, local bool, req browserListRequest) {
-	var server string
+	var server, stamp string
+	if req.Live {
+		req.watchStamp = &stamp
+	}
 	if local && runtime.GOOS == "windows" {
 		if normalized, parts, err := explorerNetworkPath(req.Path); err == nil && len(parts) == 1 {
 			if !explorerLocationsAllowed(r, local) {
@@ -370,7 +408,7 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	} else {
 		p, scope, e = b.resolve(r, local, false, req.Path)
 		if e == nil {
-			items, e = b.readDirectoryListing(r, p, scope, req.Search, req.DirectoriesOnly, req.Recursive && req.Search != "", req.Force, req.HideHidden, req.Sort)
+			items, e = b.directoryListing(r, p, scope, req)
 		}
 	}
 	if e != nil {
@@ -378,7 +416,10 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 		return
 	}
 	truncated := false
-	sortBrowserEntries(items, req.Sort, req.Order)
+	if local && req.Sort == "size" && !req.DirectoriesOnly && !req.SkipFolderSizes && !networkSizePath(p) {
+		b.populateSortSizes(r.Context(), items, req.Force, req.MeasureFolders && len(items) > req.PageSize)
+	}
+	sortBrowserEntriesWithFolders(items, req.Sort, req.Order, req.FolderOrder)
 	total := len(items)
 	offset := req.Offset
 	if offset < 0 {
@@ -395,6 +436,8 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	if end > total {
 		end = total
 	}
+	network := networkSizePath(p)
+	manualSize := !local || network
 	for i := offset; server == "" && i < end; i++ {
 		if r.Context().Err() != nil {
 			return
@@ -410,11 +453,28 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 		version := randomID()
 		b.mu.Lock()
 		if len(b.references) >= 8192 {
-			b.references = map[string]browserReference{}
+			// Keep recent rows, including those already issued for this page.
+			versions := make([]string, 0, len(b.references))
+			for key := range b.references {
+				versions = append(versions, key)
+			}
+			slices.SortFunc(versions, func(a, c string) int {
+				return b.references[a].At.Compare(b.references[c].At)
+			})
+			for _, key := range versions[:len(versions)/2] {
+				delete(b.references, key)
+			}
 		}
 		b.references[version] = browserReference{ref, time.Now()}
 		b.mu.Unlock()
 		items[i].Version = version
+		items[i].Network = network
+		if items[i].Dir && !req.DirectoriesOnly {
+			items[i].ManualSize = manualSize
+			if !manualSize && !req.Force && items[i].FolderSize == nil && !req.SkipFolderSizes {
+				items[i].FolderSize = b.cachedFolderSize(ref)
+			}
+		}
 	}
 	current, parent := p, filepath.Dir(p)
 	if server != "" || parent == p || local && runtime.GOOS == "windows" && strings.TrimRight(parent, "\\/") == strings.TrimRight(p, "\\/") {
@@ -438,7 +498,7 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 			return
 		}
 	}
-	send(w, map[string]any{"Path": current, "Parent": parent, "Entries": items[offset:end], "Total": total, "Offset": offset, "PageSize": req.PageSize, "Order": req.Order, "Truncated": truncated})
+	send(w, map[string]any{"WatchStamp": stamp, "Path": current, "Parent": parent, "Entries": items[offset:end], "Total": total, "Offset": offset, "PageSize": req.PageSize, "Order": req.Order, "Truncated": truncated})
 }
 func browserFail(w http.ResponseWriter, local bool, e error) {
 	if local {
@@ -483,6 +543,7 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			return
 		}
 	}
+	var historyID string
 	switch req.Action {
 	case "mkdir", "create":
 		if !toolbox.BrowserName(req.Name) {
@@ -520,6 +581,9 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			break
 		}
 		e = toolbox.BrowserMove(p, dst)
+		if e == nil && local {
+			historyID = b.rememberFileOperation(r.Context(), true, []toolbox.BrowserTransferChange{{Source: p, Target: dst}})
+		}
 	case "move":
 		dst, _, err := b.resolve(r, local, true, req.Target)
 		if err != nil {
@@ -534,6 +598,10 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 	}
 	if e != nil {
 		browserFail(w, local, e)
+		return
+	}
+	if historyID != "" {
+		send(w, map[string]any{"OK": true, "History": historyID})
 		return
 	}
 	send(w, map[string]bool{"OK": true})
@@ -590,7 +658,7 @@ func (b *fileBrowser) content(w http.ResponseWriter, r *http.Request, local bool
 		}
 	}
 	if action == "thumb" {
-		b.thumbnail(w, r, f, st)
+		b.thumbnail(w, r, f, st, true, false)
 		return
 	}
 	if action == "media-play" {
@@ -664,23 +732,39 @@ func (b *fileBrowser) content(w http.ResponseWriter, r *http.Request, local bool
 	}
 	http.ServeContent(w, r, st.Name(), st.ModTime(), f)
 }
-func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.File, st os.FileInfo) {
+func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.File, st os.FileInfo, persist, small bool) {
 	kind := browserFileKind(f, st)
 	if kind != "image" && kind != "video" {
 		http.Error(w, "无缩略图", http.StatusNotFound)
 		return
 	}
 	key, state := browserMediaKey(f, st), b.mediaState()
-	if cached, ok := state.thumbnails.get(key); ok {
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Write(cached)
+	iconKey := key
+	if small {
+		key += "\x00bin-list"
+	}
+	serveCached := func() bool {
+		// Reuse an existing icon, but a list preview must never replace it.
+		cached, ok := state.thumbnails.get(key)
+		if !ok && small {
+			cached, ok = state.thumbnails.get(iconKey)
+		}
+		if ok {
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Write(cached)
+		}
+		return ok
+	}
+	if serveCached() {
 		return
 	}
-	if cached, ok := b.diskThumbnail(key); ok {
-		state.thumbnails.put(key, cached, len(cached))
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Write(cached)
-		return
+	if persist {
+		if cached, ok := b.diskThumbnail(key); ok {
+			state.thumbnails.put(key, cached, len(cached))
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Write(cached)
+			return
+		}
 	}
 	select {
 	case b.thumbSlots <- struct{}{}:
@@ -688,36 +772,30 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 	case <-r.Context().Done():
 		return
 	}
-	if cached, ok := state.thumbnails.get(key); ok {
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Write(cached)
+	if r.Context().Err() != nil || serveCached() {
 		return
 	}
 	var data []byte
 	if kind == "image" && st.Size() <= 128<<20 {
-		cfg, _, e := image.DecodeConfig(f)
+		var reader io.Reader = f
+		if small {
+			reader = binImageReader{r.Context(), f}
+		}
+		cfg, encoding, e := image.DecodeConfig(reader)
 		f.Seek(0, 0)
-		if e == nil && st.Size() <= 32<<20 && cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= 24_000_000 {
-			src, _, e := image.Decode(f)
-			if e == nil {
-				width, height := cfg.Width, cfg.Height
-				if width > 640 || height > 480 {
-					ratio := min(640.0/float64(width), 480.0/float64(height))
-					width = max(1, int(float64(width)*ratio))
-					height = max(1, int(float64(height)*ratio))
-				}
-				dst := image.NewRGBA(image.Rect(0, 0, width, height))
-				for y := 0; y < height; y++ {
-					for x := 0; x < width; x++ {
-						r, g, blue, alpha := src.At(src.Bounds().Min.X+x*cfg.Width/width, src.Bounds().Min.Y+y*cfg.Height/height).RGBA()
-						white := uint32(65535) - alpha
-						dst.SetRGBA(x, y, color.RGBA{uint8((r + white) >> 8), uint8((g + white) >> 8), uint8((blue + white) >> 8), 255})
-					}
-				}
-				var out bytes.Buffer
-				jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78})
-				data = out.Bytes()
-			}
+		var src image.Image
+		orientation := 1
+		if small && e == nil && encoding == "jpeg" {
+			src, orientation = binJPEGPreview(f, st.Size())
+		}
+		if src == nil && e == nil && st.Size() <= 32<<20 && cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= 24_000_000 {
+			src, _, _ = image.Decode(reader)
+		}
+		if r.Context().Err() != nil {
+			return
+		}
+		if src != nil {
+			data = renderBrowserThumbnail(src, small, orientation)
 		}
 		if len(data) == 0 && (e != nil || cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= 120_000_000) {
 			// Read the real encoding, including WebP stored under a .jpg/.png name.
@@ -729,7 +807,11 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-				data, _ = toolbox.BrowserImageThumbnail(ctx, b.imageThumbnailProgram(), f, format)
+				if small {
+					data, _ = toolbox.BrowserSmallImageThumbnail(ctx, b.imageThumbnailProgram(), f, format)
+				} else {
+					data, _ = toolbox.BrowserImageThumbnail(ctx, b.imageThumbnailProgram(), f, format)
+				}
 				cancel()
 				<-state.imageSlots
 			}
@@ -738,16 +820,58 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 		program := b.thumbnailProgram()
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		data, _ = toolbox.BrowserVideoThumbnail(ctx, program, f)
+		if small {
+			data, _ = toolbox.BrowserSmallVideoThumbnail(ctx, program, f)
+		} else {
+			data, _ = toolbox.BrowserVideoThumbnail(ctx, program, f)
+		}
+	}
+	if small && r.Context().Err() != nil {
+		return
 	}
 	if len(data) == 0 {
 		http.Error(w, "无缩略图", 404)
 		return
 	}
 	state.thumbnails.put(key, data, len(data))
-	b.storeDiskThumbnail(key, data)
+	if persist {
+		b.storeDiskThumbnail(key, data)
+	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Write(data)
+}
+
+func renderBrowserThumbnail(src image.Image, small bool, orientation int) []byte {
+	maxW, maxH := 640, 480
+	if small {
+		maxW, maxH = 96, 96
+	}
+	bounds := src.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width > maxW || height > maxH {
+		ratio := min(float64(maxW)/float64(width), float64(maxH)/float64(height))
+		width = max(1, int(float64(width)*ratio))
+		height = max(1, int(float64(height)*ratio))
+	}
+	rect := image.Rect(0, 0, width, height)
+	if orientation >= 5 {
+		rect = image.Rect(0, 0, height, width)
+	}
+	dst := image.NewRGBA(rect)
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			r, g, blue, alpha := src.At(bounds.Min.X+x*bounds.Dx()/width, bounds.Min.Y+y*bounds.Dy()/height).RGBA()
+			white := uint32(65535) - alpha
+			dx, dy := x, y
+			if orientation != 1 {
+				dx, dy = binOrientedPoint(x, y, width, height, orientation)
+			}
+			dst.SetRGBA(dx, dy, color.RGBA{uint8((r + white) >> 8), uint8((g + white) >> 8), uint8((blue + white) >> 8), 255})
+		}
+	}
+	var out bytes.Buffer
+	jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78})
+	return out.Bytes()
 }
 
 func (b *fileBrowser) thumbnailProgram() string {
@@ -761,7 +885,7 @@ func (b *fileBrowser) thumbnailProgram() string {
 			}
 		}
 	}
-	return toolbox.DefaultConfig().FFmpeg
+	return toolbox.BrowserFFmpegProgram()
 }
 
 func (b *fileBrowser) imageThumbnailProgram() string {
@@ -774,5 +898,5 @@ func (b *fileBrowser) imageThumbnailProgram() string {
 			}
 		}
 	}
-	return toolbox.DefaultConfig().Magick
+	return toolbox.BrowserImageProgram()
 }

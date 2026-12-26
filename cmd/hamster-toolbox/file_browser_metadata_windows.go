@@ -18,6 +18,10 @@ func browserHiddenAttribute(info os.FileInfo) bool {
 	return browserNativeAttributes(info)&syscall.FILE_ATTRIBUTE_HIDDEN != 0
 }
 
+func browserSystemAttribute(info os.FileInfo) bool {
+	return browserNativeAttributes(info)&syscall.FILE_ATTRIBUTE_SYSTEM != 0
+}
+
 func browserPlatformSortAttributes(info os.FileInfo) uint8 {
 	attrs := browserNativeAttributes(info)
 	var flags uint8

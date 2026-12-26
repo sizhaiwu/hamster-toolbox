@@ -259,6 +259,19 @@ if(require.main===module)(async()=>{
   assert.equal($('NumberStyle').value,'custom');assert.equal($('NumberTemplate').value,'{name} {number}');
   assert.equal(requests.filter(r=>r.path==='number-info').at(-1).body.NumberTemplate,'{name} {number}');
   assert.equal(saved.filter(c=>c.Tool==='number').at(-1).NumberTemplate,'{name} {number}');
+  $('NumberOrder').value='existing';$('NumberOrder').dispatchEvent(new w.Event('change'));
+  input('NumberTemplate','(No.{number})');input('StartNumber','74');
+  assert.ok($('detectNumbering').hidden && $('detectNumbering').disabled);
+  assert.ok(!$('renumberHint').hidden && $('numberInfo').hidden && $('numberContinueHint').hidden);
+  assert.match($('numberSample').textContent,/\(No\.074\)/);
+  planCount=requests.filter(r=>r.path==='plan').length;$('preview').click();
+  await until(()=>requests.filter(r=>r.path==='plan').length===planCount+1 && !$('execute').disabled,'renumber preview');
+  const replan=requests.filter(r=>r.path==='plan').at(-1).body;
+  assert.equal(replan.NumberOrder,'existing');assert.equal(replan.StartNumber,74);
+  assert.equal(replan.NumberTemplate,'(No.{number})');
+  $('NumberOrder').value='name';$('NumberOrder').dispatchEvent(new w.Event('change'));
+  assert.ok($('renumberHint').hidden && !$('detectNumbering').hidden && $('execute').disabled);
+  input('NumberTemplate','{name} {number}');
   $('NumberStyle').value='underscore';$('NumberStyle').dispatchEvent(new w.Event('change'));input('StartNumber','99');
   assert.equal($('numberTemplateOption').hidden,true);assert.equal($('NumberTemplate').disabled,true);
   assert.match($('numberSample').textContent,/Sample作者_NO\.099/);
@@ -290,6 +303,7 @@ if(require.main===module)(async()=>{
   assert.equal('ArchiveAdvancedOpen' in w.config(),false,'presentation state does not change the execution config');
   assert.equal($('archiveOptions').hidden,false);assert.equal($('entryOptions').hidden,false);assert.equal($('recursiveOption').hidden,true);
   assert.equal($('SevenZip').value,'C:/tools/sevenzip/7za.exe');assert.equal($('ArchiveExtras').disabled,true);assert.match($('archiveSummary').textContent,/D_001\.7z\.001/);assert.match($('outputHint').textContent,/0utput_7z/);assert.match($('outputHint').textContent,/目录\.txt/);assert.match($('Output').placeholder,/0utput_7z/);
+  assert.match($('outputPathHint').textContent,/archives/);
   assert.equal($('ArchiveDirStart').value,'1');assert.equal($('ArchiveFileStart').value,'1');
   input('ArchiveDirStart','99');input('ArchiveFileStart','3');
   assert.match($('archiveSummary').textContent,/D_099\.7z\.001/);assert.match($('archiveSummary').textContent,/F_003\.7z\.001/);

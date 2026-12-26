@@ -334,7 +334,7 @@
   function applyGeneralStyle(){
     document.body.dataset.fontScale=String(prefs.FontScale||100);
     document.documentElement.style.setProperty('--user-font-scale',String((prefs.FontScale||100)/100));
-    window.hamsterPresentation?.apply({language:prefs.UILanguage,theme:prefs.UITheme,accent:prefs.UIAccent,font:prefs.UIFont});
+    window.hamsterPresentation?.apply({language:prefs.UILanguage,theme:prefs.UITheme,accent:prefs.UIAccent,font:prefs.UIFont,fontScale:prefs.FontScale||100});
   }
   el('clearThumbnailCache').onclick=async()=>{
     const button=el('clearThumbnailCache');

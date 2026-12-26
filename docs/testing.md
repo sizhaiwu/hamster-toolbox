@@ -17,6 +17,20 @@ npm run test:ui
 
 Go 测试覆盖文件保护、媒体处理、笔记、共享、计划任务和桌面接口。界面测试使用模拟接口，检查交互、状态恢复、错误处理和请求隔离。
 
+## 桌面与手机布局
+
+下面三组检查使用已编译的程序和隔离的数据目录。安装 Playwright 并准备相应浏览器后，在 Windows 仓库根目录运行以下命令。将最后一个参数换成 `firefox` 或 `webkit` 可复测其他浏览器。
+
+```powershell
+node tests/explorer-density-browser.cjs .\hamster-toolbox.exe chrome
+node tests/confirmation-appearance-browser.cjs .\hamster-toolbox.exe chrome
+node tests/mobile-workspaces-browser.cjs .\hamster-toolbox.exe chrome
+```
+
+测试会测量不同行高和照片间距，检查设置保存、确认框的主题与滚动、侧栏遮罩和窄屏菜单。回收站和 Docker 使用模拟响应，手机尺寸由浏览器模拟。真实还原和移动设备触摸操作需另行验证。
+
+## 前端构建
+
 修改笔记或代码编辑器源码后，还应重新构建对应前端产物：
 
 ```sh

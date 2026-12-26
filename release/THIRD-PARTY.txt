@@ -7,7 +7,7 @@ TERMINAL-LICENSES.txt, included in full bundles, program updates and installers.
 The integrated desktop interface uses Electron: https://www.electronjs.org/
 Its runtime version and official archive SHA256 are pinned in desktop-client/runtime.json.
 Electron LICENSE and LICENSES.chromium.html remain in the bundled desktop-runtime directory.
-Go runtime, golang.org/x/sys and Microsoft go-winio notices are reproduced
+Go runtime and compiled Go dependency notices, including fsnotify, are reproduced
 in GO-DEPENDENCIES.txt, included in both the full bundle and program update.
 
 Upstream component versions, download URLs, source locations and archive SHA256

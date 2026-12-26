@@ -3,6 +3,8 @@ const {setup,wait,activateEntry}=require('./explorer-check.cjs');
 async function ready(t){await wait(()=>t.$('entries').children.length,'start');t.$('location').value='E:\\demo';t.$('go').click();await wait(()=>!t.$('newFolder').disabled,'directory')}
 (async()=>{
  const t=setup(true);await ready(t);activateEntry(t.d.querySelector('.entry-open'));await wait(()=>t.$('location').value==='E:\\demo\\相册','album');
+ // Exercise the mouse fallback first, even when jsdom provides PointerEvent.
+ t.w.PointerEvent=undefined;
  const side=(type,button)=>{const event=new t.w.MouseEvent(type,{button,bubbles:true,cancelable:true});t.d.dispatchEvent(event);assert(event.defaultPrevented,'prevent browser history action')};
  side('mousedown',3);side('mouseup',3);await wait(()=>t.$('location').value==='E:\\demo'&&!t.$('newFolder').disabled,'side back');side('auxclick',3);assert.equal(t.$('location').value,'E:\\demo');side('mouseup',4);await wait(()=>t.$('location').value==='E:\\demo\\相册'&&!t.$('newFolder').disabled,'side forward');
  t.w.PointerEvent=t.w.MouseEvent;side('pointerup',3);side('mouseup',3);await wait(()=>t.$('location').value==='E:\\demo'&&!t.$('newFolder').disabled,'pointer back deduplicated');assert(!t.$('forward').disabled);

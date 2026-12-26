@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
+)
+
+func networkSizePath(path string) bool {
+	return runtime.GOOS == "windows" && (strings.HasPrefix(filepath.FromSlash(path), `\\`) || explorerNetworkDrive(path))
+}
+
+type listingFolderSize struct {
+	toolbox.DirectorySize
+	RefreshMS int64
+}
+
+type cachedDirectorySize struct {
+	sample  toolbox.DirectorySizeSample
+	expires time.Time
+}
+
+// Returned inline with the listing so back/forward and other tabs need no
+// extra requests. Reading a value never extends its lifetime.
+func (b *fileBrowser) cachedFolderSize(ref *toolbox.BrowserItemRef) *listingFolderSize {
+	path := ref.SnapshotPath()
+	b.listingMu.Lock()
+	defer b.listingMu.Unlock()
+	cached, ok := b.directorySizes[path]
+	if !ok {
+		return nil
+	}
+	remaining := time.Until(cached.expires)
+	if remaining <= 0 || !cached.sample.Matches(ref) {
+		b.forgetSizeAndParents(path)
+		return nil
+	}
+	return &listingFolderSize{cached.sample.Total, remaining.Milliseconds()}
+}
+
+// Caller holds listingMu.
+func (b *fileBrowser) forgetSizeAndParents(path string) {
+	for {
+		delete(b.directorySizes, path)
+		parent := filepath.Dir(path)
+		if parent == path {
+			return
+		}
+		path = parent
+	}
+}
+
+func (b *fileBrowser) cacheFolderSizes(path string, samples map[string]toolbox.DirectorySizeSample, epoch uint64, elapsed time.Duration) {
+	b.listingMu.Lock()
+	defer b.listingMu.Unlock()
+	if epoch != b.listingEpoch {
+		return
+	}
+	if old, ok := b.directorySizes[path]; !ok || old.sample.Total != samples[path].Total {
+		b.forgetSizeAndParents(path)
+	}
+	const capacity = 4096
+	if b.directorySizes == nil {
+		b.directorySizes = make(map[string]cachedDirectorySize)
+	}
+	if len(b.directorySizes)+len(samples) > capacity {
+		for key, entry := range b.directorySizes {
+			if time.Now().After(entry.expires) {
+				delete(b.directorySizes, key)
+			}
+		}
+		for key := range b.directorySizes {
+			if len(b.directorySizes)+len(samples) <= capacity {
+				break
+			}
+			delete(b.directorySizes, key)
+		}
+	}
+	// Keep expensive walks from dominating I/O, without requiring a disk index.
+	expires := time.Now().Add(min(3*time.Minute, max(30*time.Second, 60*elapsed)))
+	for p, sample := range samples {
+		b.directorySizes[p] = cachedDirectorySize{sample, expires}
+	}
+}
+
+// Sorting precedes pagination. Share one bounded pass across all siblings;
+// large folders continue through the visible-row queue after the list opens.
+func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntry, force, explicit bool) {
+	b.listingMu.Lock()
+	epoch := b.listingEpoch
+	b.listingMu.Unlock()
+	limit := 650 * time.Millisecond
+	if explicit {
+		limit = 15 * time.Second
+	}
+	budget, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	scan, finish := b.startSizeScan(budget, true)
+	if finish != nil {
+		defer finish()
+	}
+	// Give small siblings a chance even when the first entry is a large tree.
+	var deferred []*browserEntry
+	measure := func(item *browserEntry, ref *toolbox.BrowserItemRef, walk context.Context) {
+		start := time.Now()
+		_, samples, err := toolbox.LocalDirectorySizes(walk, item.Path, true)
+		if err == nil && walk.Err() == nil && samples != nil && ref.Check(item.Path) == nil {
+			b.cacheFolderSizes(ref.SnapshotPath(), samples, epoch, time.Since(start))
+			item.FolderSize = b.cachedFolderSize(ref)
+		}
+	}
+	for i := range items {
+		if ctx.Err() != nil {
+			return
+		}
+		item := &items[i]
+		if !item.Dir {
+			continue
+		}
+		if scan == nil || scan.Err() != nil {
+			b.listingMu.Lock()
+			_, hit := b.directorySizes[item.Path]
+			b.listingMu.Unlock()
+			if force || !hit {
+				continue
+			}
+		}
+		ref, err := toolbox.CaptureBrowserItem(item.Path)
+		if err != nil {
+			continue
+		}
+		if !force {
+			item.FolderSize = b.cachedFolderSize(ref)
+		}
+		if item.FolderSize != nil || scan == nil || scan.Err() != nil {
+			continue
+		}
+		quick, stop := context.WithTimeout(scan, 100*time.Millisecond)
+		measure(item, ref, quick)
+		if quick.Err() != nil && scan.Err() == nil {
+			deferred = append(deferred, item)
+		}
+		stop()
+	}
+	for _, item := range deferred {
+		if scan.Err() != nil {
+			return
+		}
+		if ref, err := toolbox.CaptureBrowserItem(item.Path); err == nil {
+			measure(item, ref, scan)
+		}
+	}
+}

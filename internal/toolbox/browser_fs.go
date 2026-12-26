@@ -29,6 +29,9 @@ type BrowserItemRef struct {
 	modified time.Time
 }
 
+// SnapshotPath is a cache key, not authorization to open an item.
+func (ref *BrowserItemRef) SnapshotPath() string { return ref.path }
+
 func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 	p, e := resolveNonLinkPath(path)
 	if e != nil {
@@ -45,6 +48,16 @@ func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 	return &BrowserItemRef{p, id, st.Size(), st.ModTime()}, nil
 }
 func (ref *BrowserItemRef) Check(path string) error {
+	return ref.check(path, false)
+}
+
+// CheckReadMetadata allows entries to change inside the same directory.
+// Writes and regular files still require an exact metadata snapshot.
+func (ref *BrowserItemRef) CheckReadMetadata(path string) error {
+	return ref.check(path, true)
+}
+
+func (ref *BrowserItemRef) check(path string, allowDirChanges bool) error {
 	p, e := resolveNonLinkPath(path)
 	if e != nil || !sameExtractPath(p, ref.path) {
 		return errors.New("文件路径已变化，请刷新后重新选择")
@@ -54,7 +67,8 @@ func (ref *BrowserItemRef) Check(path string) error {
 		return e
 	}
 	id, e := snapshotFileIdentity(p)
-	if e != nil || !sameFileIdentity(id, ref.id) || st.Size() != ref.size || !st.ModTime().Equal(ref.modified) {
+	changed := st.Size() != ref.size || !st.ModTime().Equal(ref.modified)
+	if e != nil || !sameFileIdentity(id, ref.id) || (changed && !(allowDirChanges && st.IsDir())) {
 		return errors.New("文件已变化，请刷新后重新选择")
 	}
 	return nil
@@ -114,6 +128,11 @@ func BrowseOpen(path string) (*os.File, error) {
 	if e != nil {
 		return nil, e
 	}
+	return openResolvedBrowserPath(p)
+}
+
+// Call only with a freshly resolved path. Check the opened handle as well.
+func openResolvedBrowserPath(p string) (*os.File, error) {
 	f, e := os.Open(p)
 	if e != nil {
 		return nil, e
