@@ -103,6 +103,10 @@ func (p *shellReadPool) keep(w *shellReadWorker) {
 }
 
 func (p *shellReadPool) read(ctx context.Context, fresh *exec.Cmd, paths []string) (explorerShellResult, error) {
+	return p.readBranch(ctx, fresh, paths, "")
+}
+
+func (p *shellReadPool) readBranch(ctx context.Context, fresh *exec.Cmd, paths []string, key string) (explorerShellResult, error) {
 	var empty explorerShellResult
 	if err := ctx.Err(); err != nil {
 		return empty, err
@@ -119,7 +123,7 @@ func (p *shellReadPool) read(ctx context.Context, fresh *exec.Cmd, paths []strin
 		var result explorerShellResult
 		process := w.cmd.Process
 		stop := context.AfterFunc(ctx, func() { _ = process.Kill() })
-		err := w.in.Encode(explorerShellInput{Action: p.action, Paths: paths})
+		err := w.in.Encode(explorerShellInput{Action: p.action, Paths: paths, Key: key})
 		if err == nil {
 			err = w.out.Decode(&result)
 		}

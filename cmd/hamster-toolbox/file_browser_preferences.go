@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,9 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Explorer settings belong to the local owner, never to a shared-folder guest.
@@ -24,6 +28,7 @@ type explorerBinLayout struct {
 type explorerPreferences struct {
 	BinLayout        *explorerBinLayout      `json:"binLayout,omitempty"`
 	ShellPins        []string                `json:"shellPins,omitempty"`
+	ShellPinHints    explorerShellPinHints   `json:"shellPinHints,omitempty"`
 	Display          map[string]string       `json:"display,omitempty"`
 	Workspace        *explorerSavedWorkspace `json:"workspace,omitempty"`
 	FolderLayouts    []explorerFolderLayout  `json:"folderLayouts,omitempty"`
@@ -59,6 +64,7 @@ type explorerPreferences struct {
 type explorerPreferenceChange struct {
 	BinLayout        *explorerBinLayout      `json:"binLayout"`
 	ShellPins        *[]string               `json:"shellPins"`
+	ShellPinHints    *explorerShellPinHints  `json:"shellPinHints"`
 	Display          map[string]string       `json:"display"`
 	ForgetLayouts    bool                    `json:"forgetLayouts"`
 	Workspace        *explorerSavedWorkspace `json:"workspace"`
@@ -91,6 +97,78 @@ type explorerPreferenceChange struct {
 }
 
 const maxExplorerFolderLayouts = 200
+
+// Presentation only. The Shell worker resolves commands against the full
+// current selection and never accepts these cached labels or command IDs.
+type explorerShellPinHint struct {
+	Key, Type, Label, Parent, ParentKey string
+	Deferred                            bool
+}
+
+type explorerShellPinHints []explorerShellPinHint
+
+const maxShellPinHints = 32
+
+// Discard malformed cache entries without losing preferences or new pins.
+func (h *explorerShellPinHints) UnmarshalJSON(data []byte) error {
+	var rows []json.RawMessage
+	*h = nil
+	// Even 32 fully escaped pairs of 80-character labels fit below 96 KiB.
+	if len(data) > 96<<10 || json.Unmarshal(data, &rows) != nil {
+		return nil
+	}
+	for _, row := range rows[max(0, len(rows)-maxShellPinHints):] {
+		var entry explorerShellPinHint
+		d := json.NewDecoder(bytes.NewReader(row))
+		d.DisallowUnknownFields()
+		if d.Decode(&entry) == nil {
+			*h = append(*h, entry)
+		}
+	}
+	return nil
+}
+
+var shellPinType = regexp.MustCompile(`^\.[a-z0-9_-]{1,16}$`)
+
+func validShellPinLabel(s string) bool {
+	return s != "" && s == strings.TrimSpace(s) && utf8.RuneCountInString(s) <= 80 &&
+		!strings.ContainsAny(s, "\\/:\"'“”‘’«»「」『』") && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) == -1
+}
+
+func (p *explorerPreferences) filterShellPinHints() {
+	var kept explorerShellPinHints
+	seen := make(map[[2]string]bool)
+	// Newer hints win. A stale update from another window cannot restore an
+	// unpinned command or discard the cache for a different file type.
+	for _, h := range slices.Backward(p.ShellPinHints) {
+		if !shellPinType.MatchString(h.Type) || !validShellPinLabel(h.Label) {
+			continue
+		}
+		prefix := ""
+		h.ParentKey = ""
+		if h.Parent != "" {
+			if h.Deferred || !validShellPinLabel(h.Parent) {
+				continue
+			}
+			prefix = "\x00" + h.Parent
+			h.ParentKey = fmt.Sprintf("%x", sha256.Sum256([]byte(prefix)))
+		}
+		if !slices.Contains(p.ShellPins, h.Key) && (h.ParentKey == "" || !slices.Contains(p.ShellPins, h.ParentKey)) {
+			continue
+		}
+		id := [2]string{h.Type, h.Key}
+		if seen[id] || h.Key != fmt.Sprintf("%x", sha256.Sum256([]byte(prefix+"\x00"+h.Label))) {
+			continue
+		}
+		seen[id] = true
+		kept = append(kept, h)
+		if len(kept) == maxShellPinHints {
+			break
+		}
+	}
+	slices.Reverse(kept)
+	p.ShellPinHints = kept
+}
 
 // Store individual changes so concurrent windows do not replace unrelated
 // preferences. Values used in styles are limited to known choices or #RRGGBB.
@@ -247,6 +325,7 @@ func validExplorerColumn(column string) bool {
 }
 
 func validateExplorerPreferences(p *explorerPreferences) error {
+	p.filterShellPinHints()
 	for key, value := range p.Display {
 		if !validDisplaySetting(key, value) {
 			return errors.New("目录布局设置无效")
@@ -364,6 +443,12 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 			}
 		}
 		p.ShellPins = *change.ShellPins
+	}
+	if change.ShellPinHints != nil {
+		if !explorerLocationsAllowed(r, true) {
+			return nil, errors.New("操作参数无效")
+		}
+		p.ShellPinHints = append(p.ShellPinHints, (*change.ShellPinHints)...)
 	}
 	if change.Display != nil {
 		if p.Display == nil {

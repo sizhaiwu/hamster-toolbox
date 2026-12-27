@@ -195,8 +195,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		bodyLimit = 512 << 10 // includes all conflict decisions for one plan
 	}
 	if path == "api/explorer-shell" && explorerLocationsAllowed(r, local) {
-		// A full Recycle Bin selection can exceed the usual 128 KiB.
-		bodyLimit = 128*1024 + maxBinSelection*67
+		// Local Shell selections include a full path and version for each
+		// sibling, which can be much larger than a list of Recycle Bin keys.
+		bodyLimit = 8 << 20
 	}
 	if path == "api/text-save" {
 		bodyLimit = 16 << 20
@@ -241,6 +242,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			}
 			if preferences != nil {
 				preferences.NetworkLocations = nil
+				if !explorerLocationsAllowed(r, local) {
+					preferences.ShellPinHints = nil
+				}
 			}
 			send(w, map[string]any{"Local": true, "TransferPreview": true, "WindowsShell": explorerLocationsAllowed(r, local), "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError})
 			return
@@ -266,6 +270,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			return
 		}
 		preferences.NetworkLocations = nil
+		if !explorerLocationsAllowed(r, local) {
+			preferences.ShellPinHints = nil
+		}
 		send(w, preferences)
 	case "api/windows-locations":
 		b.explorerLocationsAPI(w, r, local)

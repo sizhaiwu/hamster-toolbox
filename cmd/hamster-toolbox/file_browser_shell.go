@@ -16,14 +16,16 @@ import (
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
 
+type explorerShellTarget struct{ Path, Version string }
 type explorerShellRequest struct {
-	Action, Key string
-	Confirmed   bool
-	Keys        []string
-	Items       []struct{ Path, Version string }
+	Action, Key, Group string
+	Confirmed          bool
+	Keys               []string
+	Items              []explorerShellTarget
 }
 type explorerShellInput struct {
 	Action, Key string
+	Group       string `json:",omitempty"`
 	Confirmed   bool
 	Keys        []string
 	Paths       []string
@@ -32,6 +34,7 @@ type explorerShellItem struct {
 	Key, Label string
 	Icon       string              `json:",omitempty"`
 	Children   []explorerShellItem `json:",omitempty"`
+	Deferred   bool                `json:",omitempty"`
 	Disabled   bool                `json:",omitempty"`
 }
 type explorerBinItem struct {
@@ -48,7 +51,35 @@ func validExplorerDriveRoot(path string) bool {
 	return len(path) == 3 && path[0] >= 'A' && path[0] <= 'Z' && path[1:] == ":\\"
 }
 
-const maxBinSelection = 20000
+const (
+	maxBinSelection   = 20000
+	maxShellSelection = 20000
+)
+
+// Menu lookup and invocation must both use the complete selection. Splitting
+// it changes the commands offered by extensions and can run a command twice.
+func (b *fileBrowser) shellSelectionPaths(ctx context.Context, items []explorerShellTarget) ([]string, error) {
+	if len(items) == 0 || len(items) > maxShellSelection {
+		return nil, errors.New("操作参数无效")
+	}
+	paths := make([]string, len(items))
+	parent := filepath.Dir(items[0].Path)
+	for i, item := range items {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		dir := filepath.Dir(item.Path)
+		if !filepath.IsAbs(item.Path) || networkSizePath(item.Path) || dir == item.Path || !strings.EqualFold(dir, parent) {
+			return nil, errors.New("请选择同一目录下的本机项目")
+		}
+		ref, err := b.propertyReference(item.Version)
+		if err != nil || ref == nil || ref.Check(item.Path) != nil || !toolbox.BrowserReadableChild(item.Path) {
+			return nil, historyChanged
+		}
+		paths[i] = ref.SnapshotPath()
+	}
+	return paths, nil
+}
 
 // Never infer a selection from "all" in the worker. Items deleted after the
 // user confirmed the displayed list must stay in the Recycle Bin.
@@ -92,7 +123,17 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 		fail(w, errors.New("操作参数无效"))
 		return
 	}
-	input := explorerShellInput{Action: req.Action, Key: req.Key, Confirmed: req.Confirmed}
+	// Only opaque identifiers are accepted, never a verb or command line.
+	validKey := func(key string) bool {
+		return len(key) == 64 && strings.Trim(key, "0123456789abcdef") == ""
+	}
+	if req.Group != "" && (req.Action != "invoke" || !validKey(req.Group)) ||
+		req.Action == "menu" && req.Key != "" && !validKey(req.Key) ||
+		req.Action == "invoke" && !validKey(req.Key) {
+		fail(w, errors.New("操作参数无效"))
+		return
+	}
+	input := explorerShellInput{Action: req.Action, Key: req.Key, Group: req.Group, Confirmed: req.Confirmed}
 	switch req.Action {
 	case "drive-check", "drive-status", "drive-unlock":
 		if req.Key != "" || len(req.Items) < 1 || len(req.Items) > 26 || req.Action != "drive-status" && len(req.Items) != 1 {
@@ -114,22 +155,12 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 			return
 		}
 	case "menu", "invoke":
-		if len(req.Items) == 0 || len(req.Items) > 64 {
-			fail(w, errors.New("操作参数无效"))
+		paths, err := b.shellSelectionPaths(r.Context(), req.Items)
+		if err != nil {
+			fail(w, err)
 			return
 		}
-		for _, item := range req.Items {
-			if !filepath.IsAbs(item.Path) || networkSizePath(item.Path) || filepath.Dir(item.Path) == item.Path || len(input.Paths) > 0 && !strings.EqualFold(filepath.Dir(item.Path), filepath.Dir(input.Paths[0])) {
-				fail(w, errors.New("请选择同一目录下的本机项目"))
-				return
-			}
-			ref, err := b.propertyReference(item.Version)
-			if err != nil || ref == nil || ref.Check(item.Path) != nil || !toolbox.BrowserReadableChild(item.Path) {
-				fail(w, historyChanged)
-				return
-			}
-			input.Paths = append(input.Paths, ref.SnapshotPath())
-		}
+		input.Paths = paths
 	case "restore", "bin-delete":
 		if len(req.Items) != 0 || req.Key != "" && req.Keys != nil {
 			fail(w, errors.New("操作参数无效"))
@@ -150,10 +181,6 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 			return
 		}
 	default:
-		fail(w, errors.New("操作参数无效"))
-		return
-	}
-	if req.Action == "invoke" && len(req.Key) != 64 {
 		fail(w, errors.New("操作参数无效"))
 		return
 	}
@@ -201,8 +228,14 @@ func runExplorerShell(ctx context.Context, input explorerShellInput) (explorerSh
 		return result, err
 	}
 	if input.Action == "menu" || input.Action == "bin" || input.Action == "drive-status" || input.Action == "drive-unlock" {
+		timeout := 15 * time.Second
+		if input.Action == "menu" && len(input.Paths) > 1 {
+			// Archive extensions can inspect each file while building their
+			// submenus. Allow extra time, but keep a hung worker bounded.
+			timeout += min(75*time.Second, time.Duration(len(input.Paths)-1)*100*time.Millisecond)
+		}
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	} else {
 		if ctx.Err() != nil {
@@ -217,7 +250,7 @@ func runExplorerShell(ctx context.Context, input explorerShellInput) (explorerSh
 		// rather than the entire process lifetime, is bound to ctx.
 		cmd := exec.Command(exe, "explorer-shell-worker")
 		configureExplorerShell(cmd)
-		return shellMenuWorkers.read(ctx, cmd, input.Paths)
+		return shellMenuWorkers.readBranch(ctx, cmd, input.Paths, input.Key)
 	}
 	cmd := exec.CommandContext(ctx, exe, "explorer-shell-worker")
 	configureExplorerShell(cmd)

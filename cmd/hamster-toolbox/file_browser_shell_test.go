@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http/httptest"
@@ -11,6 +12,46 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestShellSelectionPaths(t *testing.T) {
+	b, err := newFileBrowser(t.TempDir(), "shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	target := func(path string) explorerShellTarget {
+		previewWrite(t, path, "sample")
+		return explorerShellTarget{Path: path, Version: shortcutTestReference(t, b, path)}
+	}
+	items := make([]explorerShellTarget, 170)
+	for i := range items {
+		items[i] = target(filepath.Join(dir, fmt.Sprintf("%03d.rar", i+1)))
+	}
+	ctx := context.Background()
+	for _, n := range []int{1, 64, 65, len(items)} {
+		paths, err := b.shellSelectionPaths(ctx, items[:n])
+		if err != nil || len(paths) != n {
+			t.Fatalf("selected %d, got %d: %v", n, len(paths), err)
+		}
+		for i, path := range paths {
+			if want := b.references[items[i].Version].Ref.SnapshotPath(); path != want {
+				t.Fatalf("selection %d, item %d: got %q, want %q", n, i, path, want)
+			}
+		}
+	}
+	reject := func(items []explorerShellTarget) {
+		t.Helper()
+		if paths, err := b.shellSelectionPaths(ctx, items); err == nil || paths != nil {
+			t.Fatalf("invalid selection returned %d paths: %v", len(paths), err)
+		}
+	}
+	reject(nil)
+	reject(make([]explorerShellTarget, maxShellSelection+1))
+	reject(append(items, target(filepath.Join(t.TempDir(), "other.rar"))))
+	// A stale item after the old cutoff must invalidate the entire operation.
+	previewWrite(t, items[169].Path, "changed since the menu was read")
+	reject(items)
+}
 
 func TestExplorerShellLocalOnly(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "shell")

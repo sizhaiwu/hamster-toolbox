@@ -6,6 +6,115 @@ const go=async(t,path)=>{t.$('location').value=path;t.$('go').click();await wait
 const change=(t,id,value)=>{t.$(id).value=value;t.$(id).dispatchEvent(new t.w.Event('change'))};
 const context=(t,index)=>t.d.querySelectorAll('.entry-open')[index].dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:120}));
 const item=(t,text)=>[...t.$('contextMenu').querySelectorAll('button')].find(b=>b.textContent===text);
+async function checkLargeShellSelection(){
+  const folder='E:\\archives';
+  const archives=Array.from({length:170},(_,i)=>{
+    const Name=i===169?'159(1).rar':String(i+1).padStart(3,'0')+'.rar';
+    return {Name,Path:folder+'\\'+Name,Kind:'archive',Version:'version-'+i,Size:1024};
+  });
+  const Items=archives.map(({Path,Version})=>({Path,Version}));
+  const t=setup(true,{windowsShell:true,preferencesStore:{value:{shellPins:['winrar']}},
+    shellMenu:[{Key:'winrar',Label:'WinRAR',Children:[{Key:'extract',Label:'解压到当前文件夹'}]}],
+    listHook:({body})=>{
+      if(body.Path===folder&&!body.DirectoriesOnly)return {ok:true,json:async()=>({Path:folder,Entries:archives,Total:archives.length,Offset:0})};
+    }
+  });
+  const requests=action=>t.calls.filter(c=>c.route==='explorer-shell'&&c.body.Action===action).map(c=>c.body);
+  try{
+    await ready(t);await go(t,folder);
+    t.d.querySelector('.entry-open').focus();
+    t.d.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
+    assert.match(t.$('summary').textContent,/已选 170 项/);
+    context(t,1);
+    const menu=t.$('contextMenu'),more=t.$('nativeMore');
+    assert.equal(more?.textContent,'更多选项','Ctrl+A on 170 local archives keeps More options');
+    // Simulate the extra row arriving while the pointer is over More.
+    menu.getBoundingClientRect=()=>({top:parseFloat(menu.style.top),left:100,width:210,height:440});
+    more.getBoundingClientRect=()=>({top:menu.getBoundingClientRect().top+350+(menu.querySelector('.native-pinned button')?43:0)});
+    const anchor=more.getBoundingClientRect().top;
+    more.click();
+    await wait(()=>t.d.querySelector('.native-pinned .menu-icon-button'),'WinRAR pin');
+    assert.equal(more.getBoundingClientRect().top,anchor,'late pin must not displace the hovered command');
+    const pinned=t.d.querySelector('.native-pinned .menu-icon-button');
+    assert.equal(pinned.textContent,'WinRAR');
+    assert.equal(t.d.querySelector('#nativeMenu .shell-command .menu-icon-button').textContent,'WinRAR');
+    assert.deepEqual(requests('menu'),[{Action:'menu',Items}]);
+    pinned.click();
+    const extract=t.d.querySelector('#nativeMenu .shell-command .menu-icon-button');
+    assert.equal(extract.textContent,'解压到当前文件夹');
+    assert.deepEqual(requests('invoke'),[]);
+    extract.click();
+    await wait(()=>requests('invoke').length&&!t.$('newFolder').disabled,'mock WinRAR command completed');
+    assert.deepEqual(requests('invoke'),[{Action:'invoke',Key:'extract',Group:'winrar',Items}]);
+    assert.deepEqual(t.errors,[]);
+  }finally{t.w.close()}
+}
+async function checkDeferredShellMenu(){
+  const first='E:\\archives-a',second='E:\\archives-b';
+  const archives=folder=>['001.rar','002.rar','003.rar'].map(Name=>({
+    Name,Path:folder+'\\'+Name,Kind:'archive',Version:folder+'-'+Name,Size:1024
+  }));
+  const items=folder=>archives(folder).map(({Path,Version})=>({Path,Version}));
+  const groups=[{Key:'other',Label:'7-Zip',Deferred:true},{Key:'winrar',Label:'WinRAR',Deferred:true}];
+  const extract={Key:'extract',Label:'解压每个压缩文件到单独的文件夹'};
+  const reply=Menu=>({ok:true,json:async()=>({Menu})});
+  let finishBranch,finishRoot;
+  const t=setup(true,{windowsShell:true,preferencesStore:{value:{shellPins:['winrar']}},
+    listHook:({body})=>{
+      if(!body.DirectoriesOnly&&[first,second].includes(body.Path)){
+        const Entries=archives(body.Path);
+        return {ok:true,json:async()=>({Path:body.Path,Entries,Total:Entries.length,Offset:0})};
+      }
+    },
+    requestHook:({route,body})=>{
+      if(route!=='explorer-shell'||body.Action!=='menu')return;
+      if(body.Key)return new Promise(resolve=>{finishBranch=rows=>resolve(reply(rows))});
+      if(body.Items[0].Path.startsWith(second))return new Promise(resolve=>{finishRoot=()=>resolve(reply(groups))});
+      return reply(groups);
+    }
+  });
+  const requests=action=>t.calls.filter(c=>c.route==='explorer-shell'&&c.body.Action===action).map(c=>c.body);
+  const run=(parent,key)=>t.d.querySelector(parent+' [data-command="'+key+'"] .menu-icon-button');
+  const open=async folder=>{
+    await go(t,folder);
+    t.d.querySelector('.entry-open').focus();
+    t.d.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
+    context(t,1);
+  };
+  try{
+    await ready(t);await open(first);
+    t.$('nativeMore').click();
+    await wait(()=>run('#nativeMenu','winrar'),'deferred group appeared');
+    assert.deepEqual(requests('menu'),[{Action:'menu',Items:items(first)}],'More opens without expanding any groups');
+    run('#nativeMenu','winrar').click();
+    run('.native-pinned','winrar').click();
+    assert.deepEqual(requests('menu').slice(1),[{Action:'menu',Key:'winrar',Items:items(first)}],'group pin shares the pending branch, skipping 7-Zip');
+    finishBranch([extract,{Key:'old',Label:'解压到 archives-a'},{Key:'file',Label:'添加到 001.rar'},{Key:'gone',Label:'旧命令'}]);
+    await wait(()=>run('#nativeMenu','extract'),'WinRAR branch filled');
+    t.d.querySelector('#nativeMenu [data-pin="extract"]').click();
+    await wait(()=>run('.native-pinned','extract'),'pinned child');
+    t.$('contextMenu').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await open(second);
+    const pinned=run('.native-pinned','extract');
+    assert(pinned&&!pinned.disabled,'a remembered command is available before the next native response');
+    run('.native-pinned','winrar').click();
+    const row=run('#nativeMenu','extract');
+    assert(row&&!row.disabled,'a pinned group immediately shows generic commands');
+    assert(!run('#nativeMenu','old')&&!run('#nativeMenu','file'),'dynamic path and file labels cannot carry over');
+    assert.deepEqual(requests('menu').slice(2),[{Action:'menu',Items:items(second)},{Action:'menu',Key:'winrar',Items:items(second)}]);
+    finishRoot();
+    finishBranch([{Key:'new',Label:'新命令'},extract]);
+    await wait(()=>run('#nativeMenu','new'),'new command appended');
+    assert.equal(run('#nativeMenu','extract'),row,'the hovered row stays in place during refresh');
+    assert(run('#nativeMenu','gone').disabled,'a missing command is disabled');
+    assert.equal(requests('menu').length,4,'no unrelated group was probed');
+    assert.deepEqual(requests('invoke'),[]);
+    pinned.click();
+    await wait(()=>requests('invoke').length&&!t.$('newFolder').disabled,'pinned command completed');
+    assert.deepEqual(requests('invoke'),[{Action:'invoke',Key:'extract',Group:'winrar',Items:items(second)}]);
+    assert.deepEqual(t.errors,[]);
+  }finally{t.w.close()}
+}
 async function checkBinThumbnails(){
   const watched=new Map();
   class Observer{
@@ -174,6 +283,8 @@ async function checkEmptyBin(){
   }finally{t.w.close()}
 }
 (async()=>{
+ await checkLargeShellSelection();
+ await checkDeferredShellMenu();
  await checkCloseWhileReadingBin();
  await checkEmptyBin();
  await checkRestoreFeedback();

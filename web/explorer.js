@@ -581,6 +581,7 @@ async function loadPreferences(){
   if(local)try{const raw=localStorage.getItem('hamster.files.favorites');const parsed=JSON.parse(raw||'[]');if(Array.isArray(parsed))legacyFavorites=parsed.filter(x=>typeof x==='string').slice(0,20);hasLegacy=hasLegacy||raw!==null}catch{}
   const saved=local&&boot.Preferences?boot.Preferences:stored;
   shellPins=windowsShellEnabled()&&Array.isArray(saved.shellPins)?saved.shellPins:[];
+  shellPinHints=shellPins.length&&Array.isArray(saved.shellPinHints)?saved.shellPinHints:[];
   loadExplorerOptions(local?saved.display:null);
   view=validExplorerLayout(saved.view)?saved.view:'grid';tileSize=Number.isFinite(saved.tileSize)?Math.max(140,Math.min(420,saved.tileSize)):180;
   tileGap=Number.isInteger(saved.tileGap)?Math.max(0,Math.min(32,saved.tileGap)):16;

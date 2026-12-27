@@ -27,7 +27,8 @@
    captionDark=undefined;
    return;
   }
-  const dark=Boolean(preview?.open&&!preview.classList.contains('pane-preview'))||document.documentElement.dataset.uiTheme==='dark';
+  const dark=document.body.classList.contains('terminal-view-open')||
+    Boolean(preview?.open&&!preview.classList.contains('pane-preview'))||document.documentElement.dataset.uiTheme==='dark';
   if(captionDark===dark)return;
   captionDark=dark;
   bridge.captionTheme?.(dark).catch(()=>{captionDark=undefined});
@@ -64,6 +65,7 @@
   const title=document.querySelector('title'),tabs=document.querySelector('#app .tabs-row');
   if(title)new MutationObserver(syncTitle).observe(title,{childList:true,characterData:true,subtree:true});
   new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-ui-theme']});
+  if(document.getElementById('toolboxSidebar'))new MutationObserver(syncTheme).observe(document.body,{attributes:true,attributeFilter:['class']});
   if(preview)new MutationObserver(syncTheme).observe(preview,{attributes:true,attributeFilter:['open']});
   if(previewHeader){
    previewHeader.addEventListener('pointerenter',enterPreviewHeader);

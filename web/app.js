@@ -189,7 +189,7 @@ function toggleTerminalFullscreen(panel,button,name) {
   // inert; completion dialogs may still open above the enlarged panel.
   for (let branch=panel;branch.parentElement;branch=branch.parentElement) {
     for (const sibling of branch.parentElement.children) {
-      if (sibling===branch || sibling===placeholder || /^(DIALOG|SCRIPT|STYLE|LINK)$/.test(sibling.tagName) || sibling.hasAttribute('inert')) continue;
+      if (sibling===branch || sibling===placeholder || sibling.matches('dialog,script,style,link,[inert],.desktop-find')) continue;
       sibling.setAttribute('inert',''); inert.push(sibling);
     }
     if (branch.parentElement===document.body) break;
@@ -227,7 +227,7 @@ for (const type of ['wheel','touchmove','pointerdown','change','keydown']) docum
   expandedTerminal.touched=true;
 },{capture:true,passive:true});
 document.addEventListener('keydown',event=>{
-  if (!expandedTerminal || document.querySelector('dialog[open]')) return;
+  if (!expandedTerminal || event.defaultPrevented || event.isComposing || event.keyCode===229 || document.querySelector('dialog[open]')) return;
   if (event.key==='Escape') {event.preventDefault();event.stopPropagation();exitTerminalFullscreen();return;}
   if (event.key!=='Tab') return;
   const {panel,button}=expandedTerminal;

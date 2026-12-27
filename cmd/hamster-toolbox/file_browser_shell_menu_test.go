@@ -37,7 +37,7 @@ func TestExplorerShellMenuHelper(t *testing.T) {
 		case "error":
 			return explorerShellResult{}, errors.New("fake menu error")
 		}
-		return explorerShellResult{Menu: []explorerShellItem{{Label: path, Key: strconv.Itoa(os.Getpid())}}}, nil
+		return explorerShellResult{Menu: []explorerShellItem{{Label: path + input.Key, Key: strconv.Itoa(os.Getpid())}}}, nil
 	})
 	os.Exit(0)
 }
@@ -85,7 +85,12 @@ func TestExplorerShellMenuPool(t *testing.T) {
 		return result.Menu[0].Key
 	}
 	pid := read("one")
-	for n := 1; n < shellReadLimit; n++ {
+	key := strings.Repeat("a", 64)
+	branch, err := p.readBranch(t.Context(), fakeMenuCommand(t), []string{"branch", "two"}, key)
+	if err != nil || len(branch.Menu) != 1 || branch.Menu[0].Key != pid || branch.Menu[0].Label != "branch"+key {
+		t.Fatal("worker lost requested submenu", branch, err)
+	}
+	for n := 2; n < shellReadLimit; n++ {
 		if read("two") != pid {
 			t.Fatal("worker was not reused")
 		}

@@ -1152,7 +1152,7 @@ function addExplorerFolderActions(add,folder,{enabled=true,containing=false}={})
     add(containing?'在终端打开所在文件夹':'在终端打开',()=>openExplorerTerminal(folder),enabled&&!explorerTerminalOpening,'terminal');
   }
 }
-let shellPins=[];
+let shellPins=[],shellPinHints=[];
 function windowsShellEnabled(){
   return canUseNativePrograms()&&boot?.WindowsShell===true&&!window.toolboxDesktopMedia?.standalone;
 }
@@ -1244,41 +1244,144 @@ function showLockedDrive(folder){
   dialog.showModal();unlock.focus();
 }
 
-// Cache only the display data, scoped to this page and the exact selection.
-// The worker still resolves every command against the current Shell menu.
+// Exact reads are short-lived and shared by More and pinned commands. A
+// different selection cancels unfinished branches, never an invocation.
 const shellMenuCache=new Map();
 let shellMenuRead=null;
 function clearShellMenuCache(){
   shellMenuRead?.controller.abort();shellMenuRead=null;shellMenuCache.clear();
 }
 window.addEventListener('pagehide',clearShellMenuCache);
-function readSystemMenu(request){
-  const key=JSON.stringify(request),now=Date.now();
-  if(shellMenuRead?.key===key)return shellMenuRead.promise;
-  shellMenuRead?.controller.abort();shellMenuRead=null;
+function systemMenuReader(request){
+  const key=JSON.stringify(request),now=Date.now(),requestRoot=root;
+  if(shellMenuRead?.key!==key)shellMenuRead?.controller.abort();
   for(const [id,entry] of shellMenuCache)if(entry.expires<=now)shellMenuCache.delete(id);
-  const cached=shellMenuCache.get(key);
-  if(cached)return cached.commands;
-  // A quick close and reopen can share the same native read. A different
-  // selection cancels it, and detached panels never render its result.
-  const controller=new AbortController();
-  const promise=api('explorer-shell',{Action:'menu',Items:request},root,controller.signal).then(result=>{
-    const commands=result.Menu||[];
-    if(!controller.signal.aborted){
-      if(shellMenuCache.size>=8)shellMenuCache.delete(shellMenuCache.keys().next().value);
-      shellMenuCache.set(key,{commands,expires:Date.now()+20000});
+  if(shellMenuRead?.key===key&&shellMenuRead.pending.size)return shellMenuRead.read;
+  const cache=shellMenuCache.get(key)||{rows:new Map(),expires:0};
+  const controller=new AbortController(),pending=new Map();
+  function read(branch=''){
+    if(cache.rows.has(branch))return cache.rows.get(branch);
+    if(pending.has(branch))return pending.get(branch);
+    const body={Action:'menu',Items:request};
+    if(branch)body.Key=branch;
+    const promise=api('explorer-shell',body,requestRoot,controller.signal).then(result=>{
+      const rows=result.Menu||[];
+      if(!controller.signal.aborted){
+        if(!shellMenuCache.has(key)&&shellMenuCache.size>=8)shellMenuCache.delete(shellMenuCache.keys().next().value);
+        if(!branch)cache.expires=Date.now()+20000;
+        cache.rows.set(branch,rows);shellMenuCache.set(key,cache);
+      }
+      return rows;
+    }).finally(()=>pending.delete(branch));
+    pending.set(branch,promise);
+    return promise;
+  }
+  shellMenuRead={key,controller,pending,read};
+  return read;
+}
+
+// Remember presentation only. Do not show another directory's names or
+// carry paths, versions or native command offsets into a new selection.
+const shellLayouts=new Map();
+function shellMenuKind(items){
+  const kind=x=>x.Dir?'folder':(/\.[^.\\/]+$/.exec(x.Name)?.[0]||'').toLowerCase();
+  const type=kind(items[0]);
+  return type&&items.every(x=>kind(x)===type)?type:'';
+}
+function shellMenuLayout(items,parent){
+  const type=shellMenuKind(items);
+  if(!type)return null;
+  const multi=items.length>1,key=(multi?'many:':'one:')+type;
+  if(!shellLayouts.has(key)){
+    if(shellLayouts.size>=16)shellLayouts.delete(shellLayouts.keys().next().value);
+    const initial=new Map();
+    shellLayouts.set(key,initial);
+    // Restored pins contain only label paths verified by the local server.
+    function add(branch,entry){
+      if(!initial.has(branch))initial.set(branch,[]);
+      const list=initial.get(branch);
+      if(!list.some(x=>x.Key===entry.Key))list.push(entry);
     }
-    return commands;
-  }).finally(()=>{if(shellMenuRead?.controller===controller)shellMenuRead=null});
-  shellMenuRead={key,controller,promise};
-  return promise;
+    if(multi)for(const hint of shellPinHints){
+      if(hint.Type!==type)continue;
+      if(hint.ParentKey)add('',{Key:hint.ParentKey,Label:hint.Parent,Deferred:true});
+      add(hint.ParentKey||'',{Key:hint.Key,Label:hint.Label,Deferred:!!hint.Deferred});
+    }
+  }
+  const rows=shellLayouts.get(key);
+  const other=multi?shellLayouts.get('one:'+type):null;
+  const names=new Set();
+  for(const name of [parent.split(/[\\/]/).pop(),...items.map(x=>x.Name)]){
+    if(!name)continue;
+    names.add(name.toLowerCase());
+    if(name.length>4)names.add(name.replace(/\.[^.]+$/,'').toLowerCase());
+  }
+  const safe=entry=>{
+    if(entry.Label.length>80||/["“”«»「」'‘’『』\\/:]|\.\.\.\S/.test(entry.Label))return false;
+    const label=entry.Label.toLowerCase();
+    for(const name of names)if(name&&label.includes(name))return false;
+    return true;
+  };
+  function remember(branch,entries){
+    // Only a root group can be requested independently. Never turn a nested
+    // submenu into a top-level branch when restoring the display.
+    rows.set(branch,entries.filter(x=>(!branch||!x.Children?.length)&&safe(x)).map(({Key,Label,Icon,Disabled,Deferred,Children})=>({
+      Key,Label,Icon,Disabled,Deferred:!!(Deferred||Children?.length)
+    })));
+    if(!branch){
+      const live=new Set(rows.get('').filter(x=>x.Deferred).map(x=>x.Key));
+      for(const k of rows.keys())if(k&&!live.has(k))rows.delete(k);
+      for(const entry of entries)if(live.has(entry.Key)&&entry.Children?.length)remember(entry.Key,entry.Children);
+    }
+  }
+  function recalled(branch){
+    if(rows.has(branch))return rows.get(branch);
+    if(!other)return [];
+    // A group pinned on a single archive is often the first interaction.
+    // Reuse only the pinned group and its generic actions, never dynamic names.
+    if(!branch)return (other.get('')||[]).filter(x=>x.Deferred&&
+      (shellPins.includes(x.Key)||other.get(x.Key)?.some(c=>shellPins.includes(c.Key))));
+    return (other.get(branch)||[]).filter(x=>shellPins.includes(branch)||shellPins.includes(x.Key));
+  }
+  function savePins(changed=false){
+    const change=changed?{shellPins:[...shellPins]}:{};
+    shellPinHints=shellPinHints.filter(h=>shellPins.includes(h.Key)||shellPins.includes(h.ParentKey));
+    if(multi&&/^\.[a-z0-9_-]{1,16}$/.test(type)){
+      const added=[];
+      function collect(entry,group){
+        if(entry.Disabled||!shellPins.includes(entry.Key)&&!shellPins.includes(group?.Key))return;
+        if(shellPinHints.some(h=>h.Type===type&&h.Key===entry.Key))return;
+        added.push({Type:type,Key:entry.Key,Label:entry.Label,Deferred:entry.Deferred,Parent:group?.Label,ParentKey:group?.Key});
+      }
+      for(const entry of rows.get('')||[]){
+        collect(entry);
+        if(entry.Deferred&&!entry.Disabled)for(const child of rows.get(entry.Key)||[])collect(child,entry);
+      }
+      if(added.length){
+        shellPinHints=[...added,...shellPinHints].slice(0,32);
+        change.shellPinHints=added.slice(0,32);
+      }
+    }
+    if(changed||change.shellPinHints)savePreferences(change);
+  }
+  return {remember,recalled,savePins};
 }
 
 function attachSystemMenu(items){
-  if(!windowsShellEnabled()||!items.length||items.length>64||items.some(x=>!x.Version||x.Network||x.Kind==='drive'))return;
-  if(items.some(x=>editorParentPath(x.Path)!==editorParentPath(items[0].Path)))return;
+  if(!windowsShellEnabled()||!items.length)return;
+  const parent=editorParentPath(items[0].Path);
+  if(items.some(x=>!x.Version||x.Network||x.Kind==='drive'||editorParentPath(x.Path)!==parent))return;
+  // A Shell extension needs the entire selection for both menu lookup and execution.
+  const maxShellSelection=20000;
+  if(items.length>maxShellSelection){
+    const disabled=contextMenuButton('更多选项',()=>{},false,'more');
+    explorerCopyAttribute(disabled,'title','每次最多处理 {count} 项',{count:maxShellSelection});
+    $('contextMenu').append(disabled);
+    return;
+  }
   const menu=$('contextMenu'),controller=new AbortController(),signal=controller.signal;
   const request=items.map(({Path,Version})=>({Path,Version}));
+  const read=systemMenuReader(request),layout=shellMenuLayout(items,parent);
   const extra=contextMenuButton('更多选项',()=>show(extra,null,true),true,'more');
   extra.id='nativeMore';extra.setAttribute('aria-haspopup','menu');extra.setAttribute('aria-expanded','false');
   extra.append(controlIcon('forward'));extra.lastElementChild.classList.add('context-submenu-arrow');
@@ -1287,7 +1390,65 @@ function attachSystemMenu(items){
   explorerCopyAttribute(panel,'aria-label','更多选项');
   menu.append(direct,extra);$('app').append(panel);
   let commands=[],pending=null,loaded=false,failed=false,group=null,current=null;
-  const all=new Map();
+  const all=new Map(),owners=new Map(),fills=new Map(),filled=new Map();
+  const expandable=entry=>entry.Deferred||!!entry.Children?.length;
+  function index(rows,owner){
+    for(const entry of rows){
+      all.set(entry.Key,entry);
+      if(owner)owners.set(entry.Key,owner);
+      if(entry.Children)index(entry.Children,owner||entry.Key);
+    }
+  }
+  function reindex(){
+    all.clear();owners.clear();
+    index(commands);
+    for(const entry of commands)if(entry.Deferred){
+      index(filled.get(entry.Key)||layout?.recalled(entry.Key)||[],entry.Key);
+    }
+  }
+  // Resolve only the submenu the user needs. A pin and its counterpart in
+  // More share the same read, including while an extension is still busy.
+  function fill(entry){
+    if(filled.has(entry.Key))return filled.get(entry.Key);
+    if(fills.has(entry.Key))return fills.get(entry.Key);
+    const finish=rows=>{
+      if(signal.aborted)return rows;
+      filled.set(entry.Key,rows);layout?.remember(entry.Key,rows);
+      reindex();renderPinned();layout?.savePins();
+      return rows;
+    };
+    const result=read(entry.Key);
+    if(Array.isArray(result))return finish(result);
+    const promise=result.then(finish).finally(()=>fills.delete(entry.Key));
+    fills.set(entry.Key,promise);return promise;
+  }
+  function populate(container,entry,depth,focus,place){
+    const ticket={};container.shellTicket=ticket;
+    const active=()=>!signal.aborted&&container.shellTicket===ticket&&!container.hidden&&container.isConnected;
+    const insert=rows=>{
+      for(const option of rows)container.append(renderRow(option,false,depth));
+      if(!rows.length)container.append(explorerMessage('没有可用的系统选项'));
+    };
+    if(!entry.Deferred){insert(entry.Children);return}
+    const result=fill(entry);
+    if(Array.isArray(result)){insert(result);return}
+    const hints=layout?.recalled(entry.Key);
+    if(hints?.length)insert(hints);
+    const waiting=explorerMessage('正在读取系统选项…');
+    container.append(waiting);
+    result.then(rows=>{
+      if(!active())return;
+      waiting.remove();
+      updateRows(container,rows,depth,()=>place(focus&&!hints?.length));
+    },()=>{
+      if(!active())return;
+      clearRows(container);
+      container.append(explorerAction('重试',()=>{
+        clearRows(container);populate(container,entry,depth,true,place);place(false);
+      }));
+      place(false);
+    });
+  }
   // A submenu and its pin share a row. Keep the row active while the pointer
   // crosses the pin or moves diagonally to the next panel.
   const branches=[];
@@ -1303,7 +1464,8 @@ function attachSystemMenu(items){
   }
   function childMenu(trigger,entry,depth,focus){
     cancelHover();
-    if(signal.aborted||!trigger.isConnected||panel.hidden)return;
+    entry=all.get(entry.Key);
+    if(signal.aborted||!trigger.isConnected||trigger.disabled||panel.hidden||!entry||!expandable(entry))return;
     if(branches[depth]?.trigger===trigger){
       if(focus)branches[depth].panel.querySelector('button:not(:disabled):not([hidden])')?.focus();
       return;
@@ -1315,17 +1477,21 @@ function attachSystemMenu(items){
     trigger.setAttribute('aria-expanded','true');
     const back=()=>{trim(depth);trigger.focus({preventScroll:true})};
     const returnButton=contextMenuButton('返回',back,true,'back');
+    returnButton.classList.add('shell-back');
     returnButton.append(document.createTextNode(' · '+entry.Label));
     child.append(returnButton);
-    for(const option of entry.Children)child.append(renderRow(option,false,depth+1));
     branches.push({trigger,panel:child});$('app').append(child);
-    const parent=source.getBoundingClientRect(),box=child.getBoundingClientRect();
-    const right=parent.right+box.width<=innerWidth-8,left=parent.left-box.width>=8;
-    const beside=innerWidth>760&&(right||left);
-    returnButton.hidden=beside;
-    const extendLeft=left&&(!right||parent.left<(depth?branches[depth-1].trigger.closest('.native-panel'):menu).getBoundingClientRect().left);
-    const x=beside?(extendLeft?parent.left-box.width+1:parent.right-1):parent.left;
-    placeExplorerMenu(child,x,trigger.getBoundingClientRect().top);
+    function place(moveFocus){
+      const parent=source.getBoundingClientRect(),box=child.getBoundingClientRect();
+      const right=parent.right+box.width<=innerWidth-8,left=parent.left-box.width>=8;
+      const beside=innerWidth>760&&(right||left);
+      returnButton.hidden=beside;
+      const extendLeft=left&&(!right||parent.left<(depth?branches[depth-1].trigger.closest('.native-panel'):menu).getBoundingClientRect().left);
+      const x=beside?(extendLeft?parent.left-box.width+1:parent.right-1):parent.left;
+      placeExplorerMenu(child,x,trigger.getBoundingClientRect().top);
+      if(moveFocus)child.querySelector('button:not(:disabled):not([hidden])')?.focus({preventScroll:true});
+    }
+    populate(child,entry,depth+1,focus,place);place(focus);
     child.addEventListener('pointerenter',cancelHover);
     child.addEventListener('scroll',()=>trim(depth+1),{passive:true});
     child.addEventListener('keydown',e=>{
@@ -1333,66 +1499,109 @@ function attachSystemMenu(items){
       else if(e.key==='ArrowRight'&&e.target.hasAttribute('aria-haspopup')){e.preventDefault();e.target.click()}
       else contextMenuKeydown(e,child);
     });
-    if(focus)child.querySelector('button:not(:disabled):not([hidden])')?.focus({preventScroll:true});
   }
   function watchRow(row,run,entry,depth){
     row.addEventListener('pointerenter',e=>{
       if(e.pointerType!=='mouse')return;
       cancelHover();
       if(branches[depth]?.trigger===run)return;
-      if(entry.Children?.length&&!run.disabled)hoverTimer=setTimeout(()=>childMenu(run,entry,depth,false),branches[depth]?260:140);
+      if(expandable(entry)&&!run.disabled)hoverTimer=setTimeout(()=>childMenu(run,entry,depth,false),branches[depth]?260:140);
       else if(branches[depth])hoverTimer=setTimeout(()=>trim(depth),260);
     });
     row.addEventListener('pointerleave',e=>{
-      if(e.pointerType==='mouse'&&entry.Children?.length)cancelHover();
+      if(e.pointerType==='mouse'&&expandable(entry))cancelHover();
     });
   }
   panel.addEventListener('pointerenter',cancelHover);
   panel.addEventListener('scroll',()=>trim(0),{passive:true});
   menu.cleanupShell=()=>{controller.abort();trim(0);panel.remove()};
   async function invoke(command){
+    if(signal.aborted||mutating||loading||all.get(command.Key)?.Disabled||!all.has(command.Key))return;
+    const body={Action:'invoke',Key:command.Key,Items:request};
+    if(items.length>1)body.Group=owners.get(command.Key)||command.Key;
     closeContextMenu();
-    if(mutating||loading)return;
     mutating=true;actions();
     let error='';
     clearShellMenuCache();
-    try{await api('explorer-shell',{Action:'invoke',Key:command.Key,Items:request})}
+    const waiting=setTimeout(()=>say('正在读取系统选项…'),400);
+    try{await api('explorer-shell',body)}
     catch(e){error=e.message}
-    finally{mutating=false;actions()}
+    finally{clearTimeout(waiting);mutating=false;actions()}
     // A Shell extension can still show a dialog or let the user cancel.
     if(error)await refreshAfterOperation(error,{}, {page:offset},true);
     else await refreshAfterOperation('已交给 Windows 处理：{name}',{name:command.Label},{page:offset});
   }
+  function shellIcon(entry){
+    if(!entry.Icon?.startsWith('data:image/png;base64,'))return controlIcon(expandable(entry)?'folder':'application');
+    const icon=document.createElement('img');
+    icon.width=icon.height=16;icon.alt='';icon.src=entry.Icon;icon.draggable=false;
+    return icon;
+  }
+  function syncRow(row,entry){
+    const run=row.querySelector('.menu-icon-button');
+    run.disabled=!entry||!!entry.Disabled||expandable(entry)!==run.hasAttribute('aria-haspopup');
+    if(entry?.Icon&&run.firstElementChild?.tagName!=='IMG')run.firstElementChild?.replaceWith(shellIcon(entry));
+    return run;
+  }
   function renderRow(entry,pinned=false,depth=0){
     const row=document.createElement('div');row.className='shell-command';
+    row.dataset.command=entry.Key;
     const run=button('',()=>{
-      if(entry.Children?.length){
+      if(expandable(entry)){
         if(pinned)show(run,entry,true);
         else childMenu(run,entry,depth,true);
       }else invoke(entry);
     },'menu-icon-button');
     run.disabled=!!entry.Disabled;run.setAttribute('role','menuitem');run.title=entry.Label;
     const caption=document.createElement('span');caption.className='context-menu-caption';caption.textContent=entry.Label;
-    let icon=controlIcon(entry.Children?.length?'folder':'application');
-    if(entry.Icon?.startsWith('data:image/png;base64,')){
-      icon=document.createElement('img');icon.width=icon.height=16;icon.alt='';icon.src=entry.Icon;icon.draggable=false;
-    }
-    run.append(icon,caption);
-    if(entry.Children?.length){run.append(controlIcon('forward'));run.lastElementChild.classList.add('context-submenu-arrow');run.setAttribute('aria-haspopup','menu')}
+    run.append(shellIcon(entry),caption);
+    if(expandable(entry)){run.append(controlIcon('forward'));run.lastElementChild.classList.add('context-submenu-arrow');run.setAttribute('aria-haspopup','menu')}
     if(!pinned)watchRow(row,run,entry,depth);
     const pin=button('',()=>{
       const chosen=shellPins.includes(entry.Key);
       if(!chosen&&shellPins.length>=12){say('最多固定 12 个系统选项',true);return}
       shellPins=chosen?shellPins.filter(k=>k!==entry.Key):[...shellPins,entry.Key];
-      savePreferences({shellPins:[...shellPins]});
+      if(layout)layout.savePins(true);
+      else savePreferences({shellPins:[...shellPins]});
       if(pinned)closeContextSubmenu();
       renderPinned();
       for(const container of [panel,...branches.map(b=>b.panel)])for(const node of container.querySelectorAll('.shell-pin'))updatePin(node);
       if(pinned)extra.focus();else pin.focus({preventScroll:true});
     },'shell-pin');
     pin.dataset.pin=entry.Key;updatePin(pin);row.append(run,pin);
-    if(pinned&&entry.Children?.length)bind(run,entry);
+    if(pinned&&expandable(entry))bind(run,entry);
     return row;
+  }
+  function clearRows(container){
+    for(const node of Array.from(container.children))if(!node.classList.contains('shell-back'))node.remove();
+  }
+  // Keep rows under the pointer still during reconciliation. Unavailable
+  // commands are disabled, and new ones go after the already visible rows.
+  function updateRows(container,entries,depth,place){
+    const rows=container.querySelectorAll('.shell-command');
+    const hovered=container.querySelector('.shell-command:hover');
+    if(!rows.length)clearRows(container);
+    const remaining=new Map(entries.map(entry=>[entry.Key,entry]));
+    for(const row of rows){
+      const key=row.dataset.command,entry=remaining.get(key);
+      const button=syncRow(row,entry);
+      if(button.disabled&&branches[depth]?.trigger===button)trim(depth);
+      row.querySelector('.shell-pin').disabled=!entry;
+      remaining.delete(key);
+    }
+    for(const entry of remaining.values())container.append(renderRow(entry,false,depth));
+    if(!entries.length&&!rows.length)container.append(explorerMessage('没有可用的系统选项'));
+    if(!branches[depth])place();
+    // The viewport edge can force a growing popup to move upwards. Don't
+    // let a click meant for the original command reach its new neighbour.
+    if(hovered){
+      const moved=container.querySelector('.shell-command:hover');
+      if(moved&&moved!==hovered){
+        const guard=e=>{if(e.detail){e.stopImmediatePropagation();e.preventDefault()}};
+        moved.addEventListener('click',guard,true);
+        setTimeout(()=>moved.removeEventListener('click',guard,true),350);
+      }
+    }
   }
   function updatePin(pin){
     const chosen=shellPins.includes(pin.dataset.pin);
@@ -1400,23 +1609,39 @@ function attachSystemMenu(items){
     explorerHint(pin,chosen?'取消固定':'固定到右键菜单');
   }
   function renderPinned(){
-    direct.replaceChildren();
-    for(const key of shellPins){const entry=all.get(key);if(entry)direct.append(renderRow(entry,true))}
+    // Loading pins above an open More button can put a different command
+    // under a stationary pointer and immediately switch the submenu.
+    const anchor=current===extra&&!panel.hidden?extra.getBoundingClientRect().top:null;
+    const existing=new Map(Array.from(direct.children,row=>[row.dataset.command,row]));
+    for(const [key,row] of existing)if(!shellPins.includes(key))row.remove();
+    for(const key of shellPins){
+      const entry=all.get(key),row=existing.get(key);
+      if(!row){if(entry)direct.append(renderRow(entry,true));continue}
+      const button=syncRow(row,entry);
+      if(button.disabled&&current===button)closeContextSubmenu();
+    }
     const box=menu.getBoundingClientRect();
-    if(box.bottom>innerHeight-8||box.right>innerWidth-8)placeExplorerMenu(menu,box.left,box.top);
+    let shift=anchor===null?0:extra.getBoundingClientRect().top-anchor;
+    if(shift>0&&box.top-shift<8){
+      // No room above the trigger near the viewport edge.
+      extra.after(direct);shift=0;
+    }
+    if(shift||box.bottom>innerHeight-8||box.right>innerWidth-8)placeExplorerMenu(menu,box.left,box.top-shift);
   }
   function paint(focus){
     if(signal.aborted||contextSubmenu?.panel!==panel||panel.hidden)return;
-    panel.replaceChildren();
+    panel.shellTicket=null;panel.replaceChildren();
     if(group||innerWidth<=760){
       const back=contextMenuButton('返回',backLevel,true,'back');
+      back.classList.add('shell-back');
       if(group)back.append(document.createTextNode(' · '+group.Label));
       panel.append(back);
     }
-    if(!loaded)panel.append(explorerMessage('正在读取系统选项…'));
+    if(group)populate(panel,group,0,focus,openContextSubmenu);
+    else if(!loaded&&!commands.length)panel.append(explorerMessage('正在读取系统选项…'));
     else if(failed)panel.append(explorerAction('重试',()=>{loaded=false;failed=false;load();paint(false)}));
     else if(!commands.length)panel.append(explorerMessage('没有可用的系统选项'));
-    else for(const entry of group?.Children||commands)panel.append(renderRow(entry));
+    else for(const entry of commands)panel.append(renderRow(entry));
     panel.scrollTop=0;openContextSubmenu(focus);
   }
   function backLevel(){
@@ -1425,17 +1650,50 @@ function attachSystemMenu(items){
   async function load(){
     if(pending||loaded)return;
     try{
-      pending=readSystemMenu(request);
+      pending=read();
       const result=Array.isArray(pending)?pending:await pending;
       if(signal.aborted)return;
-      commands=result;
-      const index=entries=>{for(const entry of entries){all.set(entry.Key,entry);if(entry.Children)index(entry.Children)}};
-      index(commands);renderPinned();
+      commands=result;layout?.remember('',commands);
+      reindex();renderPinned();layout?.savePins();
+      if(items.length>1)resolveUnknownPins();
     }catch(e){if(!signal.aborted){failed=true;if(!panel.hidden)say(e.message,true)}}
-    finally{pending=null;loaded=true;paint(document.activeElement===current)}
+    finally{
+      pending=null;loaded=true;
+      if(!signal.aborted&&contextSubmenu?.panel===panel&&!panel.hidden&&!group){
+        if(!failed&&panel.querySelector('.shell-command')){
+          updateRows(panel,commands,0,()=>openContextSubmenu(false));
+        }
+        else paint(document.activeElement===current);
+      }
+    }
+  }
+  async function resolveUnknownPins(){
+    // Earlier versions stored just a hash. When the parent is known from
+    // another file type, never scan unrelated extensions to find that pin.
+    const missing=shellPins.filter(key=>!all.has(key));
+    if(!missing.length)return;
+    const parents=new Map(shellPinHints.map(h=>[h.Key,h.ParentKey||'']));
+    for(const rows of shellLayouts.values())for(const [branch,list] of rows){
+      for(const item of list)if(missing.includes(item.Key))parents.set(item.Key,branch);
+    }
+    const groups=commands.filter(x=>x.Deferred&&!filled.has(x.Key));
+    const shouldRead=entry=>missing.some(key=>!all.has(key)&&(!parents.has(key)||parents.get(key)===entry.Key));
+    // A slow archive extension must not block discovery of an old pin
+    // owned by another handler. Leave a worker slot for user interaction.
+    async function discover(){
+      while(!signal.aborted&&groups.length){
+        const entry=groups.shift();
+        if(shouldRead(entry))try{await fill(entry)}catch{/* Retry on hover. */}
+      }
+    }
+    await Promise.all([discover(),discover()]);
   }
   function show(trigger,entry,focus){
-    if(signal.aborted)return;
+    if(signal.aborted||trigger.disabled)return;
+    if(entry){
+      entry=all.get(entry.Key);
+      if(!entry||!expandable(entry))return;
+    }
     if(contextSubmenu?.trigger!==trigger)closeContextSubmenu();
     cancelHover();
     if(current===trigger&&!panel.hidden){if(focus)panel.querySelector('button:not(:disabled):not([hidden])')?.focus();return}
@@ -1468,6 +1726,10 @@ function attachSystemMenu(items){
     else contextMenuKeydown(e,panel);
   });
   bind(extra,null);
+  if(layout&&items.length>1){
+    commands=layout.recalled('');
+    reindex();renderPinned();
+  }
   load();
 }
 let recycleTab=null,syncRecycleDisplay=()=>{};

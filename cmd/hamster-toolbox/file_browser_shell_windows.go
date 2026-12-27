@@ -22,6 +22,11 @@ import (
 var shell32Explorer = windows.NewLazySystemDLL("shell32.dll")
 var shellUser = windows.NewLazySystemDLL("user32.dll")
 var shellFree = shortcutOLE.NewProc("CoTaskMemFree")
+var shellParseName = shell32Explorer.NewProc("SHParseDisplayName")
+var shellLastID = shell32Explorer.NewProc("ILFindLastID")
+var shellItemCount = shellUser.NewProc("GetMenuItemCount")
+var shellItemInfo = shellUser.NewProc("GetMenuItemInfoW")
+var shellLabel = strings.NewReplacer("&&", "&", "&", "")
 var shellFolderIID = windows.GUID{Data1: 0x000214e6, Data4: [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
 var shellFolder2IID = windows.GUID{Data1: 0x93f2f68c, Data2: 0x1d1b, Data3: 0x11d3, Data4: [8]byte{0xa3, 0x0e, 0, 0xc0, 0x4f, 0x79, 0xab, 0xd1}}
 var shellMenuIID = windows.GUID{Data1: 0x000214e4, Data4: [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
@@ -99,7 +104,7 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 // PIDLs point into the absolute lists and must stay alive until menu release.
 func readShellMenu(input explorerShellInput, onInvoked func()) ([]explorerShellItem, error) {
 	var parent *shortcutCOM
-	var children []uintptr
+	children := make([]uintptr, 0, len(input.Paths))
 	for i, path := range input.Paths {
 		if !filepath.IsAbs(path) || i > 0 && !strings.EqualFold(filepath.Dir(path), filepath.Dir(input.Paths[0])) {
 			return nil, errShellRead
@@ -109,7 +114,7 @@ func readShellMenu(input explorerShellInput, onInvoked func()) ([]explorerShellI
 			return nil, errShellRead
 		}
 		var pidl, child uintptr
-		hr, _, _ := shell32Explorer.NewProc("SHParseDisplayName").Call(uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&pidl)), 0, 0)
+		hr, _, _ := shellParseName.Call(uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&pidl)), 0, 0)
 		if int32(hr) < 0 || pidl == 0 {
 			return nil, errShellRead
 		}
@@ -121,7 +126,7 @@ func readShellMenu(input explorerShellInput, onInvoked func()) ([]explorerShellI
 			}
 			defer shellRelease(parent)
 		} else {
-			child, _, _ = shell32Explorer.NewProc("ILFindLastID").Call(pidl)
+			child, _, _ = shellLastID.Call(pidl)
 		}
 		if child == 0 {
 			return nil, errShellRead
@@ -146,14 +151,13 @@ func readShellMenu(input explorerShellInput, onInvoked func()) ([]explorerShellI
 	if dynamic != nil {
 		defer shellRelease(dynamic)
 	}
-	walker := shellMenuWalker{dynamic: dynamic, commands: make(map[string]uintptr), budget: 360, icons: input.Action == "menu"}
+	walker := shellMenuWalker{dynamic: dynamic, input: input, budget: 360}
 	entries := walker.read(handle, "", 0)
 	if input.Action == "invoke" {
-		offset, ok := walker.commands[input.Key]
-		if !ok || offset == 0 {
+		if walker.command == 0 {
 			return nil, errShellChanged
 		}
-		return nil, invokeShellMenu(menu, offset-1, onInvoked)
+		return nil, invokeShellMenu(menu, walker.command-1, onInvoked)
 	}
 	return entries, nil
 }
@@ -180,10 +184,10 @@ func queryShellMenu(menu *shortcutCOM) (uintptr, error) {
 }
 
 type shellMenuWalker struct {
-	dynamic  *shortcutCOM
-	commands map[string]uintptr
-	budget   int
-	icons    bool
+	dynamic *shortcutCOM
+	input   explorerShellInput
+	budget  int
+	command uintptr
 }
 type nativeMenuInfo struct {
 	Size, Mask, Kind, State, ID   uint32
@@ -193,53 +197,96 @@ type nativeMenuInfo struct {
 	Bitmap                        uintptr
 }
 
-func (w *shellMenuWalker) read(handle uintptr, prefix string, depth int) []explorerShellItem {
-	var result []explorerShellItem
-	n, _, _ := shellUser.NewProc("GetMenuItemCount").Call(handle)
+type shellMenuRow struct {
+	explorerShellItem
+	position, id, sub, bitmap uintptr
+}
+
+// Keys identify a label path. Check siblings for collisions before expanding
+// a submenu or resolving a command, including collisions with disabled items.
+func (w *shellMenuWalker) rows(handle uintptr, prefix string) []shellMenuRow {
+	var rows []shellMenuRow
+	seen := make(map[string]int)
+	n, _, _ := shellItemCount.Call(handle)
+	if int(int32(n)) > w.budget && w.input.Action == "invoke" {
+		// A partial list cannot establish that the selected label is unique.
+		w.budget = 0
+		return nil
+	}
 	for i := 0; i < int(int32(n)) && w.budget > 0; i++ {
 		w.budget--
 		var buf [512]uint16
 		info := nativeMenuInfo{Mask: 0x1c7, Text: &buf[0], Length: uint32(len(buf) - 1)}
 		info.Size = uint32(unsafe.Sizeof(info))
-		ok, _, _ := shellUser.NewProc("GetMenuItemInfoW").Call(handle, uintptr(i), 1, uintptr(unsafe.Pointer(&info)))
+		ok, _, _ := shellItemInfo.Call(handle, uintptr(i), 1, uintptr(unsafe.Pointer(&info)))
 		if ok == 0 || info.Kind&0x800 != 0 {
 			continue
 		}
 		label, _, _ := strings.Cut(windows.UTF16ToString(buf[:]), "\t")
-		label = strings.TrimSpace(strings.NewReplacer("&&", "&", "&", "").Replace(label))
+		label = strings.TrimSpace(shellLabel.Replace(label))
 		if label == "" {
 			continue
 		}
-		path := prefix + "\x00" + label
-		entry := explorerShellItem{Key: shellKey(path), Label: label, Disabled: info.State&3 != 0}
-		if info.Sub != 0 {
+		if index, duplicate := seen[label]; duplicate {
+			rows[index].Disabled = true
+			continue
+		}
+		seen[label] = len(rows)
+		rows = append(rows, shellMenuRow{
+			explorerShellItem: explorerShellItem{Key: shellKey(prefix + "\x00" + label), Label: label, Disabled: info.State&3 != 0},
+			position:          uintptr(i), id: uintptr(info.ID), sub: info.Sub, bitmap: info.Bitmap,
+		})
+	}
+	return rows
+}
+
+func (w *shellMenuWalker) read(handle uintptr, prefix string, depth int) []explorerShellItem {
+	var result []explorerShellItem
+	reading := w.input.Action == "menu"
+	group := w.input.Group
+	if reading {
+		group = w.input.Key
+	}
+	for _, row := range w.rows(handle, prefix) {
+		entry := row.explorerShellItem
+		if depth == 0 && group != "" {
+			// Only an invocation with Group == Key targets a top-level leaf.
+			wantSubmenu := reading || group != w.input.Key
+			if entry.Key != group || (row.sub != 0) != wantSubmenu {
+				continue
+			}
+		}
+		if row.sub != 0 {
 			if depth >= 3 || entry.Disabled {
 				continue
 			}
-			if w.dynamic != nil {
-				// WM_INITMENUPOPUP lets Shell extensions populate lazy submenus.
-				syscall.SyscallN(w.dynamic.table[6], uintptr(unsafe.Pointer(w.dynamic)), 0x117, info.Sub, uintptr(i))
-			}
-			entry.Children = w.read(info.Sub, path, depth+1)
-			if len(entry.Children) == 0 {
-				continue
+			if depth == 0 && reading && group == "" && len(w.input.Paths) > 1 {
+				// Even a completely empty popup may be filled on WM_INITMENUPOPUP.
+				entry.Deferred = true
+			} else {
+				if w.dynamic != nil {
+					syscall.SyscallN(w.dynamic.table[6], uintptr(unsafe.Pointer(w.dynamic)), 0x117, row.sub, row.position)
+				}
+				entry.Children = w.read(row.sub, prefix+"\x00"+entry.Label, depth+1)
+				if depth == 0 && reading && group != "" {
+					return entry.Children
+				}
+				if len(entry.Children) == 0 {
+					continue
+				}
 			}
 		} else {
-			if info.ID < 1 || info.ID > 0x7fff {
+			if row.id < 1 || row.id > 0x7fff {
 				continue
 			}
-			if _, duplicate := w.commands[entry.Key]; duplicate {
-				w.commands[entry.Key] = 0
-				continue
-			}
-			if !entry.Disabled {
-				w.commands[entry.Key] = uintptr(info.ID)
+			if !reading && !entry.Disabled && entry.Key == w.input.Key {
+				w.command = row.id
 			}
 		}
-		if w.icons {
-			entry.Icon = shellMenuIcon(info.Bitmap)
+		if reading {
+			entry.Icon = shellMenuIcon(row.bitmap)
+			result = append(result, entry)
 		}
-		result = append(result, entry)
 	}
 	return result
 }

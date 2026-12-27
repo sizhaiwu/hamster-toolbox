@@ -27,7 +27,7 @@ html[data-desktop-caption=header] body>main>header{
   min-height:calc(var(--caption-height) + 8px);
 }
 html[data-desktop-caption=tabs] #app :is(.tabs-row,#sidebar>.brand),
-html[data-desktop-caption=header] :is(body>main>header,#toolboxSidebar>.brand),
+html[data-desktop-caption=header] body:not(.terminal-view-open) :is(main>header,#toolboxSidebar>.brand),
 html[data-desktop-caption=bar] .desktop-caption{
   app-region:drag;user-select:none
 }
@@ -70,6 +70,25 @@ html[data-desktop-caption=bar] #app #listHeadingBar{top:calc(var(--caption-inset
 @media(max-height:540px){
   html[data-desktop-caption=bar] #app .sticky-navigation{top:0}
   html[data-desktop-caption=bar] #app #listHeadingBar{top:var(--caption-inset)}
+}
+/* The toolbox expands these panels in place, outside the dialog top layer.
+   Use their title as the caption on wide windows and keep the separate
+   caption clear on narrow windows. Native controls sit above all z-indices. */
+html[data-desktop-caption=header] .terminal-panel-expanded>.terminal-title{
+  padding-right:calc(var(--caption-buttons) + 17px);
+  min-height:var(--caption-height)
+}
+html[data-desktop-caption=header] body:not(:has(dialog[open],.desktop-find:not([hidden]))) .terminal-panel-expanded>.terminal-title{
+  app-region:drag;user-select:none
+}
+html[data-desktop-caption=header] .terminal-panel-expanded>.terminal-title :is(button,.terminal-actions){
+  app-region:no-drag
+}
+html[data-desktop-caption=bar] body.terminal-view-open>.desktop-caption{
+  background-color:#18212c;color:#dce6ee
+}
+html[data-desktop-caption=bar] .card.terminal-panel.terminal-panel-expanded{
+  top:var(--caption-height);height:auto
 }
 /* Modal close buttons must remain reachable, including expanded editors. */
 html[data-desktop-caption] dialog:modal:not(#viewer){
