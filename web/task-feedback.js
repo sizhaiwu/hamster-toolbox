@@ -342,6 +342,7 @@
     try{
       if(!generalAPI){statusCopy('请从资源管理器打开设置后清理');return}
       await generalAPI('cache-clear');
+      window.dispatchEvent(new Event('toolbox-thumbnail-cache-cleared'));
       statusCopy('缩略图缓存已清空');
     }catch(error){
       statusCopy('清理缓存失败：{error}',{error:error.message});

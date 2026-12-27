@@ -251,6 +251,7 @@ func ScopeConfig(c Config) Config {
 		r.Output = c.Output
 		r.Exiftool = c.Exiftool
 		r.MetadataTypes = c.MetadataTypes
+		r.RemoveVideoCover = c.RemoveVideoCover
 		if c.MetadataTypes == "videos" || c.MetadataTypes == "all" {
 			r.FFmpeg, r.FFprobe = c.FFmpeg, c.FFprobe
 		}

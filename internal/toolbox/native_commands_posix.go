@@ -25,10 +25,7 @@ func nativePOSIXCommands(c Config, it Item) ([]VideoCommand, error) {
 		code = posixRun(c.FFprobe, []string{"-v", "error", "-show_entries", "format=duration,size:stream=width,height", "-of", "json", it.Source})
 		label = "FFprobe · 读取媒体信息（不改名）"
 	case "exif":
-		if has(it.Source, metadataVideos) && !has(it.Source, metadataExifVideos) {
-			return nil, errors.New("此容器需要多步校验，请使用工具箱 CLI 命令")
-		}
-		code = guard + posixRun(c.Exiftool, []string{"-charset", "filename=UTF8", "-all=", "-o", it.Target, it.Source})
+		code = guard + posixRun(c.Exiftool, nativeMetadataArgs(c, it))
 		label = "ExifTool · 清理副本元数据"
 	case "archive":
 		if c.ArchiveMode == "extras" || c.ArchiveMarker {

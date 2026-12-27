@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,8 +22,13 @@ type directoryWatchResponse struct {
 	Unavailable bool
 }
 
+const maxWatchedFolders = 48
+
 func (b *fileBrowser) watchDirectory(w http.ResponseWriter, r *http.Request, local bool) {
-	var req struct{ Path, Stamp string }
+	var req struct {
+		Path, Stamp    string
+		FolderVersions []string
+	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil || req.Stamp == "" {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
@@ -40,13 +46,21 @@ func (b *fileBrowser) watchDirectory(w http.ResponseWriter, r *http.Request, loc
 		send(w, unavailable)
 		return
 	}
-	result := waitForDirectoryChange(r, p, req.Stamp)
+	var folders []*toolbox.BrowserItemRef
+	if local && len(req.FolderVersions) > 0 && !networkSizePath(p) {
+		for _, version := range req.FolderVersions[:min(len(req.FolderVersions), maxWatchedFolders)] {
+			if ref, err := b.propertyReference(version); err == nil && ref != nil {
+				folders = append(folders, ref)
+			}
+		}
+	}
+	result := waitForDirectoryChange(r, p, req.Stamp, folders...)
 	if r.Context().Err() == nil {
 		send(w, result)
 	}
 }
 
-func waitForDirectoryChange(r *http.Request, p, stamp string) directoryWatchResponse {
+func waitForDirectoryChange(r *http.Request, p, stamp string, folders ...*toolbox.BrowserItemRef) directoryWatchResponse {
 	unavailable := directoryWatchResponse{Unavailable: true}
 	changed := directoryWatchResponse{Changed: true}
 	dir, err := toolbox.BrowseOpen(p)
@@ -79,6 +93,14 @@ func waitForDirectoryChange(r *http.Request, p, stamp string) directoryWatchResp
 	}
 	expiry := time.NewTimer(24 * time.Second)
 	defer expiry.Stop()
+	// A write inside a child folder need not notify its parent. Check only
+	// visible local children, never enumerate their contents or hold them open.
+	var checkFolders <-chan time.Time
+	if len(folders) > 0 {
+		tick := time.NewTicker(2500 * time.Millisecond)
+		defer tick.Stop()
+		checkFolders = tick.C
+	}
 	var quiet, limit <-chan time.Time
 	var debounce *time.Timer
 	for {
@@ -87,6 +109,16 @@ func waitForDirectoryChange(r *http.Request, p, stamp string) directoryWatchResp
 			return directoryWatchResponse{}
 		case <-expiry.C:
 			return directoryWatchResponse{Changed: debounce != nil}
+		case <-checkFolders:
+			for _, ref := range folders {
+				child := ref.SnapshotPath()
+				if filepath.Dir(child) != dir.Name() {
+					continue
+				}
+				if st, err := os.Lstat(child); err == nil && st.IsDir() && !st.ModTime().Equal(ref.SnapshotModified()) {
+					return changed
+				}
+			}
 		case <-quiet:
 			return changed
 		case <-limit:

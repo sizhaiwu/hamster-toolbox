@@ -16,37 +16,38 @@ import (
 )
 
 func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local bool) {
-	var req struct{ Action, Path, Target, Version, Conflict, Expected string }
-	if json.NewDecoder(r.Body).Decode(&req) != nil || (req.Action != "copy" && req.Action != "move") || (req.Conflict != "" && req.Conflict != "skip" && req.Conflict != "rename" && req.Conflict != "overwrite") {
+	var req transferRequest
+	if !decodeTransferRequest(r, &req) || (req.Action != "copy" && req.Action != "move") ||
+		(req.Conflict == "planned" && (req.Plan == "" || req.Policies == nil || len(req.Policies) > transferPreviewLimit || req.Expected != "")) ||
+		(req.Conflict != "planned" && (req.Plan != "" || req.Policies != nil || req.Conflict != "" && req.Conflict != "skip" && req.Conflict != "rename" && req.Conflict != "overwrite")) {
 		fail(w, errors.New("传输参数无效"))
 		return
 	}
 	b.operations.Lock()
 	defer b.operations.Unlock()
-	defer b.invalidateDirectoryListings()
 	if r.Context().Err() != nil {
 		return
 	}
-	src, _, err := b.resolve(r, local, req.Action == "move", req.Path)
+	dst, scope, err := b.resolve(r, local, true, req.Target)
 	if err != nil {
 		browserFail(w, local, err)
 		return
 	}
-	dst, _, err := b.resolve(r, local, true, req.Target)
+	src, reference, err := b.transferSource(r, local, req.Action, req.transferItem, scope)
+	if err == nil {
+		err = reference.Check(src)
+	}
 	if err != nil {
 		browserFail(w, local, err)
 		return
 	}
-	b.mu.Lock()
-	reference, ok := b.references[req.Version]
-	b.mu.Unlock()
-	if !ok || time.Since(reference.At) > 15*time.Minute {
-		browserFail(w, local, errors.New("选择已过期，请刷新"))
-		return
-	}
-	if err = reference.Ref.Check(src); err != nil {
-		browserFail(w, local, err)
-		return
+	var decisions []toolbox.BrowserMergeDecision
+	if req.Conflict == "planned" {
+		decisions, err = b.consumeTransferPlan(r, local, req, scope, dst)
+		if err != nil {
+			browserFail(w, local, err)
+			return
+		}
 	}
 	if st, e := os.Lstat(dst); e == nil && req.Conflict == "" {
 		sourceStat, statErr := os.Stat(src)
@@ -57,12 +58,8 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 		version := ""
 		if local {
 			if ref, e := toolbox.CaptureBrowserItem(dst); e == nil {
-				b.mu.Lock()
-				if len(b.references) < 8192 {
-					version = randomID()
-					b.references[version] = browserReference{ref, time.Now()}
-				}
-				b.mu.Unlock()
+				version = randomID()
+				b.publishBrowserReferences([]pendingBrowserReference{{version, ref}})
 			}
 		}
 		w.WriteHeader(http.StatusConflict)
@@ -82,16 +79,33 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	// Many small files alternate between writing and verifying. Throttle
 	// across phases as well as within one phase to avoid flooding the UI.
 	seenPhase := make(map[string]bool, 3)
+	var filesDone, filesTotal, copyTotal int64
 	reportProgress := func(phase string, done, total int64) {
+		if phase == "copy" {
+			copyTotal = total
+		}
+		if phase == "files" {
+			filesDone, filesTotal = done, total
+			// Piggyback the latest file count on the byte stream. A competing
+			// event here can consume every throttled update on small files.
+			if copyTotal > 0 {
+				return
+			}
+		}
 		if seenPhase[phase] && time.Since(last) < 150*time.Millisecond && !(phase == "copy" && done == total && total > 0) {
 			return
 		}
 		seenPhase[phase] = true
 		last = time.Now()
-		emit(map[string]any{"Phase": phase, "Done": done, "Total": total})
+		event := map[string]any{"Phase": phase, "Done": done, "Total": total}
+		if filesTotal > 0 {
+			event["FilesDone"], event["FilesTotal"] = filesDone, filesTotal
+		}
+		emit(event)
 	}
 	progress := func(done, total int64) { reportProgress("copy", done, total) }
-	ctx := r.Context()
+	ctx, finish := b.operations.AllowEdits(r.Context(), src, dst)
+	defer finish()
 	var report toolbox.BrowserMoveReport
 	if local {
 		var release func()
@@ -101,7 +115,9 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	}
 	ctx = toolbox.WithBrowserTransferPhase(ctx, reportProgress)
 	var result toolbox.BrowserTransferResult
-	if local && req.Conflict == "overwrite" && req.Expected != "" {
+	if req.Conflict == "planned" {
+		result, err = toolbox.BrowserMergePlanned(ctx, src, dst, req.Action == "move", decisions, progress)
+	} else if local && req.Conflict == "overwrite" && req.Expected != "" {
 		ref, e := b.propertyReference(req.Expected)
 		if e != nil || ref == nil {
 			err = historyChanged
@@ -115,6 +131,19 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	} else {
 		err = toolbox.BrowserCopy(ctx, src, dst, false, progress)
 	}
+	// A cancelled merge or interrupted move can have published a partial
+	// tree. Invalidate the actual target and backup, even without history.
+	changed := []string{dst}
+	if result.Target != "" {
+		changed[0] = result.Target
+	}
+	if result.Backup != "" {
+		changed = append(changed, result.Backup)
+	}
+	if req.Action == "move" {
+		changed = append(changed, reference.SnapshotPath())
+	}
+	b.invalidateDirectoryListings(changed...)
 	response := map[string]any{"Finished": true, "Copied": result.Copied, "Skipped": result.Skipped}
 	if err != nil {
 		message := err.Error()
@@ -125,6 +154,15 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 			response["Cancelled"] = true
 		}
 		response["Error"] = message
+	} else if req.Action == "move" && result.Skipped == 0 && ctx.Err() == nil {
+		// Keep-both may allocate a new name. A merge's individual changes
+		// belong to the requested top-level destination, not to the selection.
+		// Shared clients must never receive the host's absolute path.
+		target := result.Target
+		if target == "" {
+			target = dst
+		}
+		response["TargetName"] = filepath.Base(target)
 	}
 	backup := result.Backup
 	if backup != "" && !local {
@@ -144,7 +182,7 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 			if req.Conflict == "" {
 				result.Target = dst
 			}
-			if result.Target != "" {
+			if result.Target != "" && len(result.Changes) == 0 {
 				result.Changes = []toolbox.BrowserTransferChange{{Source: src, Target: result.Target}}
 			}
 		} else {
@@ -159,11 +197,67 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 			}
 			response["CompletedPaths"] = completed
 			response["PendingPaths"] = report.Pending
+			if req.Action == "move" && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				describeMoveFailure(response, err, report, src, dst, req.Conflict != "", reference)
+			}
 		}
 		response["SkippedPaths"] = report.Skipped
 		recordTransferHistory(b, r.Context(), response, req.Action == "move", result.Changes)
 	}
 	emit(response)
+}
+
+// A move can have committed files without a history token. Only retry an
+// uncommitted rename or a source read that failed before publication.
+func describeMoveFailure(response map[string]any, err error, report toolbox.BrowserMoveReport, src, dst string, conflict bool, ref *toolbox.BrowserItemRef) {
+	path, phase := report.FailedPath, report.FailedPhase
+	if phase == "" {
+		path, phase = src, "rename"
+		if conflict {
+			phase = "merge"
+		}
+	}
+	response["FailedPath"], response["FailedPhase"], response["FailedDir"] = path, phase, report.FailedDir
+	kind := ""
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		kind = "access"
+	case errors.Is(err, syscall.EBUSY) || runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33))):
+		kind = "busy"
+	case errors.Is(err, syscall.ENOTEMPTY) || runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(145)):
+		kind = "not-empty"
+	default:
+		return
+	}
+	// Keep validation failures, ambiguous publication/rollback errors and
+	// target-wide failures as hard stops, including their original messages.
+	switch phase {
+	case "rename":
+		if _, direct := err.(syscall.Errno); !direct || ref == nil || ref.Check(src) != nil {
+			return
+		}
+		if _, statErr := os.Lstat(dst); !os.IsNotExist(statErr) {
+			return
+		}
+		response["CanRetry"] = true
+	case "copy", "merge":
+		pe, ok := err.(*os.PathError)
+		if !ok || pe.Path != path || (pe.Op != "open" && pe.Op != "read" && pe.Op != "readdir") {
+			return
+		}
+		// A merge publishes files one by one, so even a read error in a
+		// later file is not evidence that the selection is untouched.
+		if phase == "copy" && !conflict && ref != nil && ref.Check(src) == nil {
+			if _, statErr := os.Lstat(dst); os.IsNotExist(statErr) {
+				response["CanRetry"] = true
+			}
+		}
+	case "cleanup":
+		// Source open/removal failed after publication. Never re-copy it.
+	default:
+		return
+	}
+	response["FailureKind"], response["CanContinue"] = kind, true
 }
 
 // User cancellation stops the workers, not the bookkeeping for committed
@@ -187,7 +281,7 @@ func moveBrowserResource(ctx context.Context, src, dst string, progress func(int
 	return err
 }
 
-// operations serializes writes. The pause endpoint only takes mu so it can
+// operations serializes transfers. The pause endpoint only takes mu so it can
 // resume the owner of operations without racing a second transfer.
 func (b *fileBrowser) beginTransfer(ctx context.Context, emit func(any)) (context.Context, func()) {
 	id := randomID()

@@ -41,8 +41,8 @@ func init() {
 		os.Exit(2)
 	}
 	encoder := json.NewEncoder(os.Stdout)
-	if input.Action == "menu" {
-		serveShellMenus(input, decoder, encoder, handleExplorerShell)
+	if input.Action == "menu" || input.Action == "video-cover" {
+		serveShellReads(input, decoder, encoder, handleExplorerShell)
 		os.Exit(0)
 	}
 	replied := false
@@ -71,6 +71,11 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 	}
 	defer shortcutUninitialize.Call()
 	switch input.Action {
+	case "video-cover":
+		if len(input.Paths) != 1 {
+			return result, errShellRead
+		}
+		result.Cover = windowsVideoCover(input.Paths[0])
 	case "drive-status", "drive-unlock":
 		return explorerBitLockerDrives(input)
 	case "open-bin":

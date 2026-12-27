@@ -1,0 +1,43 @@
+/* Shortcut rows inherit the settings dialog's font, palette and explorer zoom. */
+#generalShortcuts{container:shortcuts / inline-size}
+#generalShortcuts .shortcut-intro{margin:0;color:color-mix(in srgb,var(--ui-muted) 52%,var(--ui-text));font-size:.94em}
+#generalShortcuts .shortcut-tools{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:-1px;z-index:1;
+  padding-block:10px;background:var(--ui-sidebar)
+}
+#generalSettingsDialog #shortcutFilter{flex:1 1 13em;min-width:0;margin:0;padding:6px 10px;min-height:36px;font-size:1em}
+#generalShortcuts .shortcut-tools button{padding:5px 10px;min-height:36px;font-size:.94em}
+#shortcutFeedback{
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%;
+  font-size:.95em;color:var(--ui-text);background:var(--ui-accent-soft);border-radius:6px;padding:7px 10px
+}
+#shortcutFeedback[hidden]{display:none}
+#shortcutFeedback span{flex:1 1 12em}
+#shortcutGroups .settings-group-heading{margin:14px 0 6px}
+.shortcut-row{
+  display:flex;align-items:center;justify-content:space-between;gap:6px 14px;
+  padding:8px 12px;min-height:48px
+}
+.shortcut-row+.shortcut-row{border-top:1px solid var(--ui-line)}
+.shortcut-row>span{flex:1 0 7em;overflow-wrap:anywhere}
+.shortcut-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;min-width:0}
+.shortcut-chip{display:inline-flex;align-items:center;border-radius:6px;background:var(--ui-sidebar);border:1px solid var(--ui-line);max-width:100%}
+#generalShortcuts .shortcut-actions button{
+  font:inherit;font-size:.94em;min-height:30px;margin:0;border:0;min-width:28px;
+  padding:4px 7px;line-height:1.4;background:transparent;color:var(--ui-text);border-radius:5px
+}
+#generalShortcuts .shortcut-actions button:hover,#generalShortcuts .shortcut-actions button[aria-pressed=true]{
+  color:var(--ui-link,var(--ui-accent));background:var(--ui-accent-soft)
+}
+#generalShortcuts .shortcut-actions button[aria-pressed=true]{outline:2px solid var(--ui-accent)}
+#generalShortcuts .shortcut-actions button:focus-visible{outline-offset:0}
+#generalShortcuts .shortcut-chip button:first-child{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#generalShortcuts .shortcut-chip button+button{flex:none;font-size:1.1em;border-inline-start:1px solid var(--ui-line);border-radius:0 5px 5px 0}
+#generalShortcuts .shortcut-actions :is(.shortcut-add,.shortcut-reset){font-weight:600;color:var(--ui-link,var(--ui-accent))}
+@container shortcuts (max-width:440px){
+  .shortcut-row{flex-direction:column;align-items:flex-start}
+  .shortcut-row>span{flex:auto}
+  .shortcut-actions{justify-content:flex-start}
+  #generalShortcuts .shortcut-actions button{min-height:38px;min-width:36px}
+}
+@media(max-height:440px){#generalShortcuts .shortcut-tools{position:static}}

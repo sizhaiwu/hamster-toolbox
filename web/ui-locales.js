@@ -52,6 +52,8 @@
 显示文件扩展名|顯示副檔名|拡張子を表示|파일 확장자 표시|Dateiendungen anzeigen|Afficher les extensions|Mostrar extensiones
 在文件列表中显示缩略图|在檔案清單顯示縮圖|ファイル一覧にサムネイルを表示|파일 목록에 미리 보기 표시|Vorschaubilder in Dateilisten anzeigen|Afficher les miniatures dans la liste|Mostrar miniaturas en la lista
 默认视图|預設檢視|既定の表示|기본 보기|Standardansicht|Affichage par défaut|Vista predeterminada
+媒体目录自动使用照片视图|媒體資料夾自動使用相片檢視|メディアフォルダーを自動的に写真表示にする|미디어 폴더에 사진 보기 자동 적용|Medienordner automatisch in der Fotoansicht öffnen|Ouvrir automatiquement les dossiers multimédias en vue Photos|Abrir automáticamente las carpetas multimedia en la vista Fotos
+当前目录中超过一半的文件是图片或视频时自动切换。子文件夹不参与统计，已记住的目录视图优先。|當目前資料夾中超過一半的檔案是圖片或影片時，自動切換為相片檢視。不計入子資料夾，已儲存的資料夾檢視優先。|このフォルダー内のファイルの過半数が画像または動画の場合、写真表示に切り替えます。サブフォルダーは集計に含めません。保存済みのフォルダー表示が優先されます。|현재 폴더에서 이미지와 동영상이 전체 파일의 절반을 넘으면 사진 보기로 전환합니다. 하위 폴더는 집계에서 제외되며 저장된 폴더 보기가 우선합니다.|Wenn mehr als die Hälfte der Dateien in diesem Ordner Bilder oder Videos sind, wird zur Fotoansicht gewechselt. Unterordner zählen nicht mit. Eine gespeicherte Ordneransicht hat Vorrang.|La vue Photos s’active si plus de la moitié des fichiers du dossier sont des images ou des vidéos. Les sous-dossiers sont exclus du calcul. La vue enregistrée pour ce dossier a priorité.|Se activa la vista Fotos si más de la mitad de los archivos de la carpeta son imágenes o vídeos. No se cuentan las subcarpetas. La vista guardada para la carpeta tiene prioridad.
 按目录记住布局|依資料夾記住配置|フォルダーごとにレイアウトを記憶|폴더별 레이아웃 기억|Ansicht je Ordner merken|Mémoriser la disposition par dossier|Recordar diseño por carpeta
 双击列表空白处返回上一级|按兩下清單空白處回到上一層|空白部分をダブルクリックして上の階層へ|빈 공간을 두 번 클릭하여 상위 폴더로 이동|Doppelklick auf freie Fläche wechselt nach oben|Double-cliquer dans le vide pour remonter|Doble clic en zona vacía para subir
 桌面界面|桌面介面|デスクトップ UI|데스크톱 인터페이스|Desktop-Oberfläche|Interface de bureau|Interfaz de escritorio
@@ -193,6 +195,49 @@ PDF 图册索引|PDF 圖冊索引|PDF コンタクトシート|PDF 연락판|PDF
 紧凑列表|緊湊清單|コンパクトリスト|간단한 목록|Kompakte Liste|Liste compacte|Lista compacta
 图标|圖示|アイコン|아이콘|Symbole|Icônes|Iconos
 分栏|分欄|カラム|열 보기|Spalten|Colonnes|Columnas
+并排显示标签页|並排顯示分頁|タブを並べて表示|탭 나란히 보기|Tabs nebeneinander anzeigen|Afficher les onglets côte à côte|Mostrar pestañas en paralelo
+取消分栏|取消分割檢視|分割表示を解除|분할 보기 종료|Geteilte Ansicht beenden|Quitter la vue fractionnée|Salir de la vista dividida
+与当前标签分栏|與目前分頁並排|現在のタブと並べて表示|현재 탭 옆에 표시|Neben aktuellem Tab anzeigen|Afficher à côté de l’onglet actif|Mostrar junto a la pestaña actual
+加入当前分栏组|加入目前的分割檢視群組|現在の分割グループに追加|현재 분할 그룹에 추가|Zur aktuellen geteilten Ansicht hinzufügen|Ajouter au groupe de volets actif|Añadir al grupo de paneles actual
+移出分栏组|移出分割檢視群組|分割グループから外す|분할 그룹에서 제외|Aus geteilter Ansicht entfernen|Retirer du groupe de volets|Quitar del grupo de paneles
+分栏 {number}|窗格 {number}|ペイン {number}|창 {number}|Bereich {number}|Volet {number}|Panel {number}
+拖动调整分栏宽度|拖曳調整窗格寬度|ドラッグしてペインの幅を調整|드래그하여 분할 창 너비 조절|Zum Anpassen der Breite ziehen|Faire glisser pour ajuster la largeur des volets|Arrastra para ajustar el ancho de los paneles
+窗口太窄，已保留分栏组，拉宽窗口后自动并排显示。|視窗太窄，已保留分割檢視群組。拉寬視窗後，分頁會自動並排顯示。|ウィンドウの幅が足りません。グループは維持されています。幅を広げるとタブが自動的に並びます。|창 너비가 좁아 탭 그룹만 유지됩니다. 창을 넓히면 탭이 자동으로 나란히 표시됩니다.|Das Fenster ist zu schmal. Die Tabs bleiben gruppiert und erscheinen nebeneinander, sobald Sie das Fenster verbreitern.|La fenêtre est trop étroite. Les onglets restent groupés et s’afficheront côte à côte dès que vous élargirez la fenêtre.|La ventana es demasiado estrecha. Las pestañas siguen agrupadas y se mostrarán en paralelo al ensanchar la ventana.
+请先完成其他分栏中的操作或保存编辑，再关闭分栏。|請先完成其他窗格中的操作或儲存變更，再關閉分割檢視。|他のペインの操作を完了するか、変更を保存してから分割表示を閉じてください。|다른 분할 창의 작업을 완료하거나 변경 사항을 저장한 후 분할 보기를 닫으세요.|Schließen Sie laufende Vorgänge in den anderen Bereichen ab oder speichern Sie Ihre Änderungen, bevor Sie die geteilte Ansicht beenden.|Terminez les opérations ou enregistrez vos modifications dans les autres volets avant de fermer la vue fractionnée.|Termina las operaciones o guarda los cambios en los otros paneles antes de cerrar la vista dividida.
+分栏加载失败，请重新打开该标签页。|無法載入窗格，請重新開啟該分頁。|ペインを読み込めませんでした。タブを開き直してください。|분할 창을 불러오지 못했습니다. 탭을 다시 여세요.|Der Bereich konnte nicht geladen werden. Öffnen Sie den Tab erneut.|Impossible de charger ce volet. Rouvrez l’onglet.|No se pudo cargar este panel. Vuelve a abrir la pestaña.
+每组最多并排显示 4 个标签页|每組最多可並排顯示 4 個分頁|各グループで並べて表示できるタブは最大 4 個です|한 그룹에 최대 4개의 탭을 나란히 표시할 수 있습니다|Pro Gruppe lassen sich bis zu 4 Tabs nebeneinander anzeigen|Chaque groupe peut afficher jusqu’à 4 onglets côte à côte|Cada grupo admite hasta 4 pestañas en paralelo
+切换分栏|切換窗格|ペインを切り替え|분할 창 전환|Bereich wechseln|Changer de volet|Cambiar de panel
+快捷键|快速鍵|キーボードショートカット|키보드 단축키|Tastenkürzel|Raccourcis clavier|Atajos de teclado
+资源管理器快捷键|檔案總管快速鍵|エクスプローラーのショートカット|파일 탐색기 단축키|Tastenkürzel im Datei-Explorer|Raccourcis de l’explorateur de fichiers|Atajos del explorador de archivos
+点击快捷键可修改，点击加号可添加。按 Esc 取消录入。|按一下快速鍵即可修改，按加號即可新增。按 Esc 取消輸入。|ショートカットをクリックして変更するか、＋をクリックして追加します。Esc で入力を取り消せます。|단축키를 클릭하여 변경하거나 더하기 기호를 클릭하여 추가하세요. Esc 키를 누르면 입력이 취소됩니다.|Klicken Sie auf ein Tastenkürzel, um es zu ändern, oder auf das Pluszeichen, um eines hinzuzufügen. Esc bricht die Eingabe ab.|Cliquez sur un raccourci pour le modifier ou sur le signe plus pour en ajouter un. Appuyez sur Échap pour annuler.|Haz clic en un atajo para modificarlo o en el signo más para añadir uno. Pulsa Esc para cancelar.
+搜索命令或快捷键|搜尋命令或快速鍵|コマンドまたはショートカットを検索|명령 또는 단축키 검색|Befehle oder Tastenkürzel suchen|Rechercher une commande ou un raccourci|Buscar comandos o atajos
+全部恢复默认|全部還原為預設值|すべて既定に戻す|모두 기본값으로 복원|Alle zurücksetzen|Tout réinitialiser|Restablecer todo
+添加快捷键|新增快速鍵|ショートカットを追加|단축키 추가|Tastenkürzel hinzufügen|Ajouter un raccourci|Añadir atajo
+移除快捷键|移除快速鍵|ショートカットを削除|단축키 삭제|Tastenkürzel entfernen|Supprimer le raccourci|Quitar atajo
+修改快捷键|修改快速鍵|ショートカットを変更|단축키 변경|Tastenkürzel ändern|Modifier le raccourci|Cambiar atajo
+按下组合键…|按下組合鍵…|キーの組み合わせを押してください…|키 조합을 누르세요…|Tastenkombination drücken…|Appuyez sur une combinaison de touches…|Pulsa una combinación de teclas…
+此快捷键不可用，请使用 Ctrl、Alt 组合键或功能键。|此快速鍵無法使用，請使用含 Ctrl 或 Alt 的組合鍵，或使用功能鍵。|このショートカットは使用できません。Ctrl または Alt との組み合わせか、ファンクションキーを使用してください。|이 단축키는 사용할 수 없습니다. Ctrl 또는 Alt를 포함한 키 조합이나 기능 키를 사용하세요.|Dieses Tastenkürzel ist nicht verfügbar. Verwenden Sie eine Kombination mit Strg oder Alt oder eine Funktionstaste.|Ce raccourci est indisponible. Utilisez une combinaison avec Ctrl ou Alt, ou une touche de fonction.|Este atajo no está disponible. Usa una combinación con Ctrl o Alt, o una tecla de función.
+{key} 已用于“{action}”。|{key} 已用於「{action}」。|{key} はすでに「{action}」に割り当てられています。|{key}은(는) 이미 ‘{action}’에 할당되어 있습니다.|{key} ist bereits „{action}“ zugewiesen.|{key} est déjà attribué à « {action} ».|{key} ya está asignado a «{action}».
+转移到此命令|改派給此命令|このコマンドに割り当て直す|이 명령에 다시 할당|Diesem Befehl zuweisen|Réattribuer à cette commande|Reasignar a este comando
+恢复所有资源管理器快捷键？|將所有檔案總管快速鍵還原為預設值？|エクスプローラーのすべてのショートカットを既定に戻しますか？|파일 탐색기의 모든 단축키를 기본값으로 복원할까요?|Alle Tastenkürzel im Datei-Explorer zurücksetzen?|Réinitialiser tous les raccourcis de l’explorateur de fichiers ?|¿Restablecer todos los atajos del explorador de archivos?
+没有匹配的快捷键|找不到相符的快速鍵|一致するショートカットがありません|일치하는 단축키가 없습니다|Keine passenden Tastenkürzel|Aucun raccourci correspondant|No hay atajos coincidentes
+快捷键已保存|已儲存快速鍵|ショートカットを保存しました|단축키가 저장되었습니다|Tastenkürzel gespeichert|Raccourcis enregistrés|Atajos guardados
+未设置|未設定|未設定|설정 안 됨|Nicht festgelegt|Non défini|Sin asignar
+标签与分栏|分頁與窗格|タブとペイン|탭 및 분할 창|Tabs und Bereiche|Onglets et volets|Pestañas y paneles
+切换标签页分栏|切換分頁的分割檢視|タブの分割表示を切り替え|탭 분할 보기 전환|Geteilte Ansicht umschalten|Activer ou désactiver la vue fractionnée|Alternar vista dividida
+切换到上一个标签页|切換到上一個分頁|前のタブに切り替え|이전 탭으로 전환|Zum vorherigen Tab wechseln|Aller à l’onglet précédent|Cambiar a la pestaña anterior
+切换到下一个标签页|切換到下一個分頁|次のタブに切り替え|다음 탭으로 전환|Zum nächsten Tab wechseln|Aller à l’onglet suivant|Cambiar a la pestaña siguiente
+切换到第 {number} 个标签页|切換到第 {number} 個分頁|{number} 番目のタブに切り替え|{number}번째 탭으로 전환|Zu Tab {number} wechseln|Aller à l’onglet {number}|Cambiar a la pestaña {number}
+切换到最后一个标签页|切換到最後一個分頁|最後のタブに切り替え|마지막 탭으로 전환|Zum letzten Tab wechseln|Aller au dernier onglet|Cambiar a la última pestaña
+目录导航|資料夾導覽|フォルダーの移動|폴더 탐색|Ordnernavigation|Navigation dans les dossiers|Navegación por carpetas
+最近访问的目录|最近瀏覽的資料夾|最近開いたフォルダー|최근 방문한 폴더|Zuletzt besuchte Ordner|Dossiers récemment consultés|Carpetas visitadas recientemente
+显示或隐藏隐藏项目|切換隱藏項目的顯示狀態|隠し項目の表示を切り替え|숨긴 항목 표시 전환|Versteckte Elemente ein- oder ausblenden|Afficher ou masquer les éléments cachés|Mostrar u ocultar elementos ocultos
+后退|上一頁|戻る|뒤로|Zurück|Précédent|Atrás
+前进|前進|進む|앞으로|Vorwärts|Suivant|Adelante
+上一级|上一級|上の階層へ|상위 폴더로 이동|Eine Ebene nach oben|Dossier parent|Subir un nivel
+编辑路径|編輯路徑|パスを編集|경로 편집|Pfad bearbeiten|Modifier le chemin|Editar ruta
+全选当前页|全選此頁的項目|このページの項目をすべて選択|현재 페이지의 모든 항목 선택|Alle auf dieser Seite auswählen|Tout sélectionner sur cette page|Seleccionar todo en esta página
+浏览器或系统可能会拦截部分组合键。|瀏覽器或作業系統可能會攔截部分組合鍵。|一部のキーの組み合わせはブラウザーや OS が優先して処理する場合があります。|일부 키 조합은 브라우저나 운영체제에서 먼저 처리할 수 있습니다.|Ihr Browser oder Betriebssystem kann einige Tastenkombinationen abfangen.|Votre navigateur ou votre système d’exploitation peut intercepter certaines combinaisons de touches.|El navegador o el sistema operativo puede interceptar algunas combinaciones de teclas.
 照片|相片|写真|사진|Fotos|Photos|Fotos
 清除此目录记忆|清除此資料夾的記憶|このフォルダーの記憶を消去|이 폴더의 저장된 설정 지우기|Gespeicherte Ordneransicht löschen|Oublier la disposition de ce dossier|Olvidar el diseño de esta carpeta
 独立桌面窗口（推荐）|獨立桌面視窗（建議）|独立したデスクトップウィンドウ（推奨）|별도 데스크톱 창(권장)|Eigenes Desktopfenster (empfohlen)|Fenêtre de bureau indépendante (recommandé)|Ventana de escritorio independiente (recomendada)
@@ -930,7 +975,6 @@ mpv 播放|Play in mpv
     ["确认关闭，远程登录将只使用管理员口令","確認關閉，遠端登錄將只使用管理員口令"],
     ["{count} 项","{count} 項"],
     ["没有匹配的项目","沒有匹配的項目"],
-    ["上一级","上一級"],
     ["新建标签页","新建標簽頁"],
     ["隐藏缩略图","隱藏縮圖"],
     ["显示缩略图","顯示縮圖"],
@@ -1187,11 +1231,9 @@ mpv 播放|Play in mpv
     ["浏览标签页","瀏覽標簽頁"],
     ["资源管理器标签页","資源管理器標簽頁"],
     ["新建标签页，打开当前目录","新建標簽頁，打開當前目錄"],
-    ["前进","前進"],
     ["目录地址栏","目錄地址欄"],
     ["当前路径","當前路徑"],
     ["编辑路径（Ctrl+L）","編輯路徑（Ctrl+L）"],
-    ["编辑路径","編輯路徑"],
     ["输入或粘贴目录路径","輸入或粘貼目錄路徑"],
     ["本标签最近访问的位置（F4）","本標簽最近訪問的位置（F4）"],
     ["本标签最近访问的位置","本標簽最近訪問的位置"],
@@ -1261,16 +1303,16 @@ mpv 播放|Play in mpv
     ["图片操作提示","圖片操作提示"],
     ["更多预览操作与文件信息","更多預覽操作與文件信息"],
     ["关闭预览（Esc）","關閉預覽（Esc）"],
-    ["上一项（图片可用 ←）","上一項（圖片可用 ←）"],
+    ["上一项（图片和视频可用 ← 或 ↑）","上一項（圖片和影片可用 ← 或 ↑）"],
     ["上一项","上一項"],
-    ["下一项（图片可用 →）","下一項（圖片可用 →）"],
+    ["下一项（图片和视频可用 → 或 ↓）","下一項（圖片和影片可用 → 或 ↓）"],
     ["下一项","下一項"],
     ["当前页同类文件","當前頁同類文件"],
     ["关闭侧边文件列表","關閉側邊文件列表"],
     ["关闭文件列表","關閉文件列表"],
     ["当前目录本页中的同类资源","當前目錄本頁中的同類資源"],
     ["图片可左右滑动 · PC 可用方向键","圖片可左右滑動 · PC 可用方向鍵"],
-    ["滚轮或双指缩放，放大后拖动；适应窗口时左右切换","滾輪或雙指縮放，放大后拖動；適應窗口時左右切換"],
+    ["滚轮或双指缩放，放大后拖动；适应窗口时用方向键切换","滾輪或雙指縮放，放大后拖動；適應視窗時用方向鍵切換"],
     ["连续预览：当前图居中，左右拼接相邻图片","連續預覽：當前圖居中，左右拼接相鄰圖片"],
     ["图片预览模式","圖片預覽模式"],
     ["张","張"],
@@ -1887,9 +1929,18 @@ mpv 播放|Play in mpv
 移到底部|Move to bottom|移到底端|末尾へ移動|맨 아래로 이동|Nach ganz unten verschieben|Déplacer en bas|Mover abajo del todo
 从快速访问取消固定|Unpin from Quick access|從快速存取取消固定|クイックアクセスから固定解除|빠른 액세스에서 고정 해제|Vom Schnellzugriff lösen|Détacher de l’accès rapide|Desanclar de Acceso rápido
 复制标签页|Duplicate tab|複製分頁|タブを複製|탭 복제|Tab duplizieren|Dupliquer l’onglet|Duplicar pestaña
+在新窗口打开|Open in a new window|在新視窗開啟|新しいウィンドウで開く|새 창에서 열기|In neuem Fenster öffnen|Ouvrir dans une nouvelle fenêtre|Abrir en una ventana nueva
+重新打开关闭的标签页|Reopen closed tab|重新開啟已關閉的分頁|閉じたタブを再び開く|닫은 탭 다시 열기|Geschlossenen Tab wieder öffnen|Rouvrir l’onglet fermé|Volver a abrir la pestaña cerrada
+按顺序切换标签页|Next / previous tab|下一個 / 上一個分頁|次のタブ / 前のタブ|다음 탭 / 이전 탭|Nächster / vorheriger Tab|Onglet suivant / précédent|Pestaña siguiente / anterior
+按位置切换标签页|Switch to tab by number|依序號切換分頁|番号でタブを選択|번호로 탭 전환|Tab nach Nummer auswählen|Aller à l’onglet par numéro|Cambiar de pestaña por número
+最后一个标签页|Last tab|最後一個分頁|最後のタブ|마지막 탭|Letzter Tab|Dernier onglet|Última pestaña
+等待传输|Queued|等待傳輸|転送待ち|전송 대기 중|In Warteschlange|En attente de transfert|En cola
+已加入传输队列|Added to the transfer queue|已加入傳輸佇列|転送キューに追加しました|전송 대기열에 추가했습니다|Zur Übertragungswarteschlange hinzugefügt|Ajouté à la file de transfert|Añadido a la cola de transferencias
 刷新标签页|Refresh tab|重新整理分頁|タブを更新|탭 새로 고침|Tab aktualisieren|Actualiser l’onglet|Actualizar pestaña
 向左移动|Move left|向左移動|左へ移動|왼쪽으로 이동|Nach links verschieben|Déplacer à gauche|Mover a la izquierda
 向右移动|Move right|向右移動|右へ移動|오른쪽으로 이동|Nach rechts verschieben|Déplacer à droite|Mover a la derecha
+向左滚动标签栏|Scroll tabs left|向左捲動分頁列|タブを左にスクロール|탭을 왼쪽으로 스크롤|Tabs nach links scrollen|Faire défiler les onglets vers la gauche|Desplazar pestañas a la izquierda
+向右滚动标签栏|Scroll tabs right|向右捲動分頁列|タブを右にスクロール|탭을 오른쪽으로 스크롤|Tabs nach rechts scrollen|Faire défiler les onglets vers la droite|Desplazar pestañas a la derecha
 关闭其他标签页|Close other tabs|關閉其他分頁|ほかのタブを閉じる|다른 탭 닫기|Andere Tabs schließen|Fermer les autres onglets|Cerrar las demás pestañas
 关闭右侧标签页|Close tabs to the right|關閉右側分頁|右側のタブを閉じる|오른쪽 탭 닫기|Tabs rechts schließen|Fermer les onglets à droite|Cerrar pestañas a la derecha
 GitHub 项目仓库|GitHub repository|GitHub 專案儲存庫|GitHub リポジトリ|GitHub 저장소|GitHub-Repository|Dépôt GitHub|Repositorio de GitHub
@@ -2286,7 +2337,7 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
 正在连接 {name}…|Connecting to {name}…|正在連線至 {name}…|{name} に接続中…|{name}에 연결 중…|Verbindung mit {name} wird hergestellt…|Connexion à {name}…|Conectando con {name}…
 已连接 {name}|Connected to {name}|已連線至 {name}|{name} に接続しました|{name}에 연결됨|Mit {name} verbunden|Connecté à {name}|Conectado a {name}
 正在打开本机终端…|Opening local terminal…|正在開啟本機終端機…|ローカルターミナルを開いています…|로컬 터미널을 여는 중…|Lokales Terminal wird geöffnet…|Ouverture du terminal local…|Abriendo el terminal local…
-滚轮 / 双指缩放 · 放大后拖动 · R / Shift+R 旋转 · ← → 切换|Scroll or pinch to zoom · Drag to pan · R / Shift+R to rotate · ← → to switch images|滾輪／雙指縮放 · 放大後拖曳 · R／Shift+R 旋轉 · ← → 切換圖片|ホイールまたはピンチで拡大縮小 · 拡大後にドラッグ · R / Shift+R で回転 · ← → で画像切替|휠 또는 두 손가락으로 확대·축소 · 확대 후 드래그 · R / Shift+R로 회전 · ← →로 이미지 전환|Mausrad oder Finger zum Zoomen · Ziehen zum Verschieben · R / Umschalt+R zum Drehen · ← → zum Bildwechsel|Molette ou pincement pour zoomer · Glisser pour déplacer · R / Maj+R pour pivoter · ← → pour changer d’image|Rueda o pellizco para ampliar · Arrastra para desplazar · R / Mayús+R para girar · ← → para cambiar de imagen
+滚轮 / 双指缩放 · 放大后拖动 · R / Shift+R 旋转 · ← ↑ / → ↓ 切换|Scroll or pinch to zoom · Drag to pan · R / Shift+R to rotate · ← ↑ / → ↓ to switch images|滾輪／雙指縮放 · 放大後拖曳 · R／Shift+R 旋轉 · ← ↑ / → ↓ 切換圖片|ホイールまたはピンチで拡大縮小 · 拡大後にドラッグ · R / Shift+R で回転 · ← ↑ / → ↓ で画像切替|휠 또는 두 손가락으로 확대·축소 · 확대 후 드래그 · R / Shift+R로 회전 · ← ↑ / → ↓로 이미지 전환|Mausrad oder Finger zum Zoomen · Ziehen zum Verschieben · R / Umschalt+R zum Drehen · ← ↑ / → ↓ zum Bildwechsel|Molette ou pincement pour zoomer · Glisser pour déplacer · R / Maj+R pour pivoter · ← ↑ / → ↓ pour changer d’image|Rueda o pellizco para ampliar · Arrastra para desplazar · R / Mayús+R para girar · ← ↑ / → ↓ para cambiar de imagen
 左右拼接相邻图片 · 点击两侧图片切换 · R / Shift+R 旋转|Adjacent images appear side by side · Click a side image to switch · R / Shift+R to rotate|並排顯示相鄰圖片 · 點選側邊圖片切換 · R／Shift+R 旋轉|隣の画像を並べて表示 · 左右の画像をクリックして切替 · R / Shift+R で回転|인접 이미지를 나란히 표시 · 양옆 이미지를 클릭해 전환 · R / Shift+R로 회전|Nachbarbilder werden nebeneinander angezeigt · Seitenbild zum Wechseln anklicken · R / Umschalt+R zum Drehen|Images voisines côte à côte · Cliquez sur une image latérale pour la voir · R / Maj+R pour pivoter|Imágenes adyacentes en paralelo · Haz clic en una imagen lateral para verla · R / Mayús+R para girar
 兼容预览 · 下载可取得原图|Compatibility preview. Download to get the original image.|相容預覽，下載可取得原圖|互換プレビュー。元の画像はダウンロードできます。|호환 미리 보기. 다운로드하여 원본 이미지를 받을 수 있습니다.|Kompatible Vorschau. Laden Sie das Originalbild herunter.|Aperçu compatible. Téléchargez l’image originale.|Vista compatible. Descarga la imagen original.
 相邻图片暂不可用，可单独切换查看|Adjacent previews are unavailable. Switch images to open them individually.|相鄰圖片目前無法預覽，可切換後單獨查看。|隣の画像を並べて表示できません。画像を切り替えて個別に確認できます。|인접 미리 보기를 사용할 수 없습니다. 이미지를 전환하여 각각 열 수 있습니다.|Nachbarvorschauen sind nicht verfügbar. Wechseln Sie zum jeweiligen Bild.|Les aperçus voisins sont indisponibles. Changez d’image pour les ouvrir séparément.|Las vistas vecinas no están disponibles. Cambia de imagen para abrirlas por separado.
@@ -3631,7 +3682,6 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["密码","","パスワード","이름 *","Passwort","Mot de passe","Contraseña"],
     ["保存并使用","Save and use","保存と使用","저장 및 사용","Speichern und Verwenden","Enregistrer et utiliser","Guardar y utilizar"],
     ["选择本地目录","Select Local Directory","ローカルディレクトリを選択","국가 선택","Lokales Verzeichnis auswählen","Sélectionner un répertoire local","Seleccionar directorio local"],
-    ["上一级","","新着情報","더 많은 정보","Aufwärts","En haut","Arriba"],
     ["选择当前目录","Select Current Directory","現在のディレクトリを選択","선택 현재 디렉토리","Aktuelles Verzeichnis auswählen","Sélectionner le répertoire actuel","Seleccionar el directorio actual"],
     ["仅保存在本机；从本次升级后的页面执行开始记录，自动保留最近记录。载入参数或重扫都不会自动执行。分享日志前请先脱敏。","Saves only on this machine; records start with this upgrade and keep the most recent record automatically. Neither the loading of parameters nor the re-scanning will automatically execute. Please be allergic before sharing the log.","このマシンでのみ保存します。レコードは、このアップグレードで始まり、最新のレコードを自動的に保存します。パラメーターの読み込みや再スキャンが自動的に実行されます。ログを共有する前に、アレルジックしてください。","이 기계에서만 저장하십시오; 기록은 이 향상으로 시작되고 가장 최근 기록을 자동적으로 지킵니다. 모수의 선적을 부정하고 재 검사는 자동적으로 실행할 것입니다. 통나무를 공유하기 전에 알레르기가 있.","Speichert nur auf diesem Computer; Aufzeichnungen beginnen mit diesem Upgrade und behalten automatisch den letzten Datensatz. Weder das Laden von Parametern noch das erneute Scannen werden automatisch ausgeführt.","Enregistre uniquement sur cette machine ; les enregistrements commencent par cette mise à jour et conservent automatiquement l'enregistrement le plus récent. Ni le chargement des paramètres ni le re-scanning ne s'exécuteront automatiquement. S'il vous plaît être allergique avant de partager le journal.","Guarda sólo en esta máquina; los registros comienzan con esta actualización y mantienen el registro más reciente automáticamente. Ni la carga de parámetros ni la reescanning se ejecutará automáticamente. Por favor, ser alérgico antes de compartir el registro."],
     ["选择一条记录查看。","Select a record to view.","レコードを選択して表示します。","볼 수 있는 레코드를 선택합니다.","Wählen Sie einen Datensatz zum Anzeigen aus.","Sélectionnez un enregistrement à afficher.","Seleccione un registro para ver."],
@@ -3656,11 +3706,9 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["新建标签页，打开当前目录","New Tab, open the current directory","新しいタブは、現在のディレクトリを開きます","새로운 탭, 현재 디렉토리를 엽니 다","Neuer Tab, öffnen Sie das aktuelle Verzeichnis","Nouvel onglet, ouvrez le répertoire actuel","Nueva pestaña, abre el directorio actual"],
     ["新建标签页","","新しいタブ","새 탭","Neuer Tab","Nouvel onglet","Nueva pestaña"],
     ["返回","","バックナンバー","이름 *","Rücken","Précédent","Atrás"],
-    ["前进","Forward!","フォワード","앞으로!","Vorwärts!","En avant !","¡Adelante!"],
     ["目录地址栏","Directory Address Bar","ディレクトリ アドレス バー","디렉토리 주소 Bar","Verzeichnis-Adressleiste","Barre d'adresses du répertoire","Directorio de direcciones Bar"],
     ["当前路径","Current Path","現在のパス","현재 경로","Strompfad","Voie actuelle","Sendero actual"],
     ["编辑路径（Ctrl+L）","Edit Path (Ctrl+L)","パスの編集(Ctrl+L)","편집 경로 (Ctrl + L)","","Modifier le chemin (Ctrl+L)","Editar el camino (Ctrl+L)"],
-    ["编辑路径","Edit Path","編集パス","편집 경로","Bearbeiten des Pfades","Modifier le chemin","Editar ruta"],
     ["输入或粘贴目录路径","Enter or paste directory path","ディレクトリパスを入力または貼り付ける","입력 또는 붙여넣기 디렉토리 경로","Eintragen oder Einfügen des Verzeichnispfads","Saisissez ou collez le chemin du répertoire","Entrar o pegar ruta del directorio"],
     ["本标签最近访问的位置（F4）","Location of recent access to this label (F4)","このラベル(F4)への最近のアクセス位置","이 라벨에 대한 최근 액세스의 위치 (F4)","Ort des kürzlichen Zugangs zu diesem Label (F4)","Emplacement de l'accès récent à cette étiquette (F4)","Ubicación del acceso reciente a esta etiqueta (F4)"],
     ["本标签最近访问的位置","Location of this tab most recently visited","最近訪れたこのタブの場所","이 탭의 위치는 최근 방문","Standort dieses Tabs, den Sie zuletzt besucht haben","Emplacement de cet onglet le plus récemment visité","Ubicación de esta ficha más visitada recientemente"],
@@ -3733,10 +3781,6 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["GitHub 仓库 ↗","GitHub Warehouse","GitHub倉庫","GitHub 창고","GitHub Warehouse","Entrepôt GitHub","GitHub Warehouse"],
     ["每页","","","","pro Seite","Par page","Por página"],
     ["每页显示条数","Show the number of bars per page","","페이지 당 바 수 표시","Zeigen Sie die Anzahl der Balken pro Seite","Afficher le nombre de barres par page","Mostrar el número de barras por página"],
-    ["50 条","50","50万日元","","50","50 ans","50"],
-    ["100 条","100","100万トン","100명","100 %","100","100"],
-    ["200 条","200","200円","200명","200","200","200"],
-    ["1000 条","1000","1000万日元","1000년","1000 Tonnen","","1000"],
     ["返回顶部","Back to Top","トップへ戻る","맨 위로","Zurück nach oben","Haut de la page","Volver al inicio"],
     ["文件操作","File Operations","ファイル操作","파일 작업","Dateioperationen","Opérations de fichiers","Operaciones de archivo"],
     ["详细列表显示列","Show columns in detailed list","詳細なリストで列を表示","상세 목록에서 열 표시","Spalten in detaillierter Liste anzeigen","Afficher les colonnes dans la liste détaillée","Mostrar columnas en lista detallada"],
@@ -3761,16 +3805,16 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["更多预览操作与文件信息","More Preview Operations and File Information","もっとプレビュー操作とファイル情報","더 많은 미리보기 작업 및 파일 정보","Mehr Preview-Operationen und Dateiinformationen","Plus d'aperçu des opérations et des renseignements sur les fichiers","Más información Previsualizar operaciones e información de archivos"],
     ["关闭预览（Esc）","Close Preview (Esc)","プレビューを閉じる(Esc)","닫기 미리보기 (Esc)","Close Preview (Esc)","Fermer l'aperçu (Esc)","Vista previa cercana (Esc)"],
     ["关闭预览","","プレビューを閉じる","닫기 미리보기","Close Preview","Fermer l'aperçu","Cerrar vista previa"],
-    ["上一项（图片可用 ←）","Previous (photo available)","前(写真あり)","이전 (사진 사용 가능)","Vorherige (Foto verfügbar)","Précédent (photo disponible)","Anterior (foto disponible)"],
+    ["上一项（图片和视频可用 ← 或 ↑）","Previous (images and videos: ← or ↑)","前へ（画像・動画は ← または ↑）","이전 항목(이미지 및 동영상: ← 또는 ↑)","Zurück (Bilder und Videos: ← oder ↑)","Précédent (images et vidéos : ← ou ↑)","Anterior (imágenes y vídeos: ← o ↑)"],
     ["上一项","Previous","過去の投稿","이름 *","Vorherig","Précédent","Anterior"],
-    ["下一项（图片可用 →）","Next (photo available)","次へ (写真あり)","다음 (사진 사용 가능)","Nächstes (Foto verfügbar)","Suivant (photo disponible)","Siguiente (foto disponible)"],
+    ["下一项（图片和视频可用 → 或 ↓）","Next (images and videos: → or ↓)","次へ（画像・動画は → または ↓）","다음 항목(이미지 및 동영상: → 또는 ↓)","Weiter (Bilder und Videos: → oder ↓)","Suivant (images et vidéos : → ou ↓)","Siguiente (imágenes y vídeos: → o ↓)"],
     ["下一项","Next","次へ »","이름 *","Nächster Artikel","Suivant","Siguiente"],
     ["当前页同类文件","Current Page Similar File","現在のページ 同様のファイル","현재 페이지 비슷한 파일","Aktuelle Seite Ähnliche Datei","Fichier similaire à la page actuelle","Página actual Archivo similar"],
     ["关闭侧边文件列表","Close the list of side files","サイドファイルの一覧を閉じる","측면 파일 목록 닫기","Schließen Sie die Liste der Seitendateien","Fermer la liste des fichiers latéraux","Cerrar la lista de archivos laterales"],
     ["关闭文件列表","Close File List","ファイルリストを閉じる","닫기 파일 목록","Close File List","Fermer la liste des fichiers","Cerrar Lista de archivos"],
     ["当前目录本页中的同类资源","Similar resources in the current directory page","現在のディレクトリページ内の類似リソース","현재 디렉토리 페이지의 유사한 리소스","Ähnliche Ressourcen auf der aktuellen Verzeichnisseite","Ressources similaires dans la page du répertoire actuel","Recursos similares en la página del directorio actual"],
     ["图片可左右滑动 · PC 可用方向键","Pictures slide left and right","映像 左および右スライドを滑らせて下さい","그림 슬라이드 왼쪽 및 오른쪽","Bilder Slide links und rechts","Les images glissent à gauche et à droite","Fotos diapositivas izquierda y derecha"],
-    ["滚轮或双指缩放，放大后拖动；适应窗口时左右切换","Roller or double-finger scaling, zoom in and drag; toggle when adapting to windows","ローラーまたはダブルフィンガースケーリング、ズームイン、ドラッグ。ウィンドウに適応するときにトグル","롤러 또는 이중 손가락 스케일링, 급상승 및 끌기; 창에 적응할 때 toggle","Rollen- oder Doppelfinger-Skalierung, Zoom in und Drag; Umschalten bei der Anpassung an Fenster","Écaillage du rouleau ou du double doigt, zoomer et glisser; basculer lors de l'adaptation aux fenêtres","Escalada de rodillos o dobles, zoom y arrastre; rebosa cuando se adapta a las ventanas"],
+    ["滚轮或双指缩放，放大后拖动；适应窗口时用方向键切换","Scroll or pinch to zoom. Drag to pan. When fitted to the window, use the arrow keys to switch images.","ホイールまたはピンチで拡大縮小。拡大後はドラッグで移動。ウィンドウに合わせた状態では矢印キーで画像を切り替えます。","휠 또는 두 손가락으로 확대·축소하고 확대한 후 드래그하세요. 창에 맞춘 상태에서 화살표 키로 이미지를 전환하세요.","Mit Mausrad oder Fingern zoomen und durch Ziehen verschieben. Bei Fensteranpassung mit den Pfeiltasten das Bild wechseln.","Zoomez avec la molette ou deux doigts, puis faites glisser l’image. Quand elle est ajustée à la fenêtre, utilisez les flèches pour changer d’image.","Usa la rueda o dos dedos para acercar la imagen y arrástrala para desplazarla. Al ajustarla a la ventana, usa las flechas para cambiar de imagen."],
     ["连续预览：当前图居中，左右拼接相邻图片","Continuous preview: Current graph centered, right-and-right adjoining pictures","連続プレビュー: 中央に電流グラフ、右と右に隣接する写真","연속 미리보기 : 현재 그래프가 중심, 오른쪽 및 오른쪽 광고 그림","Kontinuierliche Vorschau: Aktueller Graph zentriert, rechts und rechts angrenzende Bilder","Aperçu en continu: Graphique actuel centré, images adjacentes droite et droite","Previsualización continua: Gráfico actual centrado, derecha y derecha imágenes adjuntas"],
     ["图片预览模式","Picture Preview Mode","映像のプレビュー モード","그림 미리보기 모드","Bildvorschaumodus","Mode d'aperçu de l'image","Modo de vista previa de imagen"],
     ["单图预览","","単一イメージ","단일 이미지","Einzelbild","Image unique","Imagen individual"],
@@ -4367,8 +4411,8 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["行内代码","Line code","ラインコード","라인 코드","Streckencode","Code de ligne","Código de línea"],
     ["表格","","テーブル","(주)","Tabelle","Tableau","Cuadro"],
     ["插入两列表格","Insert two columns of tables","","테이블의 두 개의 열을 삽입","Zwei Tabellenspalten einfügen","Insérer deux colonnes de tableaux","Insertar dos columnas de tablas"],
-    ["撤销","Undo","アンドー","팟캐스트","Undo","Annuler","Undo"],
-    ["重做","Redo","レッド","팟캐스트","Redo","Refaire","Redo"],
+    ["撤销","Undo","元に戻す","실행 취소","Rückgängig","Annuler","Deshacer"],
+    ["重做","Redo","やり直す","다시 실행","Wiederholen","Rétablir","Rehacer"],
     ["附件","","添付ファイル","첨부파일","Anlagen","Pièces jointes","Adjuntos"],
     ["粘贴、拖入或选择图片和文件（每个最多 25 MB）","Paste, drag or select pictures and files (up to 25 MB each)","コピー、ドラッグ、または写真やファイルを選択(それぞれ25 MBまで)","페이스트, 드래그 또는 사진을 선택하고 파일 (각 25 MB까지)","Einfügen, Ziehen oder Auswählen von Bildern und Dateien (jeweils bis zu 25 MB)","Coller, glisser ou sélectionner des images et des fichiers (jusqu'à 25 Mo chacun)","Pegar, arrastrar o seleccionar imágenes y archivos (hasta 25 MB cada uno)"],
     ["整理","Collapse","クラッシュ","뚱 베어","Kollaps","Effacement","Collapse"],
@@ -4487,7 +4531,7 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["无法创建输出目录","Could not create output folder","無法建立輸出目錄","出力フォルダを作成できません","출력 폴더를 만들 수 없습니다","Es konnte kein Ausgabeordner erstellt werden","Impossible de créer le dossier de sortie","No podría crear la carpeta de salida"],
     ["正在打包","Creating archive","正在打包","アーカイブの作成","아카이브 만들기","Archiv erstellen","Création d'archive","Crear archivo"],
     ["打包失败","Archiving failed","打包失敗","アーカイブが失敗しました","부정 행위","Archivierung fehlgeschlagen","L'archivage a échoué","Archiving falló"],
-    ["正在校验","Verifying","正在校驗","検証","인증 및 인증","Überprüfung","Vérification","Verificante"],
+    ["正在校验","Verifying","正在校驗","検証中","검증 중","Überprüfung läuft","Vérification en cours","Verificando"],
     ["资源名称清单","File list","資源名稱清單","ファイルリスト","파일 목록","Dateiliste","Liste de fichiers","Lista de archivos"],
     ["正在使用 7-Zip 解压","Extracting with 7-Zip","正在使用 7-Zip 解壓","7-Zipで抽出","7-Zip로 추출","Extrahieren mit 7-Zip","Extraction avec 7-Zip","Extracting con 7-Zip"],
     ["正在压缩视频","Compressing video","正在壓縮影片","圧縮ビデオ","동영상 압축","Video komprimieren","Compresser la vidéo","Video de compresión"],
@@ -5171,6 +5215,13 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["允许局域网 / 公网 IP 访问","Allow access via LAN or public IP","允許透過區域網路或公用 IP 存取","LAN またはパブリック IP からのアクセスを許可","LAN 또는 공인 IP로 접근 허용","Zugriff per LAN oder öffentlicher IP erlauben","Autoriser l’accès par réseau local ou IP publique","Permitir el acceso por red local o IP pública"],
     ["每页","Per page","每頁","ページあたり","페이지당","Pro Seite","Par page","Por página"],
     ["每页显示条数","Items per page","每頁項目數","1 ページの表示件数","페이지당 항목 수","Einträge pro Seite","Éléments par page","Elementos por página"],
+    ["分页显示","Use pagination","分頁顯示","ページ分けして表示","페이지로 나누어 표시","Seitenweise anzeigen","Afficher par pages","Mostrar por páginas"],
+    ["关闭后一次显示全部项目，方便全选和框选。大目录会占用更多内存。","Turn off to show all items at once for Select All and drag selection. Large folders use more memory.","關閉後一次顯示全部項目，方便全選和框選。大型資料夾會佔用更多記憶體。","オフにすると全項目を一度に表示し、すべて選択や範囲選択ができます。大きなフォルダーではメモリ使用量が増えます。","끄면 모든 항목이 한 번에 표시되어 전체 선택과 드래그 선택이 쉬워집니다. 큰 폴더에서는 메모리를 더 사용합니다.","Deaktivieren, um alle Einträge auf einmal anzuzeigen und per Auswahlrahmen oder auf einmal auszuwählen. Große Ordner benötigen mehr Speicher.","Désactivez cette option pour tout afficher et sélectionner en une seule fois ou par glissement. Les grands dossiers utilisent plus de mémoire.","Desactiva esta opción para ver todos los elementos y seleccionarlos a la vez o arrastrando el ratón. Las carpetas grandes usan más memoria."],
+    ["50 条","50","50 條","50 件","50개","50","50","50"],
+    ["100 条","100","100 條","100 件","100개","100","100","100"],
+    ["200 条","200","200 條","200 件","200개","200","200","200"],
+    ["500 条","500","500 條","500 件","500개","500","500","500"],
+    ["1000 条","1000","1000 條","1000 件","1000개","1000","1 000","1000"],
     ["每页任务数","Tasks per page","每頁工作數","1 ページのタスク数","페이지당 작업 수","Aufgaben pro Seite","Tâches par page","Tareas por página"],
     ["20 条","20 entries","20 筆","20 件","20개","20 Einträge","20 entrées","20 entradas"],
     ["1 小时","1 hour","1 小時","1 時間","1시간","1 Stunde","1 heure","1 hora"],
@@ -5241,7 +5292,6 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["剪切所选项目（Ctrl+X）","","","","","Ausgewählte Elemente ausschneiden (Strg+X)","",""],
     ["在文件区域按住 Ctrl 滚动鼠标可调整大小。","","","","","Halten Sie über dem Dateibereich Strg gedrückt und drehen Sie das Mausrad, um die Größe anzupassen.","",""],
     ["本机 mpv 硬件解码播放与设置","","","","","Lokale mpv-Wiedergabe mit Hardwaredecodierung und Einstellungen","",""],
-    ["1000 条","","","","","","1 000 éléments",""],
     ["使用 mpv 原生播放器打开当前视频，优先硬件解码","","","","","Aktuelles Video im nativen mpv-Player öffnen. Hardwaredecodierung wird bevorzugt.","",""],
     ["自动改名，保留两份","","","自動で名前を変更して両方保持","","","",""],
     ["使用工具箱中已设置的 7-Zip。常用密码管理、覆盖和删除原包等高级选项可打开完整工具。","","","ツールボックスに設定済みの 7-Zip を使用します。保存済みパスワード、上書き、元のアーカイブの削除などは、完全版のツールで設定できます。","","Verwendet das in der Toolbox konfigurierte 7-Zip. Gespeicherte Passwörter, Überschreiben und Löschen von Originalarchiven lassen sich im vollständigen Werkzeug verwalten.","Utilise le 7-Zip configuré dans la boîte à outils. Ouvrez l’outil complet pour gérer les mots de passe enregistrés, l’écrasement et la suppression des archives d’origine.","Usa el 7-Zip configurado en la caja de herramientas. Abre la herramienta completa para gestionar contraseñas guardadas, sobrescribir o eliminar archivos comprimidos originales."],
@@ -5464,7 +5514,9 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["全屏 / 退出全屏","Toggle full screen","進入或離開全螢幕","全画面表示を切り替え","전체 화면 전환","Vollbild umschalten","Basculer en plein écran","Alternar pantalla completa"],
     ["快捷键说明","Show keyboard shortcuts","顯示快速鍵說明","キーボードショートカットを表示","키보드 단축키 보기","Tastenkürzel anzeigen","Afficher les raccourcis clavier","Mostrar atajos de teclado"],
     ["视频：暂停 / 快进退","Video: pause / seek","影片：暫停／快轉或倒轉","動画：一時停止／早送り・巻き戻し","동영상: 일시 정지 / 앞으로·뒤로 이동","Video: Pause / vor- oder zurückspringen","Vidéo : pause / avancer ou reculer","Vídeo: pausar / avanzar o retroceder"],
-    ["空格 / ← →","Space / ← →","空白鍵／← →","スペース／← →","스페이스바 / ← →","Leertaste / ← →","Espace / ← →","Espacio / ← →"],
+    ["空格 / J L","Space / J L","空白鍵／J L","スペース／J L","스페이스바 / J L","Leertaste / J L","Espace / J L","Espacio / J L"],
+    ["图片和视频：上一项 / 下一项","Images and videos: previous / next","圖片和影片：上一項／下一項","画像・動画：前へ／次へ","이미지 및 동영상: 이전 / 다음","Bilder und Videos: zurück / weiter","Images et vidéos : précédent / suivant","Imágenes y vídeos: anterior / siguiente"],
+    ["视频：前后跳转 1 秒","Video: seek by 1 second","影片：前後跳轉 1 秒","動画：1 秒戻す／進める","동영상: 1초 뒤로 / 앞으로","Video: 1 Sekunde springen","Vidéo : avancer ou reculer d’une seconde","Vídeo: avanzar o retroceder 1 segundo"],
     ["视频：音量 / 静音 / 全屏","Video: volume / mute / full screen","影片：音量／靜音／全螢幕","動画：音量／ミュート／全画面","동영상: 음량 / 음소거 / 전체 화면","Video: Lautstärke / Stumm / Vollbild","Vidéo : volume / son coupé / plein écran","Vídeo: volumen / silencio / pantalla completa"],
     ["图片：旋转 / 适应窗口","Image: rotate / fit to window","圖片：旋轉／符合視窗","画像：回転／ウィンドウに合わせる","이미지: 회전 / 창에 맞추기","Bild: Drehen / ans Fenster anpassen","Image : faire pivoter / ajuster à la fenêtre","Imagen: girar / ajustar a la ventana"],
     ["关闭查找栏 / 弹窗","Close search bar / dialog","關閉尋找列／對話框","検索バー／ダイアログを閉じる","찾기 표시줄 / 대화 상자 닫기","Suchleiste / Dialog schließen","Fermer la barre de recherche ou la boîte de dialogue","Cerrar la barra de búsqueda o el cuadro de diálogo"],
@@ -7149,6 +7201,23 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
 
   // Keep each reviewed source together with all seven translations in runtimeLocales order.
   for (const [source, ...messages] of [
+    // File Explorer operations and transfer queue.
+    ["暂无文件操作","No file operations yet","目前沒有檔案操作","ファイル操作はまだありません","아직 파일 작업이 없습니다","Noch keine Dateivorgänge","Aucune opération sur les fichiers pour le moment","Aún no hay operaciones de archivos"],
+    ["清除已完成","Clear completed","清除已完成項目","完了済みをクリア","완료된 작업 지우기","Abgeschlossene entfernen","Effacer les opérations terminées","Quitar operaciones completadas"],
+    ["暂停队列","Pause queue","暫停佇列","キューを一時停止","대기열 일시 중지","Warteschlange pausieren","Suspendre la file d’attente","Pausar cola"],
+    ["继续队列","Resume queue","繼續佇列","キューを再開","대기열 재개","Warteschlange fortsetzen","Reprendre la file d’attente","Reanudar cola"],
+    ["已处理 {done}/{total} 项","Processed {done}/{total}","已處理 {done}/{total} 項","{done}/{total} 件を処理済み","{done}/{total}개 처리됨","{done}/{total} verarbeitet","{done}/{total} éléments traités","{done}/{total} elementos procesados"],
+    ["剩余约 {time}","About {time} left","約剩 {time}","残り約 {time}","약 {time} 남음","Noch etwa {time}","Il reste environ {time}","Tiempo restante aprox. {time}"],
+    ["正在清理源文件","Cleaning up source files","正在清理來源檔案","元のファイルを整理中","원본 파일 정리 중","Quelldateien werden bereinigt","Nettoyage des fichiers sources","Limpiando archivos de origen"],
+    ["正在准备","Preparing","正在準備","準備中","준비 중","Vorbereitung läuft","Préparation en cours","Preparando"],
+    ["传输中","Transferring","傳輸中","転送中","전송 중","Übertragung läuft","Transfert en cours","Transfiriendo"],
+    ["已撤销","Undone","已復原","元に戻しました","실행 취소됨","Rückgängig gemacht","Opération annulée","Operación deshecha"],
+    ["正在取消","Canceling","正在取消","キャンセル中","취소 중","Abbruch läuft","Annulation en cours","Cancelando"],
+    ["解压","Extract","解壓縮","展開","압축 풀기","Entpacken","Extraire","Extraer"],
+    ["等待确认","Awaiting confirmation","等待確認","確認待ち","확인 대기 중","Bestätigung ausstehend","En attente de confirmation","Esperando confirmación"],
+    ["已跳过 {count} 项","Skipped {count}","已略過 {count} 項","{count} 件をスキップしました","{count}개 건너뜀","{count} übersprungen","Éléments ignorés : {count}","Elementos omitidos: {count}"],
+    ["已重做","Redone","已重做","やり直しました","다시 실행됨","Wiederholt","Opération rétablie","Operación rehecha"],
+    ["等待暂停","Pause pending","等待暫停","一時停止待ち","일시 중지 대기 중","Pause angefordert","Mise en pause demandée","Pausa pendiente"],
     // File Explorer network locations, drive mappings and connection feedback.
     ["共享文件夹","Shared folder","共用資料夾","共有フォルダー","공유 폴더","Freigegebener Ordner","Dossier partagé","Carpeta compartida"],
     ["服务器或共享路径","Server or share path","伺服器或共用路徑","サーバーまたは共有パス","서버 또는 공유 경로","Server oder Freigabepfad","Serveur ou chemin du partage","Servidor o ruta compartida"],
@@ -7394,6 +7463,16 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["给新增资源目录连续编号，可指定起始值或接着已有编号继续。","Number new folders from a chosen value or continue the existing sequence.","為新增的資料夾連續編號，可指定起始值或接續原有編號。","開始番号を指定するか、既存の連番に続けて新しいフォルダーに番号を付けます。","시작 번호를 지정하거나 기존 번호에 이어 새 폴더에 번호를 매깁니다.","Neue Ordner ab einer Startnummer oder fortlaufend nummerieren.","Numérotez les nouveaux dossiers à partir d’un nombre choisi ou à la suite des précédents.","Numera las carpetas nuevas desde un valor elegido o continúa la secuencia existente."],
     ["把音视频的分辨率、时长和体积添加到文件名。","Add media resolution, duration and size to file names.","將影音的解析度、時長與大小加入檔名。","音声や動画の解像度、長さ、サイズをファイル名に追加します。","파일 이름에 미디어 해상도, 재생 시간과 크기를 추가합니다.","Auflösung, Dauer und Größe an Dateinamen anhängen.","Ajoutez la résolution, la durée et la taille des médias aux noms de fichiers.","Añade resolución, duración y tamaño del contenido al nombre del archivo."],
     ["清理图片和视频中的标题、注释、作者等元数据，保留原文件。","Remove metadata such as titles, comments and authors while keeping the originals.","移除圖片和影片中的標題、註解、作者等中繼資料，保留原始檔。","画像や動画のタイトル、コメント、作成者などを削除し、元のファイルは保持します。","이미지와 동영상에서 제목, 설명, 작성자 등 메타데이터를 제거하고 원본은 보존합니다.","Metadaten wie Titel, Kommentare und Autoren aus Bildern und Videos entfernen. Originale bleiben erhalten.","Supprimez titres, commentaires et auteurs des images et vidéos en conservant les originaux.","Elimina títulos, comentarios y autores de imágenes y vídeos conservando los originales."],
+    ["图片元数据清理；原图保留","Remove image metadata and keep the original","清除圖片中繼資料，保留原圖","画像のメタデータを削除し、元の画像を保持","이미지 메타데이터를 삭제하고 원본 유지","Bildmetadaten entfernen und das Original behalten","Supprimer les métadonnées de l’image et conserver l’original","Eliminar los metadatos de la imagen y conservar el original"],
+    ["清理后章节时间变化，保留原件","Chapter times changed after cleanup. The original was kept.","清理後章節時間有變，已保留原檔","クリーンアップ後にチャプターの時刻が変わったため、元のファイルを保持しました","정리 후 챕터 시간이 달라져 원본 파일을 보존했습니다.","Die Kapitelzeiten haben sich bei der Bereinigung geändert. Das Original wurde beibehalten.","Les repères temporels des chapitres ont changé après le nettoyage. L’original a été conservé.","Los tiempos de los capítulos cambiaron tras la limpieza. Se conservó el original."],
+    ["清理后轨道或章节数量变化，保留原件","The number of tracks or chapters changed after cleanup. The original was kept.","清理後軌道或章節數量有變，已保留原檔","クリーンアップ後にトラック数またはチャプター数が変わったため、元のファイルを保持しました","정리 후 트랙 또는 챕터 수가 달라져 원본 파일을 보존했습니다.","Die Anzahl der Spuren oder Kapitel hat sich bei der Bereinigung geändert. Das Original wurde beibehalten.","Le nombre de pistes ou de chapitres a changé après le nettoyage. L’original a été conservé.","El número de pistas o capítulos cambió tras la limpieza. Se conservó el original."],
+    ["清理后轨道参数变化，保留原件","Track properties changed after cleanup. The original was kept.","清理後軌道參數有變，已保留原檔","クリーンアップ後にトラックの設定が変わったため、元のファイルを保持しました","정리 후 트랙 속성이 달라져 원본 파일을 보존했습니다.","Die Spureigenschaften haben sich bei der Bereinigung geändert. Das Original wurde beibehalten.","Les propriétés des pistes ont changé après le nettoyage. L’original a été conservé.","Las propiedades de las pistas cambiaron tras la limpieza. Se conservó el original."],
+    ["清理后时长不符合预期，保留原件","The duration after cleanup differs from the expected duration. The original was kept.","清理後時長與預期不符，已保留原檔","クリーンアップ後の再生時間が想定と異なるため、元のファイルを保持しました","정리 후 재생 시간이 예상과 달라 원본 파일을 보존했습니다.","Die Dauer nach der Bereinigung weicht von der erwarteten Dauer ab. Das Original wurde beibehalten.","La durée après le nettoyage diffère de la durée attendue. L’original a été conservé.","La duración tras la limpieza no coincide con la esperada. Se conservó el original."],
+    ["移除视频内嵌封面","Remove embedded video cover art","移除影片內嵌封面","動画の埋め込みカバーを削除","동영상에 삽입된 표지 이미지 제거","Eingebettete Videocover entfernen","Supprimer la couverture intégrée à la vidéo","Eliminar la portada integrada en el vídeo"],
+    ["默认保留封面。勾选后仅移除输出副本中的内嵌封面，不改变视频画面。","Cover art is kept by default. Select this option to remove it from the output copy without changing the video frames.","預設保留封面。勾選後只移除輸出副本中的內嵌封面，不改變影片畫面。","既定ではカバーを保持します。選択すると、映像は変更せず、出力コピーから埋め込みカバーだけを削除します。","기본적으로 표지를 유지합니다. 선택하면 영상은 그대로 두고 출력 사본에서 표지만 제거합니다.","Das Cover bleibt standardmäßig erhalten. Diese Option entfernt es nur aus der Ausgabekopie. Die Videobilder bleiben unverändert.","La couverture est conservée par défaut. Cette option la supprime de la copie sans modifier les images de la vidéo.","La portada se conserva de forma predeterminada. Esta opción la elimina de la copia sin modificar los fotogramas del vídeo."],
+    ["文件实际为网址快捷方式，无法清理媒体元数据","This file is a web shortcut and has no media metadata to clean.","檔案實際為網址捷徑，無法清理媒體中繼資料","このファイルは Web ショートカットのため、メディアのメタデータを削除できません。","웹 바로 가기 파일이므로 미디어 메타데이터를 정리할 수 없습니다.","Diese Internetverknüpfung enthält keine zu entfernenden Medienmetadaten.","Ce raccourci Internet ne contient pas de métadonnées multimédias à supprimer.","Este acceso directo web no contiene metadatos multimedia que se puedan eliminar."],
+    ["清理视频标签，保留内嵌封面，不重新编码","Remove video tags and keep embedded cover art without re-encoding","清理影片標籤，保留內嵌封面，不重新編碼","動画のタグを削除し、埋め込みカバーを保持（再エンコードなし）","동영상 태그 제거, 삽입된 표지 유지, 재인코딩 없음","Videotags entfernen und eingebettetes Cover ohne Neukodierung behalten","Supprimer les balises vidéo et conserver la couverture intégrée sans réencodage","Eliminar etiquetas y conservar la portada integrada sin volver a codificar el vídeo"],
+    ["清理视频标签和内嵌封面，不重新编码","Remove video tags and embedded cover art without re-encoding","清理影片標籤和內嵌封面，不重新編碼","動画のタグと埋め込みカバーを削除（再エンコードなし）","재인코딩 없이 동영상 태그와 삽입된 표지 제거","Videotags und eingebettetes Cover ohne Neukodierung entfernen","Supprimer les balises vidéo et la couverture intégrée sans réencodage","Eliminar etiquetas y portada integrada sin volver a codificar el vídeo"],
     ["每个直接子目录生成一页：中文目录名称 + 首张可读取的图片。","Create one page per immediate subfolder, with its name and first readable image.","每個直屬子資料夾產生一頁，含中文資料夾名稱和第一張可讀取的圖片。","直下のサブフォルダーごとに、中国語のフォルダー名と最初に読める画像を 1 ページにまとめます。","바로 아래의 각 폴더마다 중국어 폴더 이름과 첫 번째로 읽을 수 있는 이미지로 한 페이지를 만듭니다.","Pro direktem Unterordner eine Seite mit chinesischem Namen und erstem lesbaren Bild erstellen.","Créez une page par sous-dossier direct avec son nom chinois et la première image lisible.","Crea una página por subcarpeta directa con su nombre en chino y la primera imagen legible."],
     ["缩小图片体积，保留原图与目录结构。","Reduce image size while keeping the originals and folder structure.","縮小圖片檔案，保留原圖與資料夾結構。","画像を圧縮し、元の画像とフォルダー構成を保持します。","원본과 폴더 구조를 유지하면서 이미지 크기를 줄입니다.","Bilder komprimieren und dabei Originale und Ordnerstruktur erhalten.","Réduisez la taille des images en conservant les originaux et l’arborescence.","Reduce el tamaño de las imágenes conservando los originales y las carpetas."],
     ["按清晰度压缩视频，可选 H.264 / H.265，自动尝试显卡加速并保留原视频。","Compress video with H.264 or H.265, using hardware acceleration where available and keeping the originals.","依畫質壓縮影片，支援 H.264 / H.265，自動嘗試硬體加速並保留原片。","画質を指定し H.264 / H.265 で圧縮します。GPU アクセラレーションを試し、元の動画を保持します。","화질을 선택하여 H.264 또는 H.265로 압축합니다. GPU 가속을 시도하고 원본을 보존합니다.","Videos mit H.264 oder H.265 und gewählter Qualität komprimieren. GPU-Beschleunigung wird versucht, Originale bleiben erhalten.","Compressez en H.264 ou H.265 selon la qualité choisie. Accélération GPU si disponible, vidéos d’origine conservées.","Comprime vídeos con H.264 o H.265 según la calidad elegida. Intenta usar la GPU y conserva los originales."],
@@ -7723,7 +7802,7 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["打开选中的项目（Enter）","Open the selected item (Enter)","開啟選取的項目（Enter）","選択項目を開く（Enter）","선택한 항목 열기(Enter)","Ausgewähltes Element öffnen (Eingabe)","Ouvrir l’élément sélectionné (Entrée)","Abrir el elemento seleccionado (Intro)"],
     ["查看单击打开和多选的操作说明","Show help for single-click opening and multiple selection","查看按一下開啟和多選的操作說明","シングルクリックで開く方法と複数選択の説明を表示","한 번 클릭으로 열기 및 다중 선택 도움말 보기","Hilfe zum Öffnen mit einem Klick und zur Mehrfachauswahl","Afficher l’aide sur l’ouverture en un clic et la sélection multiple","Ver ayuda sobre la apertura con un clic y la selección múltiple"],
     ["单击打开，选择模式下单击选中。","Click to open. In selection mode, click to select.","按一下即可開啟。在選取模式下，按一下即可選取。","クリックで開きます。選択モードではクリックで選択します。","한 번 클릭하면 열립니다. 선택 모드에서는 클릭하면 선택됩니다.","Ein Klick öffnet das Element. Im Auswahlmodus wählt ein Klick es aus.","Un clic ouvre l’élément. En mode sélection, un clic le sélectionne.","Un clic abre el elemento. En el modo de selección, un clic lo selecciona."],
-    ["单击打开，选择模式下单击选中。F2 改名、Delete 删除确认、方向键选择、Backspace 后退。 {details}","Click to open. In selection mode, click to select. F2 renames, Delete asks for confirmation, arrow keys select, and Backspace goes back. {details}","按一下即可開啟。在選取模式下，按一下即可選取。F2 重新命名，Delete 確認刪除，方向鍵選取，Backspace 返回。{details}","クリックで開きます。選択モードではクリックで選択します。F2 で名前変更、Delete で削除確認、矢印キーで選択、Backspace で戻ります。{details}","한 번 클릭하면 열립니다. 선택 모드에서는 클릭하면 선택됩니다. F2 이름 변경, Delete 삭제 확인, 방향키 선택, Backspace 뒤로 가기. {details}","Ein Klick öffnet das Element. Im Auswahlmodus wählt ein Klick es aus. F2 zum Umbenennen, Entf zur Löschbestätigung, Pfeiltasten zur Auswahl, Rücktaste zum Zurückgehen. {details}","Un clic ouvre l’élément. En mode sélection, un clic le sélectionne. F2 pour renommer, Suppr pour confirmer la suppression, les flèches pour sélectionner et Retour arrière pour revenir. {details}","Un clic abre el elemento. En el modo de selección, un clic lo selecciona. F2 cambia el nombre, Supr pide confirmación, las flechas seleccionan y Retroceso vuelve atrás. {details}"],
+    ["单击打开，选择模式下单击选中。F2 改名、Delete 移入回收站、Shift+Delete 永久删除、方向键选择、Backspace 后退。 {details}","Click to open. In selection mode, click to select. F2 renames, Delete moves items to the Recycle Bin, Shift+Delete asks to delete permanently, arrow keys select, and Backspace goes back. {details}","按一下即可開啟。在選取模式下，按一下即可選取。F2 重新命名，Delete 移到資源回收筒，Shift+Delete 永久刪除，方向鍵選取，Backspace 返回。{details}","クリックで開きます。選択モードではクリックで選択します。F2 で名前変更、Delete でごみ箱へ移動、Shift+Delete で完全に削除、矢印キーで選択、Backspace で戻ります。{details}","한 번 클릭하면 열립니다. 선택 모드에서는 클릭하면 선택됩니다. F2 이름 변경, Delete 휴지통으로 이동, Shift+Delete 영구 삭제, 방향키 선택, Backspace 뒤로 가기. {details}","Ein Klick öffnet das Element. Im Auswahlmodus wählt ein Klick es aus. F2 zum Umbenennen, Entf verschiebt in den Papierkorb, Umschalt+Entf löscht endgültig, Pfeiltasten zur Auswahl, Rücktaste zum Zurückgehen. {details}","Un clic ouvre l’élément. En mode sélection, un clic le sélectionne. F2 pour renommer, Suppr pour mettre à la corbeille, Maj+Suppr pour supprimer définitivement, les flèches pour sélectionner et Retour arrière pour revenir. {details}","Un clic abre el elemento. En el modo de selección, un clic lo selecciona. F2 cambia el nombre, Supr mueve a la papelera, Mayús+Supr elimina permanentemente, las flechas seleccionan y Retroceso vuelve atrás. {details}"],
     ["选择 {name}，双击打开","Select {name}, double-click to open","選取 {name}，按兩下開啟","{name} を選択、ダブルクリックで開く","{name} 선택, 두 번 클릭하여 열기","{name} auswählen, mit Doppelklick öffnen","Sélectionner {name}, double-cliquer pour ouvrir","Seleccionar {name}, doble clic para abrir"],
     ["选择 {name}，双击打开 · {space}","Select {name}, double-click to open · {space}","選取 {name}，按兩下開啟 · {space}","{name} を選択、ダブルクリックで開く · {space}","{name} 선택, 두 번 클릭하여 열기 · {space}","{name} auswählen, mit Doppelklick öffnen · {space}","Sélectionner {name}, double-cliquer pour ouvrir · {space}","Seleccionar {name}, doble clic para abrir · {space}"],
     ["选择 {name}","Select {name}","選取 {name}","{name} を選択","{name} 선택","{name} auswählen","Sélectionner {name}","Seleccionar {name}"],
@@ -7735,7 +7814,8 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["显示省略的上级目录","Show hidden parent folders","顯示省略的上層資料夾","省略した親フォルダーを表示","생략된 상위 폴더 보기","Ausgeblendete übergeordnete Ordner anzeigen","Afficher les dossiers parents masqués","Mostrar carpetas superiores ocultas"],
     ["修改所选文件或文件夹的名称（F2）","Rename the selected file or folder (F2)","重新命名選取的檔案或資料夾（F2）","選択したファイルまたはフォルダーの名前を変更 (F2)","선택한 파일이나 폴더 이름 바꾸기 (F2)","Ausgewählte Datei oder Ordner umbenennen (F2)","Renommer le fichier ou dossier sélectionné (F2)","Cambiar el nombre del archivo o carpeta (F2)"],
     ["把所选项目移动到其他目录；同名时选择处理方式","Move the selection to another folder and choose how to handle name conflicts","移動選取項目到其他資料夾，遇到同名時選擇處理方式","選択項目を別のフォルダーに移動し、同名の場合は処理を選択","선택 항목을 다른 폴더로 이동하고 이름 충돌 시 처리 방식 선택","Auswahl verschieben und bei Namenskonflikten eine Aktion wählen","Déplacer la sélection et choisir comment gérer les conflits de noms","Mover la selección y elegir cómo resolver nombres duplicados"],
-    ["删除所选项目，默认移入回收站，操作前需要确认（Delete）","Delete selected items after confirmation. By default they go to the Trash (Delete).","刪除選取項目，預設移到資源回收筒，操作前需確認（Delete）","確認後に選択項目を削除します。既定ではごみ箱に移動します (Delete)","확인 후 선택 항목을 삭제합니다. 기본적으로 휴지통으로 이동합니다 (Delete).","Auswahl nach Bestätigung löschen. Standardmäßig in den Papierkorb verschieben (Entf).","Supprimer après confirmation. Par défaut, la sélection va dans la corbeille (Suppr).","Eliminar tras confirmar. Por defecto, la selección va a la papelera (Supr)."],
+    ["将所选项目直接移入回收站（Delete）","Move selected items directly to the Recycle Bin (Delete)","直接移動選取項目到資源回收筒（Delete）","選択した項目をごみ箱へ直接移動 (Delete)","선택한 항목을 바로 휴지통으로 이동 (Delete)","Auswahl direkt in den Papierkorb verschieben (Entf)","Mettre directement la sélection à la corbeille (Suppr)","Mover la selección directamente a la papelera (Supr)"],
+    ["移入回收站","Move to Recycle Bin","移到資源回收筒","ごみ箱へ移動","휴지통으로 이동","In den Papierkorb verschieben","Mettre à la corbeille","Mover a la papelera"],
     ["下载所选文件的原文件","Download the selected original files","下載選取的原始檔案","選択した元のファイルをダウンロード","선택한 원본 파일 다운로드","Ausgewählte Originaldateien herunterladen","Télécharger les originaux sélectionnés","Descargar los originales seleccionados"],
     ["在工具箱新标签页打开所选目录","Open the selected folder in a new Toolbox tab","在工具箱新分頁開啟選取的資料夾","選択したフォルダーをツールボックスの新しいタブで開く","선택 폴더를 도구 상자의 새 탭에서 열기","Ausgewählten Ordner in neuem Toolbox-Tab öffnen","Ouvrir le dossier dans un nouvel onglet de Toolbox","Abrir la carpeta en una pestaña nueva de Toolbox"],
     ["选择当前页全部项目","Select all items on this page","選取本頁全部項目","このページの項目をすべて選択","현재 페이지의 모든 항목 선택","Alle Einträge auf dieser Seite auswählen","Sélectionner tous les éléments de cette page","Seleccionar todos los elementos de la página"],
@@ -7847,6 +7927,25 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["此操作仅用于视频","This action is for videos only.","此操作僅供影片使用","この操作は動画専用です","동영상 전용 작업입니다","Nur für Videos verfügbar.","Action réservée aux vidéos.","Esta acción solo se aplica a vídeos."],
     ["视频倍速应在 0.25～4 之间","Playback speed must be between 0.25× and 4×.","影片倍速應介於 0.25 到 4 倍","再生速度は 0.25～4 倍の範囲で指定してください","재생 속도는 0.25~4배여야 합니다","Wiedergabegeschwindigkeit muss zwischen 0,25× und 4× liegen.","La vitesse doit être comprise entre 0,25× et 4×.","La velocidad debe estar entre 0,25× y 4×."],
     ["音轨或字幕已变化，请刷新播放器状态","Audio tracks or subtitles changed. Refresh player status.","音軌或字幕已變更，請更新播放器狀態","音声または字幕が変更されました。プレーヤーの状態を更新してください","오디오 또는 자막이 변경되었습니다. 플레이어 상태를 새로 고치세요.","Tonspuren oder Untertitel geändert. Playerstatus aktualisieren.","Pistes audio ou sous-titres modifiés. Actualisez l’état du lecteur.","Cambiaron las pistas de audio o subtítulos. Actualiza el estado del reproductor."],
+    ["正在检查同名项目","Checking for conflicts","正在檢查同名項目","同名の項目を確認中","이름 충돌 확인 중","Namenskonflikte werden geprüft","Recherche de conflits","Buscando conflictos de nombres"],
+    ["有些名称已被占用","Some names are already in use","部分名稱已被使用","同じ名前の項目があります","이미 사용 중인 이름이 있습니다","Einige Namen sind bereits vergeben","Certains noms sont déjà utilisés","Algunos nombres ya están en uso"],
+    ["“{folder}”中有 {count} 个同名项目。","Items with matching names in “{folder}” — {count}","「{folder}」中有 {count} 個同名項目。","「{folder}」に同名の項目が {count} 件あります。","‘{folder}’에 이름이 같은 항목이 {count}개 있습니다.","In „{folder}“ gibt es {count} gleichnamige Elemente.","Éléments portant le même nom dans « {folder} » — {count}","Elementos con el mismo nombre en «{folder}» — {count}"],
+    ["保留两份","Keep both","兩者都保留","両方保持","둘 다 유지","Beide behalten","Garder les deux","Conservar ambos"],
+    ["全部保留两份","Keep both for all","全部保留兩份","すべて両方保持","모두 두 개씩 유지","Immer beide behalten","Toujours garder les deux","Conservar ambos en todos"],
+    ["全部跳过同名项","Skip all","全部略過同名項目","すべてスキップ","모두 건너뛰기","Alle überspringen","Tout ignorer","Omitir todos"],
+    ["替换","Replace","取代","置換","바꾸기","Ersetzen","Remplacer","Reemplazar"],
+    ["跳过","Skip","略過","スキップ","건너뛰기","Überspringen","Ignorer","Omitir"],
+    ["较新","Newer","較新","新しい方","더 최근","Neuer","Plus récent","Más reciente"],
+    ["此项目：{size} · {date}","Incoming  {size} · {date}","此項目：{size} · {date}","転送元　{size} · {date}","새 항목  {size} · {date}","Quelle  {size} · {date}","Source  {size} · {date}","Origen  {size} · {date}"],
+    ["已有的：{size} · {date}","Existing  {size} · {date}","現有的：{size} · {date}","転送先　{size} · {date}","기존 항목  {size} · {date}","Ziel  {size} · {date}","Destination  {size} · {date}","Destino  {size} · {date}"],
+    ["同名文件夹会合并，子文件的冲突已列出。","Folders with matching names will merge. Conflicts inside them are listed above.","同名資料夾會合併，內部的衝突已列出。","同名のフォルダーは統合されます。中の競合も一覧に表示しています。","이름이 같은 폴더는 병합됩니다. 내부의 충돌도 위에 표시됩니다.","Gleichnamige Ordner werden zusammengeführt. Konflikte darin sind oben aufgeführt.","Les dossiers de même nom seront fusionnés. Les conflits internes figurent ci-dessus.","Las carpetas del mismo nombre se combinarán. Los conflictos internos se muestran arriba."],
+    ["批量操作只影响支持该选项的项目。","Bulk choices apply only where available.","批次操作只影響支援該選項的項目。","一括操作はその選択肢が使える項目にのみ適用されます。","일괄 작업은 해당 옵션을 사용할 수 있는 항목에만 적용됩니다.","Die Auswahl gilt nur für kompatible Elemente.","Le choix global ne concerne que les éléments compatibles.","La opción general solo se aplica a los elementos compatibles."],
+    ["同名项目已变化，请重新检查冲突","A conflicting item has changed. Check the conflicts again.","同名項目已變更，請重新檢查衝突","同名の項目が変更されました。競合を再確認してください。","같은 이름의 항목이 변경되었습니다. 충돌을 다시 확인하세요.","Ein Element wurde geändert. Prüfen Sie die Konflikte erneut.","Un élément a changé. Vérifiez à nouveau les conflits.","Un elemento cambió. Vuelve a revisar los conflictos."],
+    ["同名项目过多，请分批处理","Too many conflicts. Transfer smaller batches.","同名項目過多，請分批處理","競合が多すぎます。分けて転送してください。","충돌이 너무 많습니다. 나누어 전송하세요.","Zu viele Konflikte. Übertragen Sie kleinere Gruppen.","Trop de conflits. Transférez les éléments en plusieurs fois.","Demasiados conflictos. Transfiere en grupos más pequeños."],
+    ["传输计划已过期，请重新选择","The transfer plan expired. Select the items again.","傳輸計畫已過期，請重新選擇","転送計画の期限が切れました。再選択してください。","전송 계획이 만료되었습니다. 다시 선택하세요.","Übertragungsplan abgelaufen. Bitte erneut auswählen.","Le plan de transfert a expiré. Sélectionnez à nouveau les éléments.","El plan de transferencia caducó. Vuelve a seleccionar los elementos."],
+    ["传输计划已变化，请重新选择","The transfer plan changed. Select the items again.","傳輸計畫已變更，請重新選擇","転送計画が変更されました。再選択してください。","전송 계획이 변경되었습니다. 다시 선택하세요.","Übertragungsplan geändert. Bitte erneut auswählen.","Le plan de transfert a changé. Sélectionnez à nouveau les éléments.","El plan de transferencia cambió. Vuelve a seleccionar los elementos."],
+    ["同名项目处理方式无效","Invalid conflict resolution.","同名項目處理方式無效","競合の処理方法が無効です。","충돌 처리 방법이 잘못되었습니다.","Ungültige Konfliktlösung.","Résolution de conflit non valide.","Resolución de conflicto no válida."],
+    ["无法检查同名项目，请确认权限与共享目录是否已变化","Could not check conflicts. Verify the permissions and shared folder.","無法檢查同名項目，請確認權限與共用資料夾是否已變更","競合を確認できません。権限と共有フォルダーを確認してください。","충돌을 확인할 수 없습니다. 권한과 공유 폴더를 확인하세요.","Konfliktprüfung fehlgeschlagen. Prüfen Sie Berechtigungen und Freigabe.","Vérification des conflits impossible. Vérifiez les droits et le dossier partagé.","No se pudieron comprobar los conflictos. Revisa los permisos y la carpeta compartida."],
     ["目标存在同名项目","An item with this name already exists","目標已有同名項目","同名の項目が既にあります","같은 이름의 항목이 있습니다","Ein gleichnamiger Eintrag ist vorhanden","Un élément du même nom existe déjà","Ya hay un elemento con ese nombre"],
     ["如何处理？","What would you like to do?","如何處理？","処理を選んでください","어떻게 처리할까요?","Wie möchten Sie fortfahren?","Que souhaitez-vous faire ?","¿Qué quieres hacer?"],
     ["同名处理方式","Name conflict action","同名處理方式","同名の場合の処理","이름 충돌 처리","Aktion bei Namenskonflikten","Gestion des conflits de noms","Acción ante nombres duplicados"],
@@ -7876,6 +7975,22 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["正在上传 {name} · {index}/{total}","Uploading {name} · {index}/{total}","正在上傳 {name} · {index}/{total}","アップロード中：{name} · {index}/{total}","업로드 중: {name} · {index}/{total}","Lade {name} hoch · {index}/{total}","Envoi de {name} · {index}/{total}","Subiendo {name} · {index}/{total}"],
     ["上次中断的传输","Last interrupted transfer","上次中斷的傳輸","前回中断した転送","마지막으로 중단된 전송","Letzte unterbrochene Übertragung","Dernier transfert interrompu","Última transferencia interrumpida"],
     ["查看明细","View details","檢視明細","詳細を見る","세부 정보","Details anzeigen","Voir le détail","Ver detalles"],
+    ["问题位置与原因（{count}）","Problems ({count})","問題位置與原因（{count}）","問題の場所と原因（{count}）","문제 위치 및 원인({count})","Probleme und Ursachen ({count})","Problèmes et causes ({count})","Problemas y causas ({count})"],
+    ["未开始（{count}）","Not started ({count})","尚未開始（{count}）","未開始（{count}）","시작 전({count})","Noch nicht gestartet ({count})","Non démarrés ({count})","Sin iniciar ({count})"],
+    ["已移动的目录（{count}）","Folders moved ({count})","已移動的資料夾（{count}）","移動済みフォルダー（{count}）","이동한 폴더({count})","Verschobene Ordner ({count})","Dossiers déplacés ({count})","Carpetas movidas ({count})"],
+    ["已单独移动的文件（{count}）","Individual files moved ({count})","已個別移動的檔案（{count}）","個別に移動したファイル（{count}）","개별 이동한 파일({count})","Einzeln verschobene Dateien ({count})","Fichiers déplacés séparément ({count})","Archivos movidos por separado ({count})"],
+    ["未完成目录中已移走的文件（{count}）","Files moved from incomplete folders ({count})","未完成資料夾中已移走的檔案（{count}）","一部移動済みのフォルダー内の移動済みファイル（{count}）","미완료 폴더에서 이동한 파일({count})","Dateien aus teilweise verschobenen Ordnern ({count})","Fichiers déplacés des dossiers incomplets ({count})","Archivos movidos de carpetas incompletas ({count})"],
+    ["可重试（{count}）","Ready to retry ({count})","可重試（{count}）","再試行可能（{count}）","재시도 가능({count})","Erneut versuchbar ({count})","Nouvel essai possible ({count})","Se puede reintentar ({count})"],
+    ["重试移动 {count} 项","Retry moving {count} items","重試移動 {count} 項","{count} 件の移動を再試行","{count}개 항목 이동 재시도","{count} Elemente erneut verschieben","Réessayer de déplacer {count} éléments","Volver a mover {count} elementos"],
+    ["移动目标：{path}","Move destination: {path}","移動目標：{path}","移動先：{path}","이동 위치: {path}","Ziel: {path}","Destination du déplacement : {path}","Destino del traslado: {path}"],
+    ["访问被拒绝，请检查文件占用、权限和只读属性。","Access denied. Check for open files, permissions and read-only attributes.","存取遭拒，請檢查檔案佔用、權限和唯讀屬性。","アクセスが拒否されました。ファイルの使用状況、権限、読み取り専用属性を確認してください。","액세스가 거부되었습니다. 파일 사용 여부, 권한 및 읽기 전용 속성을 확인하세요.","Zugriff verweigert. Offene Dateien, Berechtigungen und Schreibschutz prüfen.","Accès refusé. Vérifiez les fichiers ouverts, les autorisations et l’attribut de lecture seule.","Acceso denegado. Comprueba los archivos abiertos, los permisos y el atributo de solo lectura."],
+    ["文件或目录正在使用，请先关闭占用它的程序。","File or folder in use. Close the application using it.","檔案或資料夾正在使用中，請先關閉佔用它的程式。","ファイルまたはフォルダーを使用中のアプリを閉じてください。","파일 또는 폴더를 사용 중인 프로그램을 먼저 닫으세요.","Datei oder Ordner in Verwendung. Schließen Sie das zugehörige Programm.","Fermez l’application qui utilise le fichier ou le dossier.","Cierra el programa que está usando el archivo o la carpeta."],
+    ["目录内仍有内容，已保留该目录。","The folder was kept because it still contains items.","資料夾內仍有內容，已保留該資料夾。","フォルダーに項目が残っているため削除しませんでした。","폴더에 항목이 남아 있어 폴더를 보존했습니다.","Der Ordner wurde beibehalten, da er noch Elemente enthält.","Le dossier a été conservé car il contient encore des éléments.","Se conservó la carpeta porque aún contiene elementos."],
+    ["未能清理源目录。{reason}","Could not remove the source folder. {reason}","無法移除來源資料夾。{reason}","元のフォルダーを削除できませんでした。{reason}","원본 폴더를 삭제하지 못했습니다. {reason}","Quellordner konnte nicht entfernt werden. {reason}","Impossible de supprimer le dossier source. {reason}","No se pudo eliminar la carpeta de origen. {reason}"],
+    ["副本已保存，源文件已保留。{reason}","Copy saved. The source file was kept. {reason}","副本已儲存，來源檔案已保留。{reason}","コピーを保存し、元のファイルを残しました。{reason}","복사본을 저장하고 원본 파일을 보존했습니다. {reason}","Kopie gespeichert. Die Quelldatei wurde beibehalten. {reason}","Copie enregistrée, fichier source conservé. {reason}","Copia guardada. Se conservó el archivo de origen. {reason}"],
+    ["移动未全部完成：已完成 {done}/{total} 项{partial}{waiting}{skip}。{error}","Move incomplete. Finished {done}/{total} items{partial}{waiting}{skip}. {error}","移動未全部完成：已完成 {done}/{total} 項{partial}{waiting}{skip}。{error}","移動未完了。{total} 件中 {done} 件完了{partial}{waiting}{skip}。{error}","이동 미완료. {total}개 중 {done}개 완료{partial}{waiting}{skip}. {error}","Verschieben unvollständig. {done}/{total} Elemente abgeschlossen{partial}{waiting}{skip}. {error}","Déplacement incomplet. {done}/{total} éléments terminés{partial}{waiting}{skip}. {error}","Traslado incompleto. {done}/{total} elementos completados{partial}{waiting}{skip}. {error}"],
+    ["；未完成目录中已移走 {count} 个文件"," · {count} files moved from incomplete folders","；未完成資料夾中已移走 {count} 個檔案","、未完了のフォルダーから {count} ファイル移動済み"," · 미완료 폴더에서 파일 {count}개 이동"," · {count} Dateien aus unvollständigen Ordnern verschoben"," · {count} fichiers déplacés depuis des dossiers incomplets"," · {count} archivos movidos de carpetas incompletas"],
+    ["；{count} 项未开始"," · {count} not started","；{count} 項尚未開始","、未開始 {count} 件"," · {count}개 미시작"," · {count} nicht gestartet"," · {count} non démarrés"," · {count} sin iniciar"],
     ["未完成或需核对（{count}）","Incomplete or needs review ({count})","未完成或需核對（{count}）","未完了または要確認（{count}）","미완료 또는 확인 필요({count})","Offen oder zu prüfen ({count})","Incomplets ou à vérifier ({count})","Pendientes o por revisar ({count})"],
     ["已完成（{count}）","Completed ({count})","已完成（{count}）","完了（{count}）","완료({count})","Abgeschlossen ({count})","Terminés ({count})","Completados ({count})"],
     ["已跳过（{count}）","Skipped ({count})","已略過（{count}）","スキップ（{count}）","건너뜀({count})","Übersprungen ({count})","Ignorés ({count})","Omitidos ({count})"],
@@ -7962,7 +8077,7 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["设置保存失败，重启后可能丢失：{error}","Settings may be lost after restart. Could not save: {error}","設定儲存失敗，重新啟動後可能遺失：{error}","設定を保存できません。再起動後に失われる場合があります：{error}","설정을 저장할 수 없습니다. 다시 시작하면 사라질 수 있습니다: {error}","Einstellungen nicht gespeichert. Verlust nach Neustart möglich: {error}","Réglages non enregistrés, perte possible au redémarrage : {error}","No se guardaron los ajustes. Podrían perderse al reiniciar: {error}"],
     ["无法读取系统收藏夹：{error}","Cannot read system favorites: {error}","無法讀取系統收藏：{error}","システムのお気に入りを取得できません：{error}","시스템 즐겨찾기 읽기 실패: {error}","Systemfavoriten nicht lesbar: {error}","Lecture des favoris système impossible : {error}","No se pueden leer los favoritos del sistema: {error}"],
     ["通用设置：资源管理器布局","General settings for file manager layout","一般設定：檔案總管版面","一般設定：ファイル管理のレイアウト","일반 설정: 파일 관리자 레이아웃","Allgemeine Einstellungen für das Dateimanager-Layout","Paramètres de disposition du gestionnaire de fichiers","Ajustes de diseño del gestor de archivos"],
-    ["单击选中，双击打开；F2 改名、Delete 删除确认、方向键选择、Backspace 后退。 {details}","Click to select, double-click to open. F2 renames, Delete asks for confirmation, arrows select, Backspace goes back. {details}","按一下選取，按兩下開啟。F2 重新命名，Delete 確認刪除，方向鍵選取，Backspace 返回。{details}","クリックで選択、ダブルクリックで開きます。F2 で名前変更、Delete で削除確認、矢印で選択、Backspace で戻ります。{details}","클릭하여 선택하고 두 번 클릭하여 엽니다. F2 이름 변경, Delete 삭제 확인, 방향키 선택, Backspace 뒤로. {details}","Klick zum Auswählen, Doppelklick zum Öffnen. F2 umbenennen, Entf zum Bestätigen, Pfeile zur Auswahl, Rücktaste zurück. {details}","Clic pour sélectionner, double-clic pour ouvrir. F2 renomme, Suppr demande confirmation, flèches pour sélectionner, retour arrière pour revenir. {details}","Clic para seleccionar, doble clic para abrir. F2 renombra, Supr pide confirmación, flechas seleccionan y Retroceso vuelve atrás. {details}"],
+    ["单击选中，双击打开；F2 改名、Delete 移入回收站、Shift+Delete 永久删除、方向键选择、Backspace 后退。 {details}","Click to select, double-click to open. F2 renames, Delete moves items to the Recycle Bin, Shift+Delete asks to delete permanently, arrows select, Backspace goes back. {details}","按一下選取，按兩下開啟。F2 重新命名，Delete 移到資源回收筒，Shift+Delete 永久刪除，方向鍵選取，Backspace 返回。{details}","クリックで選択、ダブルクリックで開きます。F2 で名前変更、Delete でごみ箱へ移動、Shift+Delete で完全に削除、矢印で選択、Backspace で戻ります。{details}","클릭하여 선택하고 두 번 클릭하여 엽니다. F2 이름 변경, Delete 휴지통으로 이동, Shift+Delete 영구 삭제, 방향키 선택, Backspace 뒤로. {details}","Klick zum Auswählen, Doppelklick zum Öffnen. F2 umbenennen, Entf in den Papierkorb, Umschalt+Entf endgültig löschen, Pfeile zur Auswahl, Rücktaste zurück. {details}","Clic pour sélectionner, double-clic pour ouvrir. F2 renomme, Suppr met à la corbeille, Maj+Suppr supprime définitivement, flèches pour sélectionner, retour arrière pour revenir. {details}","Clic para seleccionar, doble clic para abrir. F2 renombra, Supr mueve a la papelera, Mayús+Supr elimina permanentemente, flechas seleccionan y Retroceso vuelve atrás. {details}"],
     ["Ctrl/⌘ 多选，Shift 连选。","Ctrl/⌘ for multiple selection, Shift for a range.","Ctrl/⌘ 多選，Shift 連選。","Ctrl/⌘ で複数選択、Shift で範囲選択。","Ctrl/⌘ 다중 선택, Shift 범위 선택.","Strg/⌘ für Mehrfachauswahl, Umschalt für Bereiche.","Ctrl/⌘ pour sélectionner plusieurs éléments, Maj pour une plage.","Ctrl/⌘ para selección múltiple, Mayús para un intervalo."],
     ["此共享只读。","This share is read-only.","此共用為唯讀。","この共有は読み取り専用です。","읽기 전용 공유입니다.","Diese Freigabe ist schreibgeschützt.","Ce partage est en lecture seule.","Este recurso es de solo lectura."],
     ["保存失败，请重试。","Could not save. Try again.","儲存失敗，請重試。","保存できません。再試行してください。","저장 실패. 다시 시도하세요.","Speichern fehlgeschlagen. Erneut versuchen.","Échec de l’enregistrement. Réessayez.","Error al guardar. Vuelve a intentarlo."],
@@ -8087,6 +8202,7 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["旧收藏未能保存到工具箱，请检查数据目录是否可写。","Could not import previous favorites. Check that you can write to the data folder.","無法儲存舊收藏，請檢查資料目錄是否可寫入。","以前のお気に入りを保存できません。データフォルダーの書き込み権限を確認してください。","이전 즐겨찾기를 저장할 수 없습니다. 데이터 폴더 쓰기 권한을 확인하세요.","Alte Favoriten konnten nicht gespeichert werden. Prüfen Sie die Schreibrechte im Datenordner.","Impossible d’enregistrer les anciens favoris. Vérifiez les droits d’écriture du dossier de données.","No se pudieron guardar los favoritos anteriores. Comprueba los permisos de escritura de la carpeta de datos."],
     ["该文件已移动或当前不可见","This file has moved or is currently hidden.","該檔案已移動或目前無法顯示","ファイルが移動されたか、現在表示できません","파일이 이동되었거나 현재 보이지 않습니다","Die Datei wurde verschoben oder ist derzeit nicht sichtbar.","Ce fichier a été déplacé ou n’est pas visible actuellement.","El archivo se ha movido o no está visible."],
     ["请等待当前文件操作结束","Wait for the current file operation to finish.","請等候目前檔案操作完成","ファイル操作の完了をお待ちください","현재 파일 작업이 끝날 때까지 기다리세요","Warten Sie, bis der Dateivorgang abgeschlossen ist.","Attendez la fin de l’opération en cours.","Espera a que termine la operación actual."],
+    ["此项目正用于传输，请等待传输完成后重试","This item is in use. Try again when the transfer finishes.","此項目正用於傳輸，請等傳輸完成後再試。","この項目は転送中です。転送が完了してからもう一度お試しください。","이 항목은 전송 중입니다. 전송이 끝나면 다시 시도하세요.","Dieses Element wird gerade übertragen. Versuchen Sie es nach der Übertragung erneut.","Cet élément est en cours de transfert. Réessayez une fois le transfert terminé.","Este elemento se está transfiriendo. Vuelve a intentarlo cuando termine la transferencia."],
     ["正在读取图像尺寸并排序…","Reading image dimensions and sorting…","正在讀取影像尺寸並排序…","画像サイズを取得して並べ替えています…","이미지 크기를 읽고 정렬하는 중…","Bildmaße werden gelesen und sortiert…","Lecture des dimensions et tri des images…","Leyendo dimensiones y ordenando imágenes…"],
     ["目录超过20000项，仅展示前20000项，请进入更具体的子目录。","Only the first 20,000 items are shown. Open a subfolder to narrow the list.","目錄超過 20,000 項，僅顯示前 20,000 項。請開啟子目錄。","先頭の 20,000 件のみ表示しています。サブフォルダーを開いてください。","처음 20,000개 항목만 표시됩니다. 하위 폴더를 여세요.","Nur die ersten 20.000 Elemente werden angezeigt. Öffnen Sie einen Unterordner.","Seuls les 20 000 premiers éléments sont affichés. Ouvrez un sous-dossier.","Solo se muestran los primeros 20.000 elementos. Abre una subcarpeta."],
     ["单击选中，双击打开；也可选中后在“更多”中打开。","Click to select and double-click to open. You can also open a selection from More.","按一下選取，按兩下開啟。也可選取後從「更多」開啟。","クリックで選択、ダブルクリックで開きます。選択後に「その他」からも開けます。","클릭하여 선택하고 두 번 클릭하여 여세요. 선택 후 더보기에서도 열 수 있습니다.","Zum Auswählen klicken, zum Öffnen doppelklicken. Die Auswahl lässt sich auch über „Mehr“ öffnen.","Cliquez pour sélectionner, double-cliquez pour ouvrir. Vous pouvez aussi ouvrir la sélection via « Plus ».","Haz clic para seleccionar y doble clic para abrir. También puedes abrir la selección desde Más."],

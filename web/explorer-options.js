@@ -33,6 +33,8 @@ function applyExplorerAppearance(){
   app.style.setProperty('--explorer-tint',opt.tint+'%');
   app.style.setProperty('--explorer-mask',(100-Number(opt.opacity))+'%');
   app.style.setProperty('--explorer-zoom',String(explorerZoom()));
+  if(photoWall)queuePhotoLayout();
+  else refreshOrdinaryThumbnails();
   document.body.style.setProperty('--explorer-dialog-zoom',String(explorerZoom()));
   document.body.style.setProperty('--explorer-dialog-font',opt.font?JSON.stringify(opt.font)+',system-ui,sans-serif':'');
   app.classList.toggle('explorer-font',!!opt.font);
@@ -47,10 +49,12 @@ function applyExplorerAppearance(){
   app.style.setProperty('--explorer-color',accent==='default'?'var(--ui-accent)':accent);
   $('summary').hidden=!optionOn('status');
   const tabs=app.querySelector('.tabs-row'),toggle=$('sidebarToggle');
-  tabs.hidden=$('fileTabs').hidden=$('newTab').hidden=!optionOn('tabs');
+  tabs.hidden=$('fileTabs').hidden=$('newTab').hidden=!!window.explorerPanes?.child||!optionOn('tabs');
   const target=tabs.hidden?nav.querySelector('.nav-buttons'):tabs;
   if(toggle.parentElement!==target)target.prepend(toggle);
+  explorerOperations.placeEntry();
   bar.hidden=!optionOn('tools');
+  if(window.explorerPanes&&!window.explorerPanes.child)window.explorerPanes.notify('appearance',opt);
 }
 function showExplorerWallpaper(url){
   const listing=$('listingScroll');
@@ -77,7 +81,7 @@ function bindExplorerPointSelection(open,item){
   open.addEventListener('pointerenter',event=>{
     if(!optionOn('single')||!optionOn('hover')||event.pointerType!=='mouse'||event.buttons||event.ctrlKey||event.metaKey||event.shiftKey)return;
     timer=setTimeout(()=>{
-      if(loading||mutating||selectionMode||selection.size>1||!open.isConnected||document.querySelector('dialog[open]')||!optionOn('hover')||!optionOn('single'))return;
+      if(loading||mutating||inlineRename||selectionMode||selection.size>1||!open.isConnected||document.querySelector('dialog[open]')||!optionOn('hover')||!optionOn('single'))return;
       selection.clear();selectItem(item,{},true);
     },400);
   });
@@ -115,6 +119,7 @@ function setExplorerOption(key,value){
 function syncExplorerOptions(){
   if(!optionsReady)return;
   const values={...explorerOptions,sidebar:!sidebarCollapsed,details:detailsPaneOpen,density:defaultSizing.listDensity,
+    pagination:!showAll,pageSize,
     size:defaultSizing.tileSize,sort:defaultSort,order:defaultOrder,group:shouldGroupEntries(),tree:inlineFolders};
   for(const el of document.querySelectorAll('[data-explorer-option]')){
     const key=el.dataset.explorerOption,value=values[key];
@@ -132,6 +137,7 @@ function syncExplorerOptions(){
     row.querySelector('.column-down').disabled=index>=listColumns.length-1;
   });
   $('option-hover').disabled=!optionOn('single');
+  $('option-pageSize').disabled=showAll;
   $('option-dotfiles').disabled=showHidden;
   $('option-network').disabled=!showThumbnails;
   $('option-color').hidden=!explorerOptions.accent.startsWith('#');
@@ -250,6 +256,10 @@ function initializeExplorerOptions(){
   toggle(navigation,'swipe','触控板横向滑动后退或前进');
   toggle(navigation,'details','显示预览与详情',toggleDetailsPane);
   const layout=$('explorerLayoutSettings').querySelector('.settings-card');
+  toggle(layout,'pagination','分页显示',enabled=>setExplorerPagination(pageSize,!enabled),
+    '关闭后一次显示全部项目，方便全选和框选。大目录会占用更多内存。');
+  choose(layout,'pageSize','每页显示条数',Object.fromEntries(explorerPageSizes.map(size=>[size,size+' 条'])),
+    value=>setExplorerPagination(Number(value),false));
   input(layout,'size','默认图标大小','range',{min:140,max:420,step:20},value=>{
     defaultSizing.tileSize=Number(value);
     if(!rememberedLayout(root,path)){tileSize=defaultSizing.tileSize;applyExplorerSizing()}

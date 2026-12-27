@@ -67,6 +67,7 @@ func binKeyIndex(keys []string) (map[string]int, error) {
 }
 
 type explorerShellResult struct {
+	Cover  []byte                `json:",omitempty"` // Private response from the read-only thumbnail worker.
 	Drives []explorerDriveStatus `json:",omitempty"`
 	Menu   []explorerShellItem   `json:",omitempty"`
 	Bin    []explorerBinItem     `json:",omitempty"`
@@ -296,5 +297,5 @@ func (b *fileBrowser) binThumbnail(w http.ResponseWriter, r *http.Request, local
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	b.thumbnail(w, r, f, st, false, r.URL.Query().Get("small") == "1")
+	b.thumbnail(w, r, f, st, false, r.URL.Query().Get("small") == "1", false)
 }

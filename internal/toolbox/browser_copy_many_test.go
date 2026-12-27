@@ -44,6 +44,15 @@ func TestBrowserCopyPauseCancelAndProgress(t *testing.T) {
 	for _, stop := range []bool{true, false} {
 		ctrl := new(BrowserTransferControl)
 		ctx, cancel := context.WithCancel(ctrl.Context(context.Background()))
+		var processed int64
+		ctx = WithBrowserTransferPhase(ctx, func(phase string, n, total int64) {
+			if phase == "files" {
+				if n != processed+1 || total != 32 {
+					t.Errorf("invalid completed file count %d -> %d/%d", processed, n, total)
+				}
+				processed = n
+			}
+		})
 		paused, done := make(chan struct{}), make(chan error, 1)
 		go func() {
 			var prev int64
@@ -84,6 +93,9 @@ func TestBrowserCopyPauseCancelAndProgress(t *testing.T) {
 			t.Fatal("blocked workers")
 		}
 		cancel()
+		if !stop && processed != 32 {
+			t.Fatalf("reported %d of 32 files", processed)
+		}
 		if _, err := os.Stat(dst); os.IsNotExist(err) != stop {
 			t.Fatal(err)
 		}

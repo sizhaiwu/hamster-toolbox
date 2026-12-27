@@ -220,8 +220,10 @@ func runCLI(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		}
 		return 0
 	}
-	if len(p.Items) == 0 {
-		json.NewEncoder(stdout).Encode(toolbox.Result{})
+	if len(p.Items) == 0 || toolbox.OnlyMetadataShortcuts(p) {
+		if e := json.NewEncoder(stdout).Encode(toolbox.Result{Skipped: len(p.Items)}); e != nil {
+			return 1
+		}
 		return 0
 	}
 	if e = toolbox.CheckReady(p); e != nil {

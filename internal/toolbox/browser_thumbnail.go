@@ -10,10 +10,12 @@ import (
 	"image/jpeg"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -37,39 +39,43 @@ func (b *thumbnailBuffer) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Range requests serve the already-open file, not a path FFmpeg can race or
-// interpret as a URL. Each request gets its own offset; the token and listener
-// exist only during this thumbnail. No full video copy or external server.
 func browserVideoFrame(ctx context.Context, program string, input *os.File) ([]byte, error) {
-	data, err := browserVideoFrameFD(ctx, program, input, false)
-	if !browserFDUnavailable(err) {
-		return data, err
-	}
-	return browserVideoFrameHTTP(ctx, program, input, false)
+	return BrowserVideoPoster(ctx, program, input, 0, false)
 }
 
 // Only remember the last legacy build so a whole list won't repeatedly
 // launch a second process to discover that fd: is unavailable.
-var legacyBinFFmpeg atomic.Pointer[string]
+var legacyThumbnailFFmpeg atomic.Pointer[string]
 
-// List previews only need the first decodable frame. If a demuxer needs more
-// probing, retain the standard seek and protocol fallbacks on the same handle.
 func BrowserSmallVideoThumbnail(ctx context.Context, program string, input *os.File) ([]byte, error) {
-	if previous := legacyBinFFmpeg.Load(); previous == nil || *previous != program {
-		data, err := browserVideoFrameFD(ctx, program, input, true)
+	return BrowserVideoPoster(ctx, program, input, 0, true)
+}
+
+// BrowserVideoPoster uses a known duration in seconds to skip repeated intros.
+// Zero means unknown. A stale duration or a failed seek must not prevent the
+// original short-clip and fast list-preview fallbacks on the same open file.
+func BrowserVideoPoster(ctx context.Context, program string, input *os.File, duration float64, small bool) ([]byte, error) {
+	seeks := browserFrameSeeks(duration, small)
+	if previous := legacyThumbnailFFmpeg.Load(); previous == nil || *previous != program {
+		data, err := browserVideoFrameFD(ctx, program, input, small, seeks)
 		if !browserFDUnavailable(err) || ctx.Err() != nil {
 			return data, err
 		}
-		legacyBinFFmpeg.Store(&program)
+		legacyThumbnailFFmpeg.Store(&program)
 	}
-	return browserVideoFrameHTTP(ctx, program, input, true)
+	return browserVideoFrameHTTP(ctx, program, input, small, seeks)
 }
 
-func browserFrameSeeks(small bool) []string {
+func browserFrameSeeks(duration float64, small bool) []string {
+	first := "1"
 	if small {
-		return []string{"", "0"}
+		first = ""
 	}
-	return []string{"1", "0"}
+	if duration >= 6 && !math.IsInf(duration, 1) {
+		seek := strconv.FormatFloat(min(duration/5, 300), 'f', 3, 64)
+		return []string{seek, first, "0"}
+	}
+	return []string{first, "0"}
 }
 
 func browserFrameArgs(args []string, input, seek string, small bool) []string {
@@ -85,9 +91,9 @@ func browserFrameArgs(args []string, input, seek string, small bool) []string {
 	return append(args, "-i", input, "-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", filter, "-threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
 }
 
-func browserVideoFrameFD(ctx context.Context, program string, input *os.File, small bool) ([]byte, error) {
+func browserVideoFrameFD(ctx context.Context, program string, input *os.File, small bool, seeks []string) ([]byte, error) {
 	var last error
-	for _, seek := range browserFrameSeeks(small) {
+	for _, seek := range seeks {
 		if _, err := input.Seek(0, 0); err != nil {
 			return nil, err
 		}
@@ -123,7 +129,10 @@ func browserSafeInputArgs() []string {
 	return []string{"-v", "error", "-nostdin", "-max_alloc", "268435456", "-threads", "2", "-protocol_whitelist", "fd,pipe", "-format_whitelist", browserMediaFormats}
 }
 
-func browserVideoFrameHTTP(ctx context.Context, program string, input *os.File, small bool) ([]byte, error) {
+// Range requests serve the already-open file, not a path FFmpeg can race or
+// interpret as a URL. Each request gets its own offset; the token and listener
+// exist only during this thumbnail. No full video copy or external server.
+func browserVideoFrameHTTP(ctx context.Context, program string, input *os.File, small bool, seeks []string) ([]byte, error) {
 	st, e := input.Stat()
 	if e != nil || !st.Mode().IsRegular() {
 		return nil, errors.New("视频文件不可读")
@@ -150,7 +159,7 @@ func browserVideoFrameHTTP(ctx context.Context, program string, input *os.File, 
 	defer srv.Close()
 	address := "http://" + listener.Addr().String() + path
 	var last error
-	for _, seek := range browserFrameSeeks(small) {
+	for _, seek := range seeks {
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}

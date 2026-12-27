@@ -9,7 +9,7 @@ Object.assign(defaults,{SevenZip:'C:/tools/sevenzip/7za.exe',ArchiveMode:'pure',
 Object.assign(defaults,{ThumbnailColumns:5,ThumbnailRows:5,ThumbnailWidth:1024,ThumbnailGap:5,ThumbnailQuality:90,ThumbnailFormat:'jpg',ThumbnailBackground:'#ffffff',ThumbnailInfo:true,ThumbnailTime:true});
 Object.assign(defaults,{ExtractConflict:'rename',ExtractLayout:'separate',ExtractPassword:'',ExtractDeleteSource:false,ExtractDeleteMode:'recycle'});
 Object.assign(defaults,{FormatCleanOther:false,FormatDeleteMode:'recycle'});
-Object.assign(defaults,{VideoHDR:'preserve',VideoMode:'efficient',VideoAcceleration:'auto',MetadataTypes:'images'});
+Object.assign(defaults,{VideoHDR:'preserve',VideoMode:'efficient',VideoAcceleration:'auto',MetadataTypes:'images',RemoveVideoCover:false});
 const requirements = { dedupe:[], extract:['SevenZip'], archive:['SevenZip'], format: [], rename: [], number:[], describe: ['FFprobe'], image: ['Magick'], exif: ['Exiftool'], pdf: ['Magick', 'Font'], video: ['FFmpeg', 'FFprobe'], thumbnail:['FFmpeg','FFprobe','Magick','Font'] };
 const storage = { Version: 1, LastTool: 'format', Workspaces: {
   // Old/stale values from an unrelated workspace must not block native clicks.
@@ -228,9 +228,22 @@ if(require.main===module)(async()=>{
   assert.equal(saved.filter(c=>c.Tool==='image').some(c=>'VideoMode' in c||'VideoHDR' in c),false);
   await switchTool('describe');assert.equal($('FFprobe').value,defaults.FFprobe);assert.equal($('FFmpeg'),null);
   await switchTool('exif');assert.equal($('preview').disabled,true);assert.ok($('Exiftool'));assert.equal($('Magick'),null);
+  assert.equal($('metadataCoverOptions').hidden,true);assert.equal($('RemoveVideoCover').disabled,true);
   assert.equal($('metadataOptions').hidden,false);assert.equal($('MetadataTypes').value,'images');$('MetadataTypes').value='videos';$('MetadataTypes').dispatchEvent(new w.Event('change'));await until(()=>!!$('FFmpeg')&&!$('nav').querySelector('button[data-tool]').disabled,'video cleanup dependencies');assert.ok($('FFprobe'));assert.equal(saved.filter(c=>c.Tool==='exif').at(-1).MetadataTypes,'videos');
+  assert.equal($('metadataCoverOptions').hidden,false);assert.equal($('RemoveVideoCover').disabled,false);assert.equal($('RemoveVideoCover').checked,false);
+  $('RemoveVideoCover').click();
   $('MetadataTypes').value='images';$('MetadataTypes').dispatchEvent(new w.Event('change'));await until(()=>!$('FFmpeg')&&!$('nav').querySelector('button[data-tool]').disabled,'image cleanup dependency isolation');assert.equal($('FFprobe'),null);
+  assert.equal($('metadataCoverOptions').hidden,true);assert.equal($('RemoveVideoCover').disabled,true);
+  assert.equal(saved.filter(c=>c.Tool==='exif').at(-1).RemoveVideoCover,true);
   $('MetadataTypes').value='videos';$('MetadataTypes').dispatchEvent(new w.Event('change'));await until(()=>!!$('FFprobe')&&!$('nav').querySelector('button[data-tool]').disabled,'restore video cleanup');
+  assert.equal($('RemoveVideoCover').checked,true);
+  $('MetadataTypes').value='all';$('MetadataTypes').dispatchEvent(new w.Event('change'));
+  await until(()=>$('MetadataTypes').value==='all'&&!$('nav').querySelector('button[data-tool]').disabled,'mixed metadata cleanup');
+  assert.equal($('metadataCoverOptions').hidden,false);assert.equal($('RemoveVideoCover').checked,true);
+  state={Status:'ready',Tool:'exif',PlanID:'metadata-preview',Total:2,Done:0,Actionable:1,Conflicts:1,Logs:[],Result:{},Items:[{Source:'33.jpg',Conflict:'文件实际为网址快捷方式，无法清理媒体元数据'},{Source:'12.mp4',Target:'output/12.mp4',Conflict:''}]};
+  await w.eval('poll()');
+  assert.match($('statusText').textContent,/可执行 1 项，跳过 1 项/);
+  assert.equal(w.document.querySelector('.terminal-status').textContent,'跳过');
   await switchTool('rename');assert.equal($('dependencies').hidden,true);assert.equal($('preview').disabled,false);
   input('Find','^test\\s*第\\d+期\\s*');input('Replace','');
   assert.equal($('Regex').checked,false);$('RenameMode').value='regex';$('RenameMode').dispatchEvent(new w.Event('change'));

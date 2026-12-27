@@ -17,9 +17,11 @@ npm run test:ui
 
 Go 测试覆盖文件保护、媒体处理、笔记、共享、计划任务和桌面接口。界面测试使用模拟接口，检查交互、状态恢复、错误处理和请求隔离。
 
+在 Windows 上使用支持命名数据流的临时卷，可运行 `go test ./internal/toolbox ./cmd/hamster-toolbox -run 'TestBrowser(MoveStreams|MergePlanned|TransferPreview)' -count=1 -v`，复核只读文件、附加数据变化、目录合并与多批次同名处理。`work/go.mod` 将临时程序与应用模块隔开，`work/` 下的其他本地文件仍由 Git 忽略。
+
 ## 桌面与手机布局
 
-下面三组检查使用已编译的程序和隔离的数据目录。安装 Playwright 并准备相应浏览器后，在 Windows 仓库根目录运行以下命令。将最后一个参数换成 `firefox` 或 `webkit` 可复测其他浏览器。
+下面三组检查使用已编译的程序和隔离的数据目录。`npm ci --ignore-scripts` 会安装 Playwright，需另外准备相应浏览器。在 Windows 仓库根目录运行以下命令。将最后一个参数换成 `firefox` 或 `webkit` 可复测其他浏览器。Windows CI 还会编译临时程序，用 Chrome 逐个运行 `tests/explorer-*-browser.cjs`。
 
 ```powershell
 node tests/explorer-density-browser.cjs .\hamster-toolbox.exe chrome

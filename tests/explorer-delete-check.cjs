@@ -12,10 +12,11 @@ async function fixture(length){
     if(route==='directory-watch')return new Promise(resolve=>{notify=()=>resolve(reply({Changed:true}))});
     if(route==='mutate'){
       assert.equal(body.Action,'delete');
+      assert.equal(body.Permanent,false,'ordinary deletion must always request the Recycle Bin');
       if(state.fail===body.Path)return {ok:false,status:400,text:async()=>'failed'};
       files=files.filter(item=>item.Path!==body.Path);
       state.concurrent?.(files);
-      notify?.();await settle(); // Shell notification while the delete dialog is busy.
+      notify?.();await settle(); // Shell notification while the deletion is busy.
       return reply({OK:true});
     }
     if(route==='list'&&body.Path===folder&&!body.DirectoriesOnly){
@@ -36,9 +37,9 @@ async function fixture(length){
   async function remove(...indexes){
     const before=lists().length;
     for(const index of indexes)cards()[index].querySelector('.entry-open').dispatchEvent(new w.MouseEvent('click',{bubbles:true,ctrlKey:true}));
-    $('remove').click();
-    assert($('deleteDialog').open);
-    await $('deleteSave').onclick();await settle();
+    const pending=$('remove').onclick();
+    assert(!$('deleteDialog').open,'ordinary deletion does not ask for confirmation');
+    await pending;await settle();
     assert.equal(lists().length,before+1);
     assert(lists().at(-1).body.Force);
     assert.deepEqual(test.errors,[]);
@@ -47,6 +48,23 @@ async function fixture(length){
 }
 
 (async()=>{
+  {
+    const t=await fixture(2);
+    const {$,calls}=t;
+    t.cards()[0].querySelector('.entry-open').click();
+    $('removePermanent').click();
+    assert($('deleteDialog').open);
+    assert.match($('deleteHeading').textContent,/永久删除.*无法撤销/);
+    assert.equal($('deleteNames').textContent,'0.jpg');
+    // Simulate a watcher updating a file in place while confirmation is open.
+    t.cards()[0].explorerEntry.Version='changed';
+    await $('deleteSave').onclick();
+    assert($('deleteDialog').open&&$('deleteError').textContent);
+    $('deleteCancel').click();
+    await $('deleteSave').onclick();
+    assert(!calls.some(c=>c.route==='mutate'),'stale or cancelled confirmation cannot submit a delete');
+    t.w.close();
+  }
   {
     const t=await fixture(54);
     t.$('next').click();await wait(()=>t.cards().length===4,'second page');await settle();

@@ -77,16 +77,18 @@ async function checkTransferRecovery(){
   const {$,w,d}=t;
   await wait(()=>$('entries').children.length,'transfer fixture');
   await go(t,'E:\\demo');
-  const items=['first','folder','last'].map(Name=>({Name,Path:Name,Version:Name}));
+  const items=['first','folder','last'].map(Name=>({Name,Path:Name,Version:Name,Dir:Name==='folder'}));
   const qa=w.qa;
   await qa.transferResources(items,'E:\\out','move');
-  assert.match($('notice').textContent,/已完成 2 项.*fixture interruption/);
+  assert.match($('notice').textContent,/已完成 1\/3 项.*已移走 1 个文件.*1 项未开始.*fixture interruption/);
   assert(!$('noticeDetails').hidden);$('noticeDetails').click();
   const dialog=d.querySelector('.transfer-details');
   const paths=dialog.querySelector('textarea'),tabs=dialog.querySelectorAll('.transfer-groups button');
-  assert(paths.readOnly);assert.equal(paths.value,'folder/b\nlast');
-  tabs[1].click();assert.equal(paths.value,'first\nfolder/a');
-  tabs[2].click();assert.equal(paths.value,'originals');dialog.close();
+  assert(paths.readOnly);assert.equal(paths.value,'folder\nfixture interruption');
+  const check=(label,expected)=>{[...tabs].find(tab=>tab.textContent.startsWith(label)).click();assert.equal(paths.value,expected)};
+  check('未完成或需核对','folder/b');check('未开始','last');
+  check('已单独移动的文件','first');check('未完成目录中','folder/a');
+  check('备份位置','originals');dialog.close();
   mode='blocked';
   await qa.replayFiles(false);
   assert.deepEqual(calls.at(-1),{IDs:['step-2','step-1'],Redo:false,Apply:true});
@@ -112,7 +114,79 @@ async function checkTransferRecovery(){
   assert.deepEqual(t.errors,[]);
  }finally{t.w.close()}
 }
+async function checkIndependentMoves(){
+ const requests=[];
+ let reply;
+ const t=setup(true,{
+  extraScript:`window.batch={transferResources,fileUndo,pasteSelectedResources,
+   cut(items){resourceClipboard={items,root,action:'move'}},clipboard:()=>resourceClipboard}`,
+  transferHook:({body})=>{
+   requests.push(body);
+   const result=reply(body,requests.length);
+   if(result.offline)throw new TypeError('Failed to fetch');
+   if(result.conflict)return {ok:false,status:409,json:async()=>({Dir:false,Same:false,Expected:'known-destination'})};
+   let read=false;
+   return {ok:true,body:{getReader:()=>({read(){
+    if(read)return {done:true};
+    read=true;return {value:new TextEncoder().encode(JSON.stringify({Finished:true,...result})+'\n')};
+   },releaseLock(){}})}};
+  }
+ });
+ try{
+  const {$,w,d}=t,qa=w.batch;
+  await wait(()=>$('entries').children.length,'independent moves');await go(t,'E:\\demo');
+  const items=Array.from({length:17},(_,i)=>({Name:'album'+i,Dir:true,Path:'E:\\demo\\album'+i,Version:'original-'+i}));
+  const dest='P:\\archive',first=items[0].Path;
+  const children=Array.from({length:76},(_,i)=>first+'\\'+i+'.png');
+  const failed={Error:'Access is denied.',FailedPhase:'cleanup',FailedDir:true,FailureKind:'access',FailedPath:first,CompletedPaths:children,PendingPaths:[first],CanContinue:true,History:'partial'};
+  reply=(_,n)=>n===1?failed:{History:'ok'+n};
+  qa.cut(items);await qa.pasteSelectedResources(dest);
+  assert.equal(requests.length,17);assert.equal(requests.at(-1).Path,items[16].Path);
+  assert.equal(qa.clipboard(),null);assert.equal(qa.fileUndo.at(-1).length,17);assert.equal(qa.fileUndo.at(-1)[0],'partial');
+  assert.match($('notice').textContent,/已完成 16\/17 项.*已移走 76 个文件.*清理源目录.*访问被拒绝/);
+  assert(!/Access is denied|未开始/.test($('notice').textContent));
+  const inspect=()=>{
+   $('lastTransferDetails').click();
+   const box=d.querySelector('.transfer-details'),field=box.querySelector('textarea'),tabs=[...box.querySelectorAll('.transfer-groups button')];
+   const choose=prefix=>{const tab=tabs.find(b=>b.textContent.startsWith(prefix));assert(tab,prefix);tab.click();return field.value};
+   return {box,field,choose,retry:box.querySelector('.primary')};
+  };
+  let detail=inspect();
+  assert(detail.field.value.includes(first));assert(detail.field.value.includes('清理源目录'));
+  assert.equal(detail.choose('未完成目录中'),children.join('\n'));
+  assert.equal(detail.choose('已移动的目录'),items.slice(1).map(i=>i.Path).join('\n'));
+  assert(!detail.retry,'never re-copy published children');detail.box.close();
+  // A blocked atomic rename can be retried, but never a partial publication.
+  const busy={Error:'in use',FailedPhase:'rename',FailureKind:'busy',CanContinue:true,CanRetry:true};
+  requests.length=0;
+  reply=(_,n)=>n===1?failed:n===2?busy:{History:'ok'};
+  qa.cut(items.slice(0,3));await qa.pasteSelectedResources(dest);
+  assert.equal(qa.clipboard().items.length,1);assert.equal(qa.clipboard().items[0].Path,items[1].Path);
+  detail=inspect();assert(detail.retry.hidden);assert(detail.field.value.includes('正在使用'));
+  assert.equal(detail.choose('可重试'),items[1].Path);assert(detail.box.textContent.includes(dest));assert(!detail.retry.hidden);
+  reply=body=>body.Conflict?{History:'retry'}:{conflict:true};
+  detail.retry.click();await wait(()=>$('transferConflictPolicy'),'fresh conflict on retry');
+  assert.equal(requests.length,4);assert.equal(requests[3].Version,'original-1');assert.equal(requests[3].Target,dest+'\\album1');
+  d.querySelector('.transfer-conflict-dialog .primary').click();
+  await wait(()=>!$('newFolder').disabled&&$('notice').textContent.includes('传输完成'),'retry completed');
+  assert.equal(requests.length,5);assert.equal(requests[4].Conflict,'rename');assert.equal(qa.clipboard(),null);
+  detail=inspect();assert(!detail.retry);detail.box.close();
+  for(const stop of [{Error:'校验失败'},{Cancelled:true,CanContinue:true},{offline:true}]){
+   requests.length=0;reply=(_,n)=>n===1?busy:stop;
+   await qa.transferResources(items.slice(0,4),dest,'move');
+   assert.equal(requests.length,2);assert.match($('notice').textContent,/2 项未开始/);
+   detail=inspect();assert.equal(detail.choose('未开始'),items[2].Path+'\n'+items[3].Path);
+   assert(!detail.choose('可重试').includes(items[1].Path));detail.box.close();
+  }
+  requests.length=0;reply=()=>busy;
+  await qa.transferResources([items[0],{Name:'child',Path:first+'\\child',Version:'nested'}],dest,'move');
+  assert.equal(requests.length,1,'nested selections should stop');
+  detail=inspect();assert(!detail.retry);detail.box.close();
+  assert.deepEqual(t.errors,[]);
+ }finally{t.w.close()}
+}
 (async()=>{
+ await checkIndependentMoves();
  await checkTransferRecovery();
  await checkUploadInterruptions();
  const first={Name:'first.jpg',Path:'E:\\gallery\\first.jpg',Kind:'image',Version:'one'},last={Name:'last.jpg',Path:'E:\\gallery\\last.jpg',Kind:'image',Version:'two'};

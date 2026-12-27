@@ -52,6 +52,38 @@ func TestBrowserNaturalOrderingAndDirection(t *testing.T) {
 	}
 }
 
+func TestBrowserDriveLetterOrder(t *testing.T) {
+	labels := map[string]string{
+		"C": "系统 (C:)", "D": "系统 (D:)", "E": "软件 (E:)", "F": "爱国者固态 (F:)",
+		"G": "机械1 (G:)", "H": "机械2 (H:)", "J": "新加卷 (J:)", "P": "P:\\",
+		"S": "学习资料 (S:)", "V": "新加卷 (V:)", "Z": "01 教学视频 (Z:)",
+	}
+	var items []browserEntry
+	for letter, label := range labels {
+		items = append(items, browserEntry{Path: letter + ":\\", Name: label, Kind: "drive", Dir: true})
+	}
+	for _, tc := range []struct{ key, order, letters string }{
+		{"", "", "CDEFGHJPSVZ"},
+		{"name", "desc", "ZVSPJHGFEDC"},
+	} {
+		key, order, _, err := browserListOptions(tc.key, tc.order, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sortBrowserEntries(items, key, order)
+		for i, letter := range strings.Split(tc.letters, "") {
+			if items[i].Path != letter+":\\" || items[i].Name != labels[letter] {
+				t.Fatalf("drive %d in %s order: got %q (%q), wanted %s", i, order, items[i].Path, items[i].Name, letter)
+			}
+		}
+	}
+	items[1].Modified = time.Unix(100, 0)
+	sortBrowserEntries(items, "modified", "desc")
+	if items[0].Path != "V:\\" {
+		t.Fatal("drive order overrode the requested modification-time sort")
+	}
+}
+
 func TestBrowserNameTiebreakers(t *testing.T) {
 	// Recursive searches can return the same filename in multiple directories.
 	items := []browserEntry{
@@ -184,6 +216,23 @@ func TestBrowserPaginationAndSavedControls(t *testing.T) {
 		}
 		if page.Entries[0].Version == "" {
 			t.Fatal("pagination dropped safe mutation references")
+		}
+	}
+	for _, tc := range []struct {
+		reveal, order string
+		wantOffset    int
+	}{
+		{"112 - sample", "asc", 100},
+		{"112 - sample", "desc", 0},
+		{"missing", "asc", 50},
+		{"../1 - sample", "asc", 50},
+	} {
+		w := explorerSettingsRequest(b, "list", map[string]any{
+			"Path": dir, "Sort": "name", "Order": tc.order, "PageSize": 50, "Offset": 50, "RevealName": tc.reveal,
+		}, true)
+		var page struct{ Offset int }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Offset != tc.wantOffset {
+			t.Fatalf("reveal %+v: status %d, offset %d", tc, w.Code, page.Offset)
 		}
 	}
 	for _, body := range []map[string]any{{"PageSize": -1}, {"PageSize": 20000}, {"Order": "invalid"}, {"Sort": "invalid"}} {

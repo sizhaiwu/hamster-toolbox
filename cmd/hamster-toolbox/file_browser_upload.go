@@ -51,9 +51,6 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 	defer b.uploadMu.Unlock()
 	b.operations.Lock()
 	defer b.operations.Unlock()
-	if route != "api/upload-chunk" {
-		defer b.invalidateDirectoryListings()
-	}
 	if r.Context().Err() != nil {
 		return
 	}
@@ -122,6 +119,18 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 		}
 		records, _ := os.ReadDir(dir)
 		activeRecords := 0
+		// Expired parts can belong to other upload destinations.
+		changed := make(map[string]bool)
+		defer func() {
+			if len(changed) == 0 {
+				return
+			}
+			parents := make([]string, 0, len(changed))
+			for parent := range changed {
+				parents = append(parents, parent)
+			}
+			b.invalidateFileParents(parents...)
+		}()
 		for _, record := range records {
 			if !strings.HasSuffix(record.Name(), ".json") {
 				continue
@@ -131,7 +140,9 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 				if st, err := os.Lstat(old.Part); err == nil && st.Mode().IsRegular() {
 					if part, err := toolbox.BrowserUploadPart(old.Part, old.Target); err == nil {
 						part.Close()
-						os.Remove(old.Part)
+						if os.Remove(old.Part) == nil {
+							changed[filepath.Dir(old.Part)] = true
+						}
 					}
 				}
 				os.Remove(filepath.Join(dir, old.ID+".json"))
@@ -173,6 +184,8 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 			} else if e = toolbox.BrowserMkdir(parent); e != nil {
 				browserFail(w, local, e)
 				return
+			} else {
+				changed[parent] = true
 			}
 		}
 		if req.Directory {
@@ -181,6 +194,7 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 		}
 		id := randomID()
 		u := resumableUpload{id, scope, target, filepath.Join(filepath.Dir(target), ".toolbox-upload-"+id+".part"), fingerprint, req.Size, time.Now()}
+		changed[filepath.Dir(target)] = true
 		part, err := toolbox.BrowserUploadPart(u.Part, u.Target)
 		if err != nil {
 			browserFail(w, local, err)
@@ -240,6 +254,8 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 			fail(w, errors.New("上传位置不一致，请重新选择文件以续传"))
 			return
 		}
+		_, finish := b.operations.AllowEdits(r.Context(), target, u.Part)
+		defer finish()
 		part.Seek(offset, io.SeekStart)
 		n, err := io.Copy(part, io.LimitReader(r.Body, (4<<20)+1))
 		if err == nil {
@@ -263,6 +279,7 @@ func (b *fileBrowser) resumable(w http.ResponseWriter, r *http.Request, local bo
 		return
 	}
 	part.Close()
+	defer b.invalidateFileParents(filepath.Dir(u.Target))
 	if err = toolbox.BrowserMove(u.Part, u.Target); err != nil {
 		browserFail(w, local, err)
 		return

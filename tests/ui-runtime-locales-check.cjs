@@ -60,6 +60,11 @@ test('server validations and run log messages have translations at the point of 
   ];
   const logs=[
     '打包已取消，保留已完成的结果','跳过：example.zip · 重名内容均已按规则跳过',
+    '跳过：33.jpg · 文件实际为网址快捷方式，无法清理媒体元数据',
+    '失败：example.mp4 · 清理后章节时间变化，保留原件',
+    '失败：example.mp4 · 清理后轨道或章节数量变化，保留原件',
+    '失败：example.mp4 · 清理后轨道参数变化，保留原件',
+    '失败：example.mp4 · 清理后时长不符合预期，保留原件',
     '解压已取消，已完成的文件保留','PDF 生成已取消','清理已取消，未执行后续目录改名',
     '原压缩包已保留：存在跳过或未全部独立写出的内容',
   ];
@@ -103,6 +108,8 @@ test('tooltips, validation and logs update in place and preserve user file names
       assert.equal($('toggleSidebar').getAttribute('aria-label'),$('toggleSidebar').title);
       assert($('message').textContent.includes(ui.text(validation)));
       assert(ui.taskLog(line).includes(path+' · '+ui.text(reason)));
+      const validationFailure='清理后章节时间变化，保留原件';
+      assert(ui.taskLog('失败：'+path+' · '+validationFailure).endsWith(path+' · '+ui.text(validationFailure)));
       assert(ui.taskLog(line).startsWith('12:34:56 '));
       if(!['zh-CN','zh-TW','ja'].includes(language)){
         for(const b of [...buttons,$('toggleSidebar')])assert(b.title&&!/[\u3400-\u9fff]/.test(b.title),language+' '+b.title);
@@ -118,6 +125,35 @@ test('tooltips, validation and logs update in place and preserve user file names
     assert.equal(ui.taskLog(line),line);
     await new Promise(resolve=>setImmediate(resolve));
   } finally {w.close()}
+});
+
+test('metadata cleanup localizes image, video and skipped shortcut rows together', async () => {
+  const previous=structuredClone(toolboxSettings);
+  const {window:w}=createUI(18056,true,1024,loadPresentation);
+  const $=id=>w.document.getElementById(id);
+  try {
+    await wait(()=>$('builtInReady').hidden===false&&!$('preview').disabled,'toolbox ready');
+    await w.selectTool('exif');
+    const rows=[
+      {Source:'E:/原图.jpg',Target:'E:/out/原图.jpg',Note:'图片元数据清理；原图保留'},
+      {Source:'E:/保留.mp4',Target:'E:/out/保留.mp4',Note:'清理视频标签，保留内嵌封面，不重新编码'},
+      {Source:'E:/移除.mp4',Target:'E:/out/移除.mp4',Note:'清理视频标签和内嵌封面，不重新编码'},
+      {Source:'E:/33.jpg',Target:'',Conflict:'文件实际为网址快捷方式，无法清理媒体元数据'}
+    ];
+    w.renderItems(rows,rows.length,'ready');
+    for(const language of languages) {
+      w.hamsterPresentation.apply({language},false);
+      const rendered=[...$('items').querySelectorAll('tr')];
+      assert.equal(rendered.length,rows.length);
+      rows.forEach(({Source,Note,Conflict},index)=>{
+        const source=Note||Conflict;
+        const detail=rendered[index].querySelector('.preview-result-detail').textContent;
+        assert.equal(rendered[index].querySelector('code').textContent,Source);
+        assert.equal(detail,language==='zh-CN'?source:w.hamsterLocaleCatalogs[language].get(source),language+' '+source);
+        if(Conflict)assert.equal(rendered[index].querySelector('.video-command'),null);
+      });
+    }
+  } finally {w.close();Object.assign(toolboxSettings,previous);}
 });
 
 test('composed archive previews and native command failures localize with parameters intact', async () => {
@@ -532,9 +568,15 @@ test('desktop shortcut rows and thumbnail cache feedback localize at runtime', a
     command({action:'shortcuts'});
     const dialog=d.querySelector('.desktop-help[open]');
     const rows=[...dialog.querySelectorAll('tr')];
-    assert.equal(rows.length,11);
+    assert.equal(rows.length,22);
+    assert(rows.some(row=>row.cells[1].textContent==='Ctrl + Shift + S'));
     assert.equal(rows[0].cells[0].textContent,'화면 확대');
-    assert.equal(rows[7].cells[1].textContent,'스페이스바 / ← →');
+    assert(rows.some(row=>row.cells[1].textContent==='스페이스바 / J L'));
+    assert(rows.some(row=>row.cells[1].textContent==='← ↑ / → ↓'));
+    assert(rows.some(row=>row.cells[1].textContent==='Shift + ← →'));
+    assert(rows.some(row=>row.cells[1].textContent==='Shift + ↑ ↓ / M / F'));
+    assert(rows.some(row=>row.cells[1].textContent.includes('Ctrl + W')));
+    assert(rows.some(row=>row.cells[1].textContent==='Ctrl + 1–8'));
     assert(rows.every(row=>/[가-힣]/.test(row.cells[0].textContent)),dialog.textContent);
     assert.equal(rows[3].cells[1].textContent,'Ctrl + F');
     dialog.close();
@@ -848,12 +890,12 @@ test('runtime file labels stay localized and pinned names remain literal', async
     requestHook:({route}) => route === 'windows-locations'
       ? reply({WSL:[{Name:'Ubuntu-22.04', Path:'\\\\wsl$\\Ubuntu-22.04', Kind:'terminal'}], Mapped:[], Saved:[]})
       : undefined,
-    versionHook:() => reply({Latest:'v0.3.0', State:'available', Available:true})
+
   });
   const {$, d, w, dom} = explorer;
   try {
     const ui = loadPresentation(w);
-    await wait(() => $('systemFavorites').children.length === 2 && !$('versionBadge').hidden && d.querySelector('.explorer-network-empty'), 'runtime labels');
+    await wait(() => $('systemFavorites').children.length === 2 && d.querySelector('.explorer-network-empty'), 'runtime labels');
     $('location').value = 'E:\\demo';
     $('go').click();
     await wait(() => d.querySelector('[data-kind=image] .entry-open'), 'image fixture');
@@ -870,9 +912,9 @@ test('runtime file labels stay localized and pinned names remain literal', async
     }
     ui.apply({language:'en'});
     assert.match(d.querySelector('.explorer-network-empty').textContent, /SFTP.*WebDAV.*FTP/);
-    assert.equal($('sidebarVersion').textContent, 'v0.2.2-dev (development)');
-    assert.equal($('versionBadge').textContent, 'Update available');
-    assert.match($('openVersionInfo').title, /v0\.3\.0 is available/);
+    assert(!$('openVersionInfo'));
+
+
     assert(items().includes('Copy full path'));
     assert.match($('summary').textContent, /^Items: \d+/);
     assert.equal($('contextMenu').querySelector('button[title="Cut (Ctrl+X)"]').textContent, 'Cut');
@@ -885,7 +927,7 @@ test('runtime file labels stay localized and pinned names remain literal', async
     assert.equal($('search').placeholder, 'Auch Unterordner durchsuchen');
     ui.apply({language:'zh-CN'});
     assert.equal($('search').placeholder, '搜索含子目录');
-    assert.equal($('versionBadge').textContent, '有新版');
+
     assert(items().includes('复制完整路径'));
     assert.match($('summary').textContent, /^\d+ 项/);
     assert.deepEqual(explorer.errors, []);
@@ -1380,10 +1422,12 @@ test('Explorer properties and editor dock localize labels in place and keep user
   const {$,w}=fixture;
   try{
     await wait(()=>$('entries').children.length,'Explorer ready');
-    w.openName('rename');
-    assert.equal($('nameTitle').textContent,'Rename');
-    assert.equal($('nameSave').textContent,'OK');
-    $('nameCancel').click();
+    $('location').value='E:\\fixture';$('go').click();
+    await wait(()=>!$('newFolder').disabled,'fixture directory');
+    $('entries').querySelector('.entry-open').click();$('rename').click();
+    assert.equal($('inlineRenameInput').getAttribute('aria-label'),'Rename');
+    assert(!$('nameDialog').open);
+    $('inlineRenameInput').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     await w.eval('showResourceProperties()');
     assert.match($('propertiesList').textContent,/Name隐藏TypeFolderLocation/);
     assert.match($('propertiesList').textContent,/Not calculatedCalculate/);

@@ -23,30 +23,39 @@ func (r binImageReader) Read(p []byte) (int, error) {
 	return r.file.Read(p)
 }
 
-// Inspect only the bounded JPEG header of an already opened file. APP1 holds
-// at most 64 KiB. Ignore maker notes, nested IFDs and non-JPEG previews.
-func binJPEGPreview(f *os.File, size int64) (image.Image, int) {
-	header := make([]byte, min(size, 128<<10))
-	n, _ := f.ReadAt(header, 0)
-	if n < 2 || header[0] != 0xff || header[1] != 0xd8 {
-		return nil, 1
+// APP1 holds at most 64 KiB. Ignore maker notes and nested IFDs.
+func jpegHeaderTIFF(header []byte) []byte {
+	if len(header) < 2 || header[0] != 0xff || header[1] != 0xd8 {
+		return nil
 	}
-	for p := header[2:n]; len(p) >= 4 && p[0] == 0xff && p[1] != 0xda; {
+	for p := header[2:]; len(p) >= 4 && p[0] == 0xff && p[1] != 0xda; {
+		if p[1] == 0xff {
+			p = p[1:]
+			continue
+		}
 		end := 2 + int(binary.BigEndian.Uint16(p[2:4]))
 		if end < 4 || end > len(p) {
 			break
 		}
 		if p[1] == 0xe1 && bytes.HasPrefix(p[4:end], []byte("Exif\x00\x00")) {
-			return binExifPreview(p[10:end])
+			return p[10:end]
 		}
 		p = p[end:]
 	}
-	return nil, 1
+	return nil
 }
 
-func binExifPreview(tiff []byte) (image.Image, int) {
+// The full photo uses IFD0, even if its embedded preview has a different
+// orientation. Inspecting the header never needs to decode that preview.
+func jpegHeaderOrientation(header []byte) int {
+	orientation, _ := jpegExifInfo(jpegHeaderTIFF(header))
+	return orientation[0]
+}
+
+func jpegExifInfo(tiff []byte) (orientation [2]int, preview []byte) {
+	orientation[0] = 1
 	if len(tiff) < 8 {
-		return nil, 1
+		return orientation, nil
 	}
 	var order binary.ByteOrder
 	switch string(tiff[:4]) {
@@ -55,20 +64,19 @@ func binExifPreview(tiff []byte) (image.Image, int) {
 	case "MM\x00*":
 		order = binary.BigEndian
 	default:
-		return nil, 1
+		return orientation, nil
 	}
 	// Offsets are relative to the TIFF header, never to the source file.
 	offset := int64(order.Uint32(tiff[4:]))
-	orientation := [2]int{1, 0}
 	var start, length int64
 	for i := range 2 {
 		if offset < 8 || offset+2 > int64(len(tiff)) {
-			return nil, orientation[0]
+			return orientation, nil
 		}
 		count := int64(order.Uint16(tiff[offset:]))
 		end := offset + 2 + 12*count
 		if end+4 > int64(len(tiff)) {
-			return nil, orientation[0]
+			return orientation, nil
 		}
 		for p := offset + 2; p < end; p += 12 {
 			entry := tiff[p : p+12]
@@ -90,9 +98,16 @@ func binExifPreview(tiff []byte) (image.Image, int) {
 		offset = int64(order.Uint32(tiff[end:]))
 	}
 	if start < 8 || length == 0 || start+length > int64(len(tiff)) {
+		return orientation, nil
+	}
+	return orientation, tiff[start : start+length]
+}
+
+func binExifPreview(tiff []byte) (image.Image, int) {
+	orientation, payload := jpegExifInfo(tiff)
+	if len(payload) == 0 {
 		return nil, orientation[0]
 	}
-	payload := tiff[start : start+length]
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(payload))
 	if err != nil || cfg.Width > 512 || cfg.Height > 512 || cfg.Width < 1 || cfg.Height < 1 {
 		return nil, orientation[0]

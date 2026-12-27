@@ -8,6 +8,11 @@ type BrowserMoveReport struct {
 	Removed []BrowserTransferChange
 	Pending []string
 	Skipped []string
+
+	// The first error's source item, even if all its children are already
+	// moved. Never infer the failing item from the order of Pending.
+	FailedPath, FailedPhase string
+	FailedDir               bool
 }
 
 type moveReportKey struct{}
@@ -19,6 +24,12 @@ func WithBrowserMoveReport(ctx context.Context, report *BrowserMoveReport) conte
 func moveReport(ctx context.Context) *BrowserMoveReport {
 	report, _ := ctx.Value(moveReportKey{}).(*BrowserMoveReport)
 	return report
+}
+
+func recordMoveFailure(ctx context.Context, path, phase string, dir bool) {
+	if report := moveReport(ctx); report != nil && report.FailedPhase == "" {
+		report.FailedPath, report.FailedPhase, report.FailedDir = path, phase, dir
+	}
 }
 
 func recordMoveCleanup(ctx context.Context, change BrowserTransferChange) {

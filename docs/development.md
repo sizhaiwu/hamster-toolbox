@@ -4,7 +4,7 @@
 
 ## 环境
 
-- Go：`go.mod` 声明 Go 1.26.0，工具链为 1.26.11；使用可满足该要求的 Go 环境。
+- `go.mod` 声明 Go 1.26.0，选用 Go 1.26.12 工具链。
 - Node.js：用于界面回归、编辑器与终端前端构建，要求见 `package.json`；CI 使用 Node 24。普通用户运行不需要 Node/npm。
 - Windows 完整组件由 `prepare-tools.ps1` 准备；Linux/macOS 自行安装本机依赖。
 

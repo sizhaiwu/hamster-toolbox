@@ -5,6 +5,7 @@
     <button id="generalTabStartup" role="tab" aria-selected="true" aria-controls="generalStartup" data-action-icon="power" data-ui-copy>常规</button>
     <button id="generalTabAppearance" role="tab" aria-selected="false" aria-controls="generalAppearance" tabindex="-1" data-action-icon="settings" data-ui-copy>外观</button>
     <button id="generalTabBrowse" role="tab" aria-selected="false" aria-controls="generalBrowse" tabindex="-1" data-action-icon="folder" hidden data-ui-copy>文件浏览</button>
+    <button id="generalTabShortcuts" role="tab" aria-selected="false" aria-controls="generalShortcuts" tabindex="-1" data-action-icon="key" hidden data-ui-copy>快捷键</button>
     <button id="generalTabWindow" role="tab" aria-selected="false" aria-controls="generalWindow" tabindex="-1" data-action-icon="desktop" data-ui-copy>标签与窗口</button>
     <button id="generalTabPlayback" role="tab" aria-selected="false" aria-controls="generalPlayback" tabindex="-1" data-action-icon="play" data-ui-copy>媒体预览</button>
     <button id="generalTabTask" role="tab" aria-selected="false" aria-controls="generalTask" tabindex="-1" data-action-icon="volume" data-ui-copy>任务提醒</button>
@@ -67,11 +68,24 @@
         <h3 id="explorerLayoutSettingsTitle" class="settings-group-heading" data-ui-copy>视图与目录记忆</h3>
         <div class="settings-card">
           <label id="browseDefaultViewRow" class="settings-row"><span class="settings-copy" data-ui-copy>默认视图<small data-ui-copy>用于没有记忆布局的目录。</small></span><select id="browseDefaultView"><option value="list" data-ui-copy>详细列表</option><option value="compact" data-ui-copy>紧凑列表</option><option value="grid" data-ui-copy>图标</option><option value="columns" data-ui-copy>分栏</option><option value="photos" data-ui-copy>照片</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>媒体目录自动使用照片视图<small data-ui-copy>当前目录中超过一半的文件是图片或视频时自动切换。子文件夹不参与统计，已记住的目录视图优先。</small></span><input id="autoPhotoFolders" type="checkbox" role="switch"></label>
           <label class="settings-row"><span class="settings-copy" data-ui-copy>按目录记住布局<small data-ui-copy>再次进入时恢复视图、排序、大小与间距。</small></span><input id="rememberLayouts" type="checkbox" role="switch" checked></label>
           <div class="settings-row"><span class="settings-copy" data-ui-copy>当前目录布局</span><button id="forgetLayout" type="button" data-action-icon="trash" disabled data-ui-copy>清除此目录记忆</button></div>
           <p id="layoutSettingsStatus" class="settings-card-note" role="status" hidden data-ui-copy></p>
         </div>
       </section>
+    </section>
+
+    <section id="generalShortcuts" role="tabpanel" aria-labelledby="generalTabShortcuts" hidden>
+      <h2 class="settings-page-heading" data-ui-copy>资源管理器快捷键</h2>
+      <p class="shortcut-intro" data-ui-copy>点击快捷键可修改，点击加号可添加。按 Esc 取消录入。</p>
+      <p class="shortcut-intro" data-ui-copy>浏览器或系统可能会拦截部分组合键。</p>
+      <div class="shortcut-tools">
+        <input id="shortcutFilter" type="search" autocomplete="off" placeholder="搜索命令或快捷键" aria-label="搜索命令或快捷键" data-ui-copy data-ui-placeholder="搜索命令或快捷键" data-ui-aria-label="搜索命令或快捷键">
+        <button type="button" id="shortcutResetAll" data-ui-copy>全部恢复默认</button>
+        <div id="shortcutFeedback" role="status" hidden></div>
+      </div>
+      <div id="shortcutGroups"></div>
     </section>
 
     <section id="generalWindow" role="tabpanel" aria-labelledby="generalTabWindow" hidden>

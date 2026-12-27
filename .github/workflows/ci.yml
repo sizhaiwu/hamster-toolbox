@@ -50,6 +50,22 @@ jobs:
         run: npm ci --ignore-scripts
       - name: UI tests
         run: npm run test:ui
+      - name: Explorer browser tests (Chrome)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Keep the executable separate from the temporary test files it must be able to move.
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'explorer-cli')
+          $exe = Join-Path $dir.FullName 'hamster-toolbox.exe'
+          go build -o $exe ./cmd/hamster-toolbox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tests = Get-ChildItem -File -LiteralPath tests -Filter 'explorer-*-browser.cjs' | Sort-Object Name
+          if (-not $tests) { throw 'No Explorer browser tests found.' }
+          foreach ($test in $tests) {
+            Write-Host "Running $($test.Name)"
+            node $test.FullName $exe chrome
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: JavaScript dependency advisories
         if: runner.os == 'Linux'
         run: npm audit --registry=https://registry.npmjs.org --audit-level=high

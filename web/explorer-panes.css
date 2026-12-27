@@ -1,0 +1,115 @@
+/* One tab strip spans all columns. Each secondary Explorer retains its own
+   address bar, file actions, scroll position, status bar and task controls. */
+html:has(>body.explorer-split){scrollbar-width:none}
+html:has(>body.explorer-split)::-webkit-scrollbar{display:none}
+html.explorer-embedded,html.explorer-embedded body{overscroll-behavior-y:contain}
+#primaryPaneScroll{
+  position:absolute;inset:0 100% 0 auto;width:8px;overflow:hidden auto;
+  overscroll-behavior:contain;overflow-anchor:none;outline:none
+}
+#primaryPaneScroll>div{width:1px}
+@supports selector(::-webkit-scrollbar){
+  html, #primaryPaneScroll, #app #listingScroll{scrollbar-width:auto;scrollbar-color:auto}
+  :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar{width:7px;height:7px}
+  :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-button{display:none;width:0;height:0}
+  :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-track{background:transparent}
+  :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-thumb{
+    background:color-mix(in srgb,var(--ui-muted,#728395) 56%,transparent);
+    border-radius:8px;min-height:28px;min-width:28px
+  }
+  :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-thumb:hover{background:var(--ui-muted,#728395)}
+}
+@supports not selector(::-webkit-scrollbar){
+  html,#primaryPaneScroll{scrollbar-width:thin}
+}
+body.explorer-split #viewer.pane-preview[open]{
+  position:fixed;inset:var(--pane-top) var(--pane-right) 0 var(--pane-left);
+  z-index:30;width:auto;height:auto;max-width:none;max-height:none;margin:0
+}
+#viewer.viewer-compact.pane-preview .viewer-more-panel{max-width:calc(100% - 16px)}
+body.explorer-split.viewer-open #primaryPaneScroll{visibility:hidden}
+#app #paneToggle:not([hidden]){
+  display:grid;place-items:center;flex:none;width:31px;height:30px;min-height:0;
+  padding:0;border:1px solid transparent;border-radius:6px;color:var(--ui-text);background:transparent
+}
+#app #paneToggle[aria-pressed=true]{color:var(--explorer-label);background:var(--explorer-selected)}
+#paneToggle svg{width:18px;height:18px}
+#fileTabs .browser-tab[data-pane-group]{position:relative}
+#fileTabs .browser-tab.pane-focused::after{
+  content:"";position:absolute;inset: auto 6px 0;height:3px;border-radius:3px;pointer-events:none;
+  background:var(--ui-accent)
+}
+#fileTabs .browser-tab[data-pane-group] .tab-label::before{
+  content:attr(data-group-number);display:grid;place-items:center;flex:none;width:16px;height:16px;
+  border-radius:4px;background:var(--ui-accent-soft);font-size:11px;color:var(--explorer-label);font-weight:600
+}
+#fileTabs .browser-tab[data-pane-group]:not(.pane-focused) .tab-label::before{
+  background:var(--ui-line);color:var(--ui-text)
+}
+#app>main.pane-focused .explorer-path-bar{
+  border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--explorer-edge)
+}
+/* Keep selections visible in inactive panes without suggesting keyboard focus. */
+:is(.explorer-split,.explorer-embedded) #app>main:not(.pane-focused)
+  :is(.entry.selected:not(.explorer-folder-drop-target),.path-segment-link[aria-current=location]){
+  --explorer-selected:color-mix(in srgb,var(--ui-text) 9%,var(--ui-surface));
+  --explorer-edge:color-mix(in srgb,var(--ui-text) 23%,var(--ui-surface));
+  --ui-focus:var(--explorer-edge)
+}
+body.explorer-split #app>main{margin-right:var(--pane-reserved);padding-inline:10px}
+body.explorer-split .sticky-navigation .tabs-row{width:calc(100% + var(--pane-reserved))}
+#explorerPanes:not([hidden]){
+  display:flex;position:fixed;right:0;bottom:0;align-items:stretch;z-index:7;
+  background:var(--ui-surface)
+}
+.explorer-pane{height:100%;min-width:0;flex:1 1 auto;border:none;background:var(--ui-surface)}
+.pane-separator{
+  flex:0 0 7px;position:relative;cursor:col-resize;touch-action:none;user-select:none;
+  background:linear-gradient(90deg,transparent 3px,var(--ui-line) 3px 4px,transparent 4px)
+}
+.pane-separator::after{
+  content:"";position:absolute;top:calc(50% - 18px);left:2px;width:3px;height:36px;
+  border-radius:3px;background:var(--ui-muted)
+}
+.pane-separator:is(:hover,:active,:focus-visible)::after{background:var(--ui-accent)}
+.pane-separator:is(:hover,:active){background:var(--ui-accent-soft)}
+.pane-separator.resizing{
+  z-index:1;background:linear-gradient(90deg,transparent 2px,var(--ui-accent) 2px 5px,transparent 5px);
+  will-change:transform
+}
+body:has(.pane-separator.resizing){cursor:col-resize;user-select:none}
+.explorer-embedded #app :is(#sidebar,#sidebarToggle,#toggleNav,.tabs-row,#navBackdrop){display:none!important}
+/* workspace-shell.css adds a sidebar gutter at 761px. It only belongs to
+   the outer document, even when a secondary pane is wider than that. */
+.explorer-embedded body.workspace-explorer #app>main{margin-left:0;padding-inline:10px}
+.explorer-embedded #app .sticky-navigation,.explorer-split #app .sticky-navigation{position:sticky}
+.explorer-split #explorerFeedback{--feedback-offset:calc(var(--pane-reserved,0px) * var(--explorer-zoom,1))}
+.explorer-split #app .explorer-content,.explorer-embedded #app .explorer-content{grid-template-columns:minmax(0,1fr)}
+.explorer-split #app .explorer-content:has(#detailsPane:not([hidden])),
+.explorer-embedded #app .explorer-content:has(#detailsPane:not([hidden])){grid-template-rows:auto 1fr}
+:is(.explorer-split,.explorer-embedded) #app #detailsPane{grid-area:1/1;position:static;max-height:40dvh;overflow:auto}
+:is(.explorer-split,.explorer-embedded) #app .explorer-content:has(#detailsPane:not([hidden])) .explorer-listing{grid-area:2/1}
+
+/* A narrow desktop pane should not silently acquire the phone tile size
+   and smaller phone type just because it has its own viewport. */
+:is(.explorer-split,.explorer-embedded) #app .explorer-listing{--list-gutter:10px}
+:is(.explorer-split,.explorer-embedded) #app #entries.grid:not(.photos){
+  margin-top:10px;gap:var(--tile-gap,16px)
+}
+:is(.explorer-split,.explorer-embedded) #app .grid:not(.photos) .entry-icon .file-symbol{
+  width:min(90%,calc(var(--grid-symbol,64px) * var(--row-scale,1)))
+}
+.explorer-embedded #app .entries.list .entry-title{font-size:calc(15px * var(--user-font-scale,1));line-height:1.45}
+.explorer-embedded #app .entries.list :is([data-list-column],.entry-size),.explorer-embedded #app #listHeader button{
+  font-size:calc(13px * var(--user-font-scale,1))
+}
+.explorer-embedded #app .entries.list :is(.entry-meta,.entry-size){text-align:end}
+.explorer-embedded #app #listHeader [data-sort-key=size]{justify-content:flex-end}
+.explorer-embedded #listHeader .sort-mark:empty{display:none}
+.explorer-embedded #app .explorer-footer .pagination{margin-inline: auto 0}
+.explorer-embedded #app .explorer-footer{justify-content:space-between}
+:is(.explorer-split,.explorer-embedded) #app .toolbar :is(.file-actions,.view-actions){min-height:36px}
+@media(hover:hover) and (pointer:fine){
+  .explorer-embedded #app .entry:not(:hover,:focus-within) .entry-more{opacity:0}
+}
+@media(max-width:540px){#app #paneToggle:not([hidden]){width:26px}}

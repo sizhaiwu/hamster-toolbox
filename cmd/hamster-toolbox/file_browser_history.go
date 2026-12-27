@@ -27,8 +27,8 @@ const (
 	fileHistoryTTL       = time.Hour
 )
 
-// The renderer only holds random handles. Entries and their current position
-// are protected by operations, including across multiple Explorer windows.
+// The renderer only holds random handles. Both a transfer and a concurrent
+// rename can insert an entry. Replay requires the exclusive operations lock.
 type fileHistoryEntry struct {
 	id        string
 	at        time.Time
@@ -118,6 +118,8 @@ func (b *fileBrowser) rememberFileOperation(ctx context.Context, move bool, chan
 	}
 	// Only insert complete entries. An empty handle for a nonempty operation
 	// tells the caller that the operation succeeded without an undo record.
+	b.fileHistoryMu.Lock()
+	defer b.fileHistoryMu.Unlock()
 	entry.at = time.Now()
 	count, pathBytes := len(entry.steps), entry.pathBytes
 	keep := 0

@@ -7,11 +7,13 @@ if(process.isMainFrame){
  const call=(action,value)=>ipcRenderer.invoke('hamster:desktop',action,value);
  contextBridge.exposeInMainWorld('hamsterDesktop',{
   initialWorkspace:bootstrap.workspace||{},
+  workspaceWindow:bootstrap.workspaceWindow===true,
   mediaSettings:()=>ipcRenderer.invoke('hamster:media','settings'),saveMediaSettings:value=>ipcRenderer.invoke('hamster:media','settings-save',value),
   openMedia:value=>ipcRenderer.invoke('hamster:media','open',value),pinMedia:value=>ipcRenderer.invoke('hamster:media','pin',value),
   mediaReady:()=>ipcRenderer.invoke('hamster:media','ready'),
   getMediaHistory:value=>ipcRenderer.invoke('hamster:media','history-get',value),setMediaHistory:value=>ipcRenderer.invoke('hamster:media','history-set',value),clearMediaHistory:()=>ipcRenderer.invoke('hamster:media','history-clear'),focusMedia:()=>ipcRenderer.invoke('hamster:media','focus'),
   settings:()=>call('settings'),saveSettings:value=>call('settings-save',value),
+  captionTheme:dark=>call('caption-theme',dark===true),
   installUpdate:()=>call('install-update'),
   terminalFocus:value=>call('terminal-focus',value),
   openTerminalWindow:id=>call('terminal-window',id),pinTerminalWindow:value=>call('terminal-pin',value),

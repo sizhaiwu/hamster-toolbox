@@ -36,6 +36,7 @@ func (b *fileBrowser) editText(w http.ResponseWriter, r *http.Request, local, sa
 			browserFail(w, local, e)
 			return
 		}
+		defer b.invalidateFileParents(filepath.Dir(p))
 		result, backup, err = toolbox.BrowserSaveText(r.Context(), p, req.Revision, req.Text, historyRoot)
 	} else {
 		result, err = toolbox.BrowserReadText(p)
@@ -49,9 +50,6 @@ func (b *fileBrowser) editText(w http.ResponseWriter, r *http.Request, local, sa
 			browserFail(w, local, err)
 		}
 		return
-	}
-	if save {
-		b.invalidateDirectoryListings()
 	}
 	if !local && backup != "" {
 		backup = "已保存至服务端工具箱数据目录，由管理员管理"

@@ -54,6 +54,20 @@ func (b *fileBrowser) forgetSizeAndParents(path string) {
 	}
 }
 
+// Caller holds listingMu. Paths are absolute and clean. Use a separator
+// boundary so changing "album" never invalidates "album2".
+func (b *fileBrowser) forgetSizeSubtree(root string) {
+	for path := range b.directorySizes {
+		if len(path) < len(root) || len(path) > len(root) && path[len(root)] != filepath.Separator {
+			continue
+		}
+		prefix := path[:len(root)]
+		if prefix == root || runtime.GOOS == "windows" && strings.EqualFold(prefix, root) {
+			delete(b.directorySizes, path)
+		}
+	}
+}
+
 func (b *fileBrowser) cacheFolderSizes(path string, samples map[string]toolbox.DirectorySizeSample, epoch uint64, elapsed time.Duration) {
 	b.listingMu.Lock()
 	defer b.listingMu.Unlock()
@@ -129,7 +143,7 @@ func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntr
 				continue
 			}
 		}
-		ref, err := toolbox.CaptureBrowserItem(item.Path)
+		ref, err := toolbox.CaptureListedBrowserItem(item.Path, item.listed)
 		if err != nil {
 			continue
 		}
@@ -150,7 +164,7 @@ func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntr
 		if scan.Err() != nil {
 			return
 		}
-		if ref, err := toolbox.CaptureBrowserItem(item.Path); err == nil {
+		if ref, err := toolbox.CaptureListedBrowserItem(item.Path, item.listed); err == nil {
 			measure(item, ref, scan)
 		}
 	}

@@ -94,11 +94,55 @@
 视图与目录记忆|Views and folder layouts
 默认视图|Default view
 用于没有记忆布局的目录。|Used for folders without a saved layout.
+媒体目录自动使用照片视图|Use Photos view automatically for media folders
+当前目录中超过一半的文件是图片或视频时自动切换。子文件夹不参与统计，已记住的目录视图优先。|Switch to Photos view when more than half the files in this folder are images or videos. Subfolders are excluded. A saved folder view takes precedence.
 详细信息|Details
 详细列表|Detail list
 紧凑列表|Compact list
 图标|Icons
 分栏|Columns
+并排显示标签页|Show tabs side by side
+取消分栏|Exit split view
+与当前标签分栏|Show beside current tab
+加入当前分栏组|Add to current split group
+移出分栏组|Remove from split group
+分栏 {number}|Pane {number}
+拖动调整分栏宽度|Drag to resize panes
+窗口太窄，已保留分栏组，拉宽窗口后自动并排显示。|This window is too narrow. The tabs are still grouped and will appear side by side when you widen the window.
+请先完成其他分栏中的操作或保存编辑，再关闭分栏。|Finish operations or save changes in the other panes before closing split view.
+分栏加载失败，请重新打开该标签页。|Could not load this pane. Reopen the tab to try again.
+每组最多并排显示 4 个标签页|Each group can show up to 4 tabs side by side
+切换分栏|Switch panes
+快捷键|Keyboard shortcuts
+资源管理器快捷键|File Explorer shortcuts
+点击快捷键可修改，点击加号可添加。按 Esc 取消录入。|Click a shortcut to change it or the plus sign to add one. Press Esc to cancel.
+搜索命令或快捷键|Search commands or shortcuts
+全部恢复默认|Reset all to defaults
+添加快捷键|Add shortcut
+移除快捷键|Remove shortcut
+修改快捷键|Change shortcut
+按下组合键…|Press a key combination…
+此快捷键不可用，请使用 Ctrl、Alt 组合键或功能键。|This shortcut is unavailable. Use a combination with Ctrl or Alt, or a function key.
+{key} 已用于“{action}”。|{key} is already assigned to “{action}”.
+转移到此命令|Reassign to this command
+恢复所有资源管理器快捷键？|Reset all File Explorer shortcuts to their defaults?
+没有匹配的快捷键|No matching shortcuts
+快捷键已保存|Shortcuts saved
+未设置|Not set
+标签与分栏|Tabs and panes
+切换标签页分栏|Toggle split view
+切换到上一个标签页|Switch to previous tab
+切换到下一个标签页|Switch to next tab
+切换到第 {number} 个标签页|Switch to tab {number}
+切换到最后一个标签页|Switch to last tab
+目录导航|Folder navigation
+最近访问的目录|Recently visited folders
+显示或隐藏隐藏项目|Toggle hidden items
+后退|Back
+前进|Forward
+编辑路径|Edit path
+全选当前页|Select all on this page
+浏览器或系统可能会拦截部分组合键。|Your browser or operating system may intercept some shortcuts.
 照片|Photos
 按目录记住布局|Remember layouts per folder
 再次进入时恢复视图、排序、大小与间距。|Restore view, sorting, size and spacing when you return.
@@ -575,7 +619,7 @@ Docker 设置|Docker settings
     if (!toolLogLabels.has(label)) return stamp + text(body);
     // The source path is user data. Only localize the generated reason after it.
     let detail = body.slice(separator+1);
-    if (label === '跳过') {
+    if (label === '跳过' || label === '失败') {
       const split = detail.lastIndexOf(' · ');
       if (split > 0) detail = detail.slice(0, split+3) + text(detail.slice(split+3));
     } else if (label === '安全检查未通过' || label === '扫描失败') {

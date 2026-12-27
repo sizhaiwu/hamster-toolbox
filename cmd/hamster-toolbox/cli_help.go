@@ -27,6 +27,7 @@ var cliFieldHelp = map[string]string{
 	"NumberDigits":        "编号最少位数 1–9，不足补零，默认 3",
 	"NumberKeepOriginal":  "在编号后保留原目录名，默认开启",
 	"MetadataTypes":       "清理对象：images 图片（默认）、videos 视频、all 两者",
+	"RemoveVideoCover":    "移除输出视频的内嵌封面，默认保留；仅处理图片时无效",
 	"ImageFormats":        "本次压缩的扩展名，逗号分隔；支持 jpg,jpeg,jpe,jfif,png,webp；默认仅 JPEG",
 	"Quality":             "JPEG 与静态 WebP 质量 1–100，默认 60；越低通常越小",
 	"PngMode":             "PNG 方案：lossless 无损（默认）、webp-png WebP 编码保留 .png 名、webp 转 .webp",

@@ -159,6 +159,7 @@
 | 参数 | JSON 字段 | 默认值 | 控制什么 |
 | --- | --- | --- | --- |
 | `--metadata-types` | `MetadataTypes` | `images` | `images` 仅图片；`videos` 仅视频；`all` 图片和视频。 |
+| `--remove-video-cover` | `RemoveVideoCover` | `false` | 选择视频或全部时，移除输出副本中的内嵌封面。默认保留封面。 |
 
 视频扩展名包括 MP4、MOV、M4V、QT、MKV、WebM、AVI、TS、MTS、M2TS、M2T、MPG、MPEG、MPE、WMV、ASF、FLV；具体容器和轨道不能安全处理时会保留原件并报告失败。
 

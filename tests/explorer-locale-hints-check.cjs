@@ -20,7 +20,7 @@ const languages = ['en','zh-TW','ja','ko','de','fr','es','zh-CN'];
       assert.ok(drive.title.includes('C:\\'));
       assert.equal(drive.title,drive.getAttribute('aria-label'));
       assert.ok(drive.title.includes(ui.text('{available} 可用 / {total}',{available:'5.00 GiB',total:'100.00 GiB'})));
-      assert.equal($('back').title,ui.text('返回上一个已浏览目录'));
+      assert.equal($('back').title,ui.text('返回上一个已浏览目录')+' (Alt+ArrowLeft / Backspace)');
       assert.equal($('paste').title,ui.text('先选中文件或目录，点击复制或剪切'));
       if(!/^(zh|ja)/.test(language))assert.doesNotMatch(drive.title+$('back').title+$('paste').title,/\p{Script=Han}/u);
     }

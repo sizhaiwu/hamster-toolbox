@@ -54,6 +54,7 @@ func sortBrowserEntries(items []browserEntry, key, order string) {
 }
 
 func sortBrowserEntriesWithFolders(items []browserEntry, key, order, folders string) {
+	nameLess := toolbox.NewBrowserNameLess(len(items))
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if a.Dir != b.Dir && folders != "mixed" {
@@ -76,14 +77,13 @@ func sortBrowserEntriesWithFolders(items []browserEntry, key, order, folders str
 		}
 		compare := compareBrowserSortMetadata(a, b, key)
 		if compare == 0 {
-			// BrowserNameLess breaks natural-order ties by the original
-			// string on each platform. Only identical names need a path
-			// tiebreaker, so avoid a second native comparison on Windows.
-			if a.Name != b.Name {
+			// Only identical names need a path tiebreaker.
+			left, right := a.sortName(key), b.sortName(key)
+			if left != right {
 				if order == "desc" {
-					return toolbox.BrowserNameLess(b.Name, a.Name)
+					return nameLess(right, left)
 				}
-				return toolbox.BrowserNameLess(a.Name, b.Name)
+				return nameLess(left, right)
 			}
 			compare = strings.Compare(a.Path, b.Path)
 		}
@@ -92,6 +92,15 @@ func sortBrowserEntriesWithFolders(items []browserEntry, key, order, folders str
 		}
 		return compare < 0
 	})
+}
+
+func (item *browserEntry) sortName(key string) string {
+	// In This PC the volume label is for display only. Compare the root
+	// paths so renaming a volume never changes the drive-letter order.
+	if key == "name" && item.Kind == "drive" {
+		return item.Path
+	}
+	return item.Name
 }
 
 func compareBrowserSortMetadata(a, b browserEntry, key string) int {

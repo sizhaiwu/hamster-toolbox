@@ -276,6 +276,16 @@ async function checkEmptyBin(){
   assert.match(bin.$('restoreHeading').textContent,/2 项.*无法撤销/);
   assert.equal(bin.$('restoreItems').children.length,2);
   bin.$('restoreCancel').click();
+  // jsdom clicks leave the filter focused. Move keyboard focus back to
+  // the listing before invoking either deletion command.
+  bin.$('recycleSearch').blur();
+  for(const shiftKey of [false,true]){
+    binKey('Delete',{shiftKey});
+    assert(bin.$('restoreDialog').open,'Delete in the Recycle Bin still requires confirmation');
+    assert.match(bin.$('restoreHeading').textContent,/2 项.*无法撤销/);
+    bin.$('restoreCancel').click();
+  }
+  assert(!bin.calls.some(c=>c.body?.Action==='bin-delete'),'cancelling the permanent deletion must not write');
   binKey('Escape');assert(bin.$('restoreSelected').disabled);
   bin.$('restoreAll').click();
   assert.match(bin.$('restoreHeading').textContent,/2 项.*原位置/);
@@ -290,6 +300,13 @@ async function checkEmptyBin(){
   bin.$('recycleSearch').value='ARCHIVE';bin.$('recycleSearch').dispatchEvent(new bin.w.Event('input'));
   assert.deepEqual(names(),['video 2.mp4']);assert(bin.$('emptyRecycleBin').disabled);
   assert(bin.$('restoreAll').disabled&&bin.$('restoreSelected').disabled);
+  // Keep native text selection while editing the filter. Once focus leaves
+  // the input, Ctrl+A selects all filtered results.
+  const selectText=new bin.w.KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true});
+  bin.$('recycleSearch').dispatchEvent(selectText);
+  assert(!selectText.defaultPrevented);
+  assert.equal(bin.$('recycleList').querySelectorAll('[aria-selected=true]').length,0);
+  bin.$('recycleSearch').blur();
   binKey('a',{ctrlKey:true});
   assert.equal(bin.$('recycleList').querySelectorAll('[aria-selected=true]').length,1);
   binKey('Escape');assert.equal(bin.$('recycleSearch').value,'ARCHIVE');
@@ -405,8 +422,13 @@ async function checkEmptyBin(){
  assert.equal(t.calls.filter(c=>c.route==='list').at(-1).body.Order,'desc');
  const saved=t.w.sessionStorage.getItem('hamster.files.tabs.v1.local');
  context(t,1);assert.equal(t.$('contextMenu').hidden,false);assert(item(t,'下载原文件'));assert(item(t,'重命名'));assert.equal(t.$('nameDialog').open,false);
- item(t,'重命名').click();assert.equal(t.$('nameDialog').open,true);assert.equal(t.$('newName').value,'演示.jpg');t.$('nameCancel').click();
- context(t,1);item(t,'删除').click();assert.equal(t.$('deleteDialog').open,true);assert.equal(t.$('permanent').checked,false);assert(!t.calls.some(c=>c.route==='mutate'),'menu opens confirmation without deleting');t.$('deleteCancel').click();
+ item(t,'重命名').click();assert(!t.$('nameDialog').open);assert.equal(t.$('inlineRenameInput').value,'演示.jpg');
+ t.$('inlineRenameInput').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert(!t.$('inlineRenameInput'));
+ context(t,1);item(t,'永久删除').click();assert(t.$('deleteDialog').open);
+ t.$('deleteCancel').click();assert(!t.calls.some(c=>c.route==='mutate'),'permanent delete can be cancelled');
+ context(t,1);item(t,'删除').click();assert(!t.$('deleteDialog').open);
+ await wait(()=>t.calls.some(c=>c.route==='mutate')&&!t.$('newFolder').disabled,'menu moves directly to Recycle Bin');
+ assert.deepEqual(t.calls.filter(c=>c.route==='mutate').map(c=>[c.body.Action,c.body.Permanent]),[['delete',false]]);
  context(t,0);item(t,'在本地文件管理器打开').click();await wait(()=>t.calls.some(c=>c.route==='open-local'&&c.body.Path==='E:\\demo\\相册')&&t.$('notice').textContent.includes('本机系统文件管理器'),'context native folder action');
  context(t,1);t.$('contextMenu').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert(t.$('contextMenu').hidden);
  const second=t.d.querySelectorAll('.entry-open')[2];second.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true}));assert(!t.$('contextMenu').hidden);assert.equal(t.d.activeElement.getAttribute('role'),'menuitem');
@@ -417,7 +439,7 @@ async function checkEmptyBin(){
  let top;Object.defineProperty(t.w,'scrollY',{value:800,configurable:true});t.w.scrollTo=value=>top=value;t.w.dispatchEvent(new t.w.Event('scroll'));assert.equal(t.$('backTop').hidden,false);t.$('backTop').click();assert.equal(top.top,0);assert(t.$('contextMenu').hidden);
  assert.equal(t.errors.length,0,t.errors.join('\n'));t.dom.window.close();
  const restarted=setup(true,{url:'http://localhost:9999/files/?session=new',preferencesStore:store,workspace:saved});await ready(restarted);assert.equal(restarted.$('pageSize').value,'50');assert.equal(restarted.$('sortOptions').querySelector('[data-order-value=desc]').getAttribute('aria-pressed'),'true');assert(restarted.d.body.classList.contains('sidebar-collapsed'));restarted.dom.window.close();
- const guest=setup(false);await ready(guest);context(guest,1);assert(item(guest,'下载原文件'));assert(!item(guest,'重命名'));assert(!item(guest,'删除'));assert(!item(guest,'在本地文件管理器打开'));change(guest,'pageSize','100');await ready(guest);assert(!guest.calls.some(c=>c.route==='preferences'));assert.equal(JSON.parse(guest.w.localStorage.getItem('hamster.files.view')).pageSize,100);assert.equal(guest.errors.length,0);guest.dom.window.close();
+ const guest=setup(false);await ready(guest);context(guest,1);assert(item(guest,'下载原文件'));assert(!item(guest,'重命名'));assert(!item(guest,'删除'));assert(!item(guest,'永久删除'));assert(!item(guest,'在本地文件管理器打开'));change(guest,'pageSize','100');await ready(guest);assert(!guest.calls.some(c=>c.route==='preferences'));assert.equal(JSON.parse(guest.w.localStorage.getItem('hamster.files.view')).pageSize,100);assert.equal(guest.errors.length,0);guest.dom.window.close();
  const host='\\\\NAS',share=host+'\\团队',wsl='\\\\wsl$\\Ubuntu-22.04',mapped='Z:\\';
  const firstFolder='C:\\项目',secondFolder='C:\\资料';
  let retryDrive=false;

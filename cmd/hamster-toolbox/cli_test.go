@@ -55,6 +55,44 @@ func TestCLIAllToolHelpAndInvalidOptions(t *testing.T) {
 	}
 }
 
+func TestCLIExifOnlyShortcutsAndConflict(t *testing.T) {
+	root, output := t.TempDir(), t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shortcut = "[InternetShortcut]\r\nURL=https://example.invalid/\r\n"
+	for _, name := range []string{"33.jpg", "34.jpg"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(shortcut), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := []string{"exif", "--root", root, "--output", output, "--exiftool", exe, "--execute"}
+	var out, stderr bytes.Buffer
+	if code := runCLI(t.Context(), args, nil, &out, &stderr); code != 0 {
+		t.Fatalf("shortcut-only cleanup exited %d: %s", code, stderr.String())
+	}
+	var got toolbox.Result
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got != (toolbox.Result{Skipped: 2}) {
+		t.Fatalf("expected two skips, got %q (%v)", out.String(), err)
+	}
+	if entries, err := os.ReadDir(output); err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected output: %v (%v)", entries, err)
+	}
+
+	// An existing destination is a real conflict, even alongside shortcuts.
+	for _, dir := range []string{root, output} {
+		if err := os.WriteFile(filepath.Join(dir, "image.jpg"), []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	stderr.Reset()
+	if code := runCLI(t.Context(), args, nil, &out, &stderr); code != 1 || !strings.Contains(stderr.String(), "所有项目均有冲突") {
+		t.Fatalf("mixed conflicts must block execution: exit %d, %s", code, stderr.String())
+	}
+}
+
 func TestCLICommandsNoPasswordAndQuotes(t *testing.T) {
 	c := toolbox.DefaultConfig()
 	c.Tool, c.Root, c.ArchivePassword = "archive", `E:\资源 ' $()`, "secret-do-not-export"

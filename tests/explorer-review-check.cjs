@@ -25,10 +25,10 @@ async function checkDeleteRefreshNotices(){
   delay=true;
   for(const fail of [false,true]){
    d.querySelectorAll('.entry-open')[1].click();
-   $('remove').click();
-   $('permanent').checked=fail;
    release=null;
-   const pending=$('deleteSave').onclick();
+   if(fail){$('removePermanent').click();assert($('deleteDialog').open)}
+   const pending=$(fail?'deleteSave':'remove').onclick();
+   assert(!$('deleteDialog').open);
    await wait(()=>!!release,'delete returned, directory read pending');
    const result=fail?'已永久删除 1 项':'已移入回收站 1 项';
    assert(!$('noticeToast').hidden);
@@ -69,21 +69,29 @@ async function checkOperationNotices(){
    ['rename','样本.jpg','已重命名为：样本.jpg']
   ]){
    if(button==='rename')select(1);
-   $(button).click();assert($('nameDialog').open);
-   $('newName').value=name;
-   fail=true;await $('nameSave').onclick();
-   assert($('nameDialog').open);assert.equal($('nameError').textContent,'fixture name conflict');
+   const rename=button==='rename',editing=()=>rename?!!$('inlineRenameInput'):$('nameDialog').open;
+   $(button).click();assert(editing());
+   const input=$(rename?'inlineRenameInput':'newName'),error=$(rename?'inlineRenameError':'nameError');
+   const submit=()=>input.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+   input.value=name;
+   fail=true;submit();await wait(()=>error.textContent==='fixture name conflict','name conflict');
+   assert(editing());assert.equal(input.value,name);
    assert($('noticeToast').hidden,'name failure must not show a success toast');
-   fail=false;await $('nameSave').onclick();
-   assert(!$('nameDialog').open);checkNotice(t,expected);
+   fail=false;submit();await wait(()=>!editing()&&!$('newFolder').disabled,'saved name');
+   checkNotice(t,expected);
   }
   for(const permanent of [false,true]){
    select(1,2,3);
    const count=writes().length;
-   $('remove').click();$('permanent').checked=permanent;$('deleteCancel').click();
-   assert.equal(writes().length,count);assert($('noticeToast').hidden);
-   $('remove').click();$('permanent').checked=permanent;
-   const pending=$('deleteSave').onclick();
+   if(permanent){
+    $('removePermanent').click();assert($('deleteDialog').open);
+    $('deleteCancel').click();assert(!$('deleteDialog').open);
+    assert.equal(writes().length,count);assert($('noticeToast').hidden);
+    $('removePermanent').click();assert($('deleteDialog').open);
+    assert.equal(writes().length,count,'permanent deletion requires confirmation');
+   }
+   const pending=$(permanent?'deleteSave':'remove').onclick();
+   assert(!$('deleteDialog').open);
    if(!permanent){
     await wait(()=>!$('noticeToast').hidden&&$('notice').textContent.includes('0/3'),'slow delete progress');
     completeDelete();
@@ -126,8 +134,13 @@ async function checkOperationNotices(){
  const call=t.calls.find(call=>call.route==='transfer'&&call.body.Action==='move');assert(call.body.Target.startsWith('E:\\fast\\'));assert(t.calls.filter(call=>call.route==='list'&&call.body.DirectoriesOnly).length>=3);assert.equal(t.errors.length,0);t.dom.window.close();
 
  for(const action of ['move','delete']){
-  const failure=setup(true,{mutateHook:()=>({ok:false,status:400,text:async()=>'fixture operation failed'})});await wait(()=>failure.$('entries').children.length===1,'failure fixture');await go(failure,'E:\\source');failure.$('selectMode').click();failure.d.querySelectorAll('.entry-check input')[1].click();failure.$(action==='move'?'move':'remove').click();if(action==='move')await wait(()=>!failure.$('moveSave').disabled,'failure move target');failure.$(action==='move'?'moveSave':'deleteSave').click();
+  const failure=setup(true,{mutateHook:()=>({ok:false,status:400,text:async()=>'fixture operation failed'})});await wait(()=>failure.$('entries').children.length===1,'failure fixture');await go(failure,'E:\\source');failure.$('selectMode').click();failure.d.querySelectorAll('.entry-check input')[1].click();failure.$(action==='move'?'move':'remove').click();
+  if(action==='move'){
+   await wait(()=>!failure.$('moveSave').disabled,'failure move target');
+   failure.$('moveSave').click();
+  }else assert(!failure.$('deleteDialog').open);
   await wait(()=>!failure.$(action==='move'?'moveDialog':'deleteDialog').open&&failure.$('notice').textContent.includes('fixture operation failed'),'failed operation returns to refreshed directory');
+  if(action==='delete')assert.deepEqual(failure.calls.filter(c=>c.route==='mutate').map(c=>c.body.Permanent),[false],'failed recycling must never fall back to permanent deletion');
   checkNotice(failure,/未全部完成.*fixture operation failed/,true);
   assert.equal(failure.d.querySelectorAll('.entry-check input:checked').length,0);assert.equal(failure.errors.length,0);failure.dom.window.close();
  }

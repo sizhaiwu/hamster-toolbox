@@ -45,19 +45,65 @@ const optionKeys = {
   archive: ['Output','Files','Dirs','ArchiveMode','ArchivePassword','ArchiveExtras','ArchiveMarker','ArchiveSplit','ArchiveFirstVolume','ArchiveVolume','ArchiveDirPrefix','ArchiveFilePrefix','ArchiveDirStart','ArchiveFileStart','ArchiveDigits','ArchiveLevel'],
   format: ['Recursive','FormatCleanOther','FormatDeleteMode'], rename: ['Recursive', 'Files', 'Dirs', 'Find', 'Replace', 'Regex', 'Prefix', 'Suffix', 'RenameMode', 'ExampleNumber', 'ExampleAtStart'],
   number: ['NumberName', 'StartNumber', 'NumberDigits', 'NumberStyle', 'NumberOrder', 'NumberFilter', 'NumberKeepOriginal'],
-  describe: ['Recursive'], exif: ['Workers','Recursive', 'Output', 'MetadataTypes'], pdf: ['Output'],
+  describe: ['Recursive'], exif: ['Workers','Recursive', 'Output', 'MetadataTypes', 'RemoveVideoCover'], pdf: ['Output'],
   image: ['Workers','Recursive', 'Output', 'Quality', 'PngMode', 'PngQuality'], video: ['Workers','Recursive', 'Output', 'VideoContainer', 'VideoMode', 'VideoAcceleration', 'VideoHDR', 'CRF', 'MinMB', 'MinKbps'],
   thumbnail: ['Workers','Recursive', 'Output', 'ThumbnailColumns', 'ThumbnailRows', 'ThumbnailWidth', 'ThumbnailGap', 'ThumbnailQuality', 'ThumbnailFormat', 'ThumbnailBackground', 'ThumbnailInfo', 'ThumbnailTime']
 };
-const boolKeys = ['FormatCleanOther','ExtractDeleteSource','ArchiveMarker','Recursive', 'Files', 'Dirs', 'Regex', 'NumberKeepOriginal', 'ExampleNumber', 'ExampleAtStart', 'ThumbnailInfo', 'ThumbnailTime'], numericKeys = ['Workers','ArchiveDirStart','ArchiveFileStart','ArchiveDigits','ArchiveLevel','Quality', 'CRF', 'MinMB', 'MinKbps', 'StartNumber', 'NumberDigits', 'PngQuality', 'ThumbnailColumns', 'ThumbnailRows', 'ThumbnailWidth', 'ThumbnailGap', 'ThumbnailQuality'];
+const boolKeys = ['FormatCleanOther','ExtractDeleteSource','ArchiveMarker','Recursive', 'Files', 'Dirs', 'Regex', 'NumberKeepOriginal', 'ExampleNumber', 'ExampleAtStart', 'ThumbnailInfo', 'ThumbnailTime', 'RemoveVideoCover'], numericKeys = ['Workers','ArchiveDirStart','ArchiveFileStart','ArchiveDigits','ArchiveLevel','Quality', 'CRF', 'MinMB', 'MinKbps', 'StartNumber', 'NumberDigits', 'PngQuality', 'ThumbnailColumns', 'ThumbnailRows', 'ThumbnailWidth', 'ThumbnailGap', 'ThumbnailQuality'];
 const imageFormatExtensions = '.jpg .jpeg .jpe .jfif .png .webp'.split(' ');
 const jpegFormats = ['.jpg', '.jpeg', '.jpe', '.jfif'];
 const token = new URLSearchParams(location.search).get('session');
-$('openDocker').href='/docker.html?session='+encodeURIComponent(token||'');
-$('openServers').href='/servers.html?session='+encodeURIComponent(token||'');
-$('openSchedules').href='/schedules.html?session='+encodeURIComponent(token||'');
-$('openNotes').href='/notes/?session='+encodeURIComponent(token||'');
-$('openFiles').href='/files/?session='+encodeURIComponent(token||'');
+function bindWorkspaceMenu(){
+  const menu=$('workspaceMenu'),open=$('workspaceOpenWindow');
+  const paths={openFiles:'/files/',openNotes:'/notes/',openSchedules:'/schedules.html',openServers:'/servers.html',openDocker:'/docker.html'};
+  let source=null;
+  function close(restore=false){
+    if(!source)return;
+    menu.hidden=true;
+    source.setAttribute('aria-expanded','false');
+    if(restore)source.focus({preventScroll:true});
+    source=null;
+    open.onclick=null;
+  }
+  for(const [id,path] of Object.entries(paths)){
+    // Only the fixed, same-origin workspace URL receives the session. Never
+    // forward the current page's other parameters or a modified link target.
+    const link=$(id),url=new URL(path,location.origin);
+    url.searchParams.set('session',token||'');
+    link.href=url.href;
+    link.setAttribute('aria-haspopup','menu');
+    link.setAttribute('aria-controls',menu.id);
+    link.setAttribute('aria-expanded','false');
+    function show(event){
+      event.preventDefault();
+      close();
+      source=link;
+      link.setAttribute('aria-expanded','true');
+      menu.setAttribute('aria-labelledby',id);
+      menu.hidden=false;
+      const anchor=link.getBoundingClientRect(),box=menu.getBoundingClientRect();
+      const pointer=event.clientX||event.clientY;
+      const clamp=(value,max)=>Math.max(6,Math.min(value,max-6)) / (menu.currentCSSZoom||1)+'px';
+      menu.style.left=clamp(pointer?event.clientX:anchor.left,innerWidth-box.width);
+      menu.style.top=clamp(pointer?event.clientY:anchor.bottom,innerHeight-box.height);
+      open.onclick=()=>{close(true);window.open(url.href,'_blank','popup,noopener,noreferrer')};
+      open.focus({preventScroll:true});
+    }
+    link.addEventListener('contextmenu',show);
+    link.addEventListener('keydown',event=>{
+      if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')show(event);
+    });
+  }
+  menu.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true)}
+    else if(event.key==='Tab')close(true);
+  });
+  document.addEventListener('pointerdown',event=>{if(source&&!menu.contains(event.target))close()},true);
+  window.addEventListener('blur',()=>close());
+  window.addEventListener('resize',()=>close());
+  window.addEventListener('scroll',()=>close(),true);
+}
+bindWorkspaceMenu();
 const statuses = { idle: '等待开始', scanning: '正在扫描', ready: '预览就绪', running: '正在执行', finished: '处理完成', cancelled: '已取消', error: '任务失败' };
 let workerAdviceEpoch=0,workerRecommending=false;
 let tool = 'format', defaults = {}, workspaces = {}, dependencyMetadata = [];
@@ -225,6 +271,8 @@ function updateActions() {
   $('recommendWorkers').disabled=locked||workerRecommending;
   taskHistory?.syncUI(locked,tool,$('Root').value);
   const activeInputs = new Set(['Root', ...optionKeys[tool], ...dependencyMetadata.map(d => d.Key)]);
+  $('metadataCoverOptions').hidden = tool !== 'exif' || $('MetadataTypes').value === 'images';
+  if ($('metadataCoverOptions').hidden) activeInputs.delete('RemoveVideoCover');
   if (tool === 'archive') {
     if ($('ArchiveMode').value !== 'extras') { activeInputs.delete('ArchiveExtras'); activeInputs.delete('ArchiveMarker'); }
     if ($('ArchiveSplit').value === 'none') { activeInputs.delete('ArchiveVolume'); activeInputs.delete('ArchiveFirstVolume'); }
@@ -1125,20 +1173,23 @@ async function poll() {
     toolboxAttribute($('progress'),'aria-label',tool==='extract'?'整个任务已完成的压缩包数量':'任务已完成项目数量');
     renderExtractProgress(state,sameTool);
     planID=matchesSnapshot&&matchesTask&&state.Status==='ready'&&JSON.stringify(config())===lastConfig&&state.Actionable>0?state.PlanID:'';
+    const metadataReady = tool === 'exif' && state.Status === 'ready' && state.Total > 0;
+    const taskCounts = {done:state.Done,total:state.Total,actionable:state.Actionable,conflicts:state.Conflicts,skipped:state.Conflicts || 0};
     const taskMessages={
       running:'已处理 {done} / {total}',
-      ready:'可执行 {actionable} 项，冲突 {conflicts} 项。',
+      ready:metadataReady ? '共 {total} 项，可执行 {actionable} 项，跳过 {skipped} 项' : '可执行 {actionable} 项，冲突 {conflicts} 项。',
       finished:'任务结束，可在下方查看或导出日志。',
       scanning:'正在读取目录和媒体信息…',
       cancelled:'任务已取消，已完成的项目会保留。'
     };
     const statusMessage = sameTool ? taskMessages[state.Status] || '选择目录与参数，先预览处理结果。' : '选择目录后，点击“扫描并预览”。';
-    toolboxCopy($('statusText'),statusMessage,{done:state.Done,total:state.Total,actionable:state.Actionable,conflicts:state.Conflicts});
+    toolboxCopy($('statusText'),statusMessage,taskCounts);
     const matchingConfig = matchesSnapshot && matchesTask && lastConfig && JSON.stringify(config()) === lastConfig;
     if(sameTool&&state.Status==='ready'&&!matchesSnapshot&&!lastActionError)showMessage('当前参数与服务端预览不同，请重新扫描后再执行。',true);
     else if(sameTool&&state.Status==='ready'&&!matchesTask&&!lastActionError)showMessage(secretPlan?'此预览来自其他页面或刷新前。请核对密码并重新扫描后再执行。':'此工具的预览已在其他页面更新，请重新扫描后再执行。',true);
     if (matchingConfig && !lastActionError) {
       if (state.Status === 'scanning') showMessage('正在扫描目录，请稍候…');
+      else if (metadataReady) showMessage(taskMessages.ready,false,taskCounts);
       else if (state.Status === 'ready' && state.Total === 0 && tool === 'number' && $('NumberOrder').value === 'existing') showMessage('没有需要重排的目录。请检查旧编号格式、起始编号和筛选条件。');
       else if (state.Status === 'ready') showMessage(state.Total === 0 ? ({number:'扫描完成，没有待编号目录。请检查直接子目录是否已符合所选编号格式，或调整筛选条件。',video:'扫描完成，没有符合条件的视频。请检查目录、包含子目录开关，以及高级设置的体积和原码率筛选；两个门槛设为 0 可取消这两项筛选。',image:'扫描完成，没有选定格式的待压缩图片。请检查目录、包含子目录开关和处理哪些格式。'})[tool]||'扫描完成，没有需要修改的项目。请核对目录、筛选条件与工具设置。' : '扫描完成：可执行 {actionable} 项，冲突 {conflicts} 项。请查看下方预览。',false,{actionable:state.Actionable,conflicts:state.Conflicts});
       else if (state.Status === 'error') showMessage('扫描失败：{error}',true,{error:taskDetail(state.Error||'任务失败')});

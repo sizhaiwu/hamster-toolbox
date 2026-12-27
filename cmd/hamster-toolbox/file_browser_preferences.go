@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type explorerPreferences struct {
 	Workspace        *explorerSavedWorkspace `json:"workspace,omitempty"`
 	FolderLayouts    []explorerFolderLayout  `json:"folderLayouts,omitempty"`
 	RememberLayouts  *bool                   `json:"rememberLayouts,omitempty"`
+	AutoPhotoFolders bool                    `json:"autoPhotoFolders,omitempty"`
 	Version          int                     `json:"version"`
 	View             string                  `json:"view"`
 	TileSize         int                     `json:"tileSize"`
@@ -41,9 +43,11 @@ type explorerPreferences struct {
 	DoubleClickUp    bool                    `json:"doubleClickUp,omitempty"`
 	ListColumns      *[]string               `json:"listColumns,omitempty"`
 	ListColumnWidths map[string]int          `json:"listColumnWidths,omitempty"`
+	Shortcuts        map[string][]string     `json:"shortcuts,omitempty"`
 	Favorites        []string                `json:"favorites"`
 	NetworkLocations []string                `json:"networkLocations,omitempty"`
 	PageSize         int                     `json:"pageSize"`
+	ShowAll          bool                    `json:"showAll,omitempty"`
 	Sort             string                  `json:"sort"`
 	Order            string                  `json:"order"`
 	SidebarCollapsed bool                    `json:"sidebarCollapsed"`
@@ -60,6 +64,7 @@ type explorerPreferenceChange struct {
 	Workspace        *explorerSavedWorkspace `json:"workspace"`
 	FolderLayout     *explorerFolderLayout   `json:"folderLayout"`
 	RememberLayouts  *bool                   `json:"rememberLayouts"`
+	AutoPhotoFolders *bool                   `json:"autoPhotoFolders"`
 	View             *string                 `json:"view"`
 	TileSize         *int                    `json:"tileSize"`
 	TileGap          *int                    `json:"tileGap"`
@@ -73,8 +78,10 @@ type explorerPreferenceChange struct {
 	DoubleClickUp    *bool                   `json:"doubleClickUp"`
 	ListColumns      *[]string               `json:"listColumns"`
 	ListColumnWidths *map[string]int         `json:"listColumnWidths"`
+	Shortcuts        map[string][]string     `json:"shortcuts"`
 	Favorites        *[]string               `json:"favorites"`
 	PageSize         *int                    `json:"pageSize"`
+	ShowAll          *bool                   `json:"showAll"`
 	Sort             *string                 `json:"sort"`
 	Order            *string                 `json:"order"`
 	SidebarCollapsed *bool                   `json:"sidebarCollapsed"`
@@ -139,6 +146,30 @@ type explorerLayoutSnapshot struct {
 	TileGap     int    `json:"tileGap"`
 	PhotoGap    int    `json:"photoGap"`
 	ListDensity string `json:"listDensity,omitempty"`
+}
+
+// Store overrides only. The UI owns the command catalog and default bindings.
+// An empty array deliberately disables a command; an empty map resets all.
+var explorerActionID = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,31}$`)
+var explorerKeyChord = regexp.MustCompile(`^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F[1-9]|F1[0-2]|Arrow(Up|Down|Left|Right)|PageUp|PageDown|Tab|Home|End|Insert|Delete|Backspace)$`)
+
+func validExplorerShortcuts(overrides map[string][]string) bool {
+	if len(overrides) > 64 {
+		return false
+	}
+	seen := make(map[string]bool)
+	for id, keys := range overrides {
+		if !explorerActionID.MatchString(id) || keys == nil || len(keys) > 3 {
+			return false
+		}
+		for _, key := range keys {
+			if !explorerKeyChord.MatchString(key) || seen[key] {
+				return false
+			}
+			seen[key] = true
+		}
+	}
+	return true
 }
 
 func updateExplorerFolderLayout(p *explorerPreferences, change explorerFolderLayout) error {
@@ -353,6 +384,9 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 	if change.RememberLayouts != nil {
 		p.RememberLayouts = change.RememberLayouts
 	}
+	if change.AutoPhotoFolders != nil {
+		p.AutoPhotoFolders = *change.AutoPhotoFolders
+	}
 	if change.View != nil {
 		p.View = *change.View
 	}
@@ -392,6 +426,12 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 	if change.ListColumnWidths != nil {
 		p.ListColumnWidths = *change.ListColumnWidths
 	}
+	if change.Shortcuts != nil {
+		if !validExplorerShortcuts(change.Shortcuts) {
+			return nil, errors.New("快捷键设置无效")
+		}
+		p.Shortcuts = change.Shortcuts
+	}
 	if change.Favorites != nil {
 		p.Favorites = *change.Favorites
 	}
@@ -400,6 +440,9 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 			return nil, errors.New("每页条数无效")
 		}
 		p.PageSize = *change.PageSize
+	}
+	if change.ShowAll != nil {
+		p.ShowAll = *change.ShowAll
 	}
 	if change.Sort != nil {
 		p.Sort = *change.Sort

@@ -121,9 +121,9 @@ func TestBinSmallThumbnail(t *testing.T) {
 	}
 	request("&small=1", 48, 96)
 	request("&small=1", 48, 96)
-	request("", 640, 360)
+	request("", 360, 640)
 	request("&small=1", 48, 96)
 	b.mediaState().thumbnails.clear()
-	request("", 640, 360)
-	request("&small=1", 640, 360) // Reuse the larger icon already in memory.
+	request("", 360, 640)
+	request("&small=1", 360, 640) // Reuse the larger icon already in memory.
 }

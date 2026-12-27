@@ -82,9 +82,11 @@ type fileBrowser struct {
 	mu                               sync.Mutex
 	configuration                    sync.Mutex
 	revision                         uint64
-	operations                       sync.Mutex
+	operations                       toolbox.BrowserOperations
 	transferID                       string
 	transferControl                  *toolbox.BrowserTransferControl
+	transferPlans                    map[string]*transferPlan // guarded by operations
+	fileHistoryMu                    sync.Mutex
 	fileHistory                      []*fileHistoryEntry
 	explorerSettings                 sync.Mutex
 	config                           sharingConfig
@@ -96,6 +98,7 @@ type fileBrowser struct {
 	cookieTag                        string
 	thumbSlots, loginSlots           chan struct{}
 	references                       map[string]browserReference
+	pageReferences, largeReferences  browserReferenceQueue
 	sharingError                     string
 	unavailable                      map[string]string
 	listen                           func(string, string) (net.Listener, error)

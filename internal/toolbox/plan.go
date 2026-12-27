@@ -45,6 +45,7 @@ type Config struct {
 	VideoContainer                                                                                         string
 	VideoMode, VideoAcceleration                                                                           string
 	MetadataTypes                                                                                          string
+	RemoveVideoCover                                                                                       bool
 	NumberName, NumberStyle, NumberOrder, NumberFilter                                                     string
 	NumberTemplate                                                                                         string
 	StartNumber, NumberDigits                                                                              int
@@ -517,6 +518,10 @@ func buildPlan(ctx context.Context, c Config, log func(string)) (*Plan, error) {
 				if (!isVideo && !isImage) || (isVideo && c.MetadataTypes == "images") || (isImage && c.MetadataTypes == "videos") {
 					continue
 				}
+				if isMetadataShortcut(src, s.Size()) {
+					p.Items = append(p.Items, Item{Source: src, Conflict: metadataShortcutReason, Size: s.Size(), Modified: s.ModTime()})
+					continue
+				}
 			} else if c.Tool == "image" && !imageFormats[strings.ToLower(filepath.Ext(src))] {
 				continue
 			} else if !has(src, Images) {
@@ -543,10 +548,9 @@ func buildPlan(ctx context.Context, c Config, log func(string)) (*Plan, error) {
 			note = "保留原件，输出到新目录"
 			if c.Tool == "exif" {
 				if has(src, metadataVideos) {
-					if has(src, metadataExifVideos) {
-						note = "ExifTool 清理视频标签，不重新编码；原件保留"
-					} else {
-						note = "FFmpeg 流复制清理，不重新编码；原件保留"
+					note = "清理视频标签，保留内嵌封面，不重新编码"
+					if c.RemoveVideoCover {
+						note = "清理视频标签和内嵌封面，不重新编码"
 					}
 				} else {
 					note = "图片元数据清理；原图保留"

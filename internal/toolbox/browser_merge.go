@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 type BrowserTransferResult struct {
@@ -21,19 +22,257 @@ type BrowserTransferChange struct {
 	CreatedDir, RemovedDir bool
 }
 
+// BrowserMergeConflict describes a leaf of the comparison. The two private
+// references must stay on the host. A JSON round trip is not authorization
+// to replace a file.
+type BrowserMergeConflict struct {
+	Rel                        string
+	Size, ExistingSize         int64
+	Modified, ExistingModified time.Time
+	Dir, ExistingDir, Same     bool
+	source, existing           *BrowserItemRef
+	// A batch may span multiple source folders and preview requests.
+	// This filter can only exclude names, never grant write access.
+	ReservedName func(string) bool `json:"-"`
+}
+
+type BrowserMergeDecision struct {
+	Conflict BrowserMergeConflict
+	Policy   string
+}
+
+var errMergeChanged = errors.New("同名项目已变化，请重新检查冲突")
+
+// BrowserMergeConflicts descends only through pairs of existing directories.
+// An absent target has no conflicts. Never return a truncated comparison.
+func BrowserMergeConflicts(ctx context.Context, source, target string, limit int) ([]BrowserMergeConflict, error) {
+	src, err := safePath(source)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := safePath(target)
+	if err != nil {
+		return nil, err
+	}
+	if !sameExtractPath(src, dst) && pathContains(src, dst) {
+		return nil, errors.New("目标不能是源目录或位于源目录内部")
+	}
+	var conflicts []BrowserMergeConflict
+	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if e := transferCheckpoint(ctx); e != nil {
+			return e
+		}
+		if unsafeEntry(path, d) {
+			return errors.New("源资源含链接或受保护内容，停止合并")
+		}
+		rel, e := filepath.Rel(src, path)
+		if e != nil {
+			return e
+		}
+		out := filepath.Join(dst, rel)
+		if rel != "." && pathContains(src, out) {
+			return errors.New("合并目标会写入源目录内部，请先把处理结果移到原目录外")
+		}
+		st, e := os.Lstat(out)
+		if os.IsNotExist(e) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if !BrowserReadableChild(out) || (!st.IsDir() && !st.Mode().IsRegular()) {
+			return errors.New("目标是链接，不能合并或替换")
+		}
+		if !d.IsDir() && !d.Type().IsRegular() {
+			return errors.New("不能合并设备或特殊文件")
+		}
+		if _, e = safePath(path); e != nil {
+			return e
+		}
+		if _, e = safePath(out); e != nil {
+			return e
+		}
+		inRef, e := CaptureBrowserItem(path)
+		if e != nil {
+			return e
+		}
+		outRef, e := CaptureBrowserItem(out)
+		if e != nil {
+			return e
+		}
+		same := sameExtractPath(path, out) || sameFileIdentity(inRef.id, outRef.id)
+		if d.IsDir() && st.IsDir() && !same {
+			return nil
+		}
+		if len(conflicts) >= limit {
+			return errors.New("同名项目过多，请分批处理")
+		}
+		conflicts = append(conflicts, BrowserMergeConflict{
+			Rel: filepath.ToSlash(rel), Dir: d.IsDir(), ExistingDir: st.IsDir(), Same: same,
+			Size: inRef.size, ExistingSize: outRef.size, Modified: inRef.modified, ExistingModified: outRef.modified,
+			source: inRef, existing: outRef,
+		})
+		if d.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return conflicts, nil
+}
+
+// BrowserMergePlanned permits only the specific collisions approved by the
+// caller. An empty decision list allows a directory union, never overwrite.
+func BrowserMergePlanned(ctx context.Context, source, target string, move bool, decisions []BrowserMergeDecision, progress func(int64, int64)) (BrowserTransferResult, error) {
+	if err := transferCheckpoint(ctx); err != nil {
+		return BrowserTransferResult{}, err
+	}
+	plan := make(map[string]BrowserMergeDecision, len(decisions))
+	policy := "overwrite"
+	var expected *BrowserItemRef
+	for _, decision := range decisions {
+		c := decision.Conflict
+		if _, duplicate := plan[c.Rel]; duplicate || c.source == nil || c.existing == nil {
+			return BrowserTransferResult{}, errMergeChanged
+		}
+		switch decision.Policy {
+		case "skip", "rename":
+		case "overwrite":
+			if sameFileIdentity(c.source.id, c.existing.id) {
+				return BrowserTransferResult{}, errors.New("目标不能是源目录或位于源目录内部")
+			}
+			if c.Dir || c.ExistingDir {
+				return BrowserTransferResult{}, errors.New("同名文件与文件夹类型不同，请选择保留两份")
+			}
+		default:
+			return BrowserTransferResult{}, errors.New("请选择同名文件处理方式")
+		}
+		if c.Rel == "." {
+			if len(decisions) != 1 || c.source.Check(source) != nil || c.existing.Check(target) != nil {
+				return BrowserTransferResult{}, errMergeChanged
+			}
+			policy, expected = decision.Policy, c.existing
+			if policy == "skip" {
+				if report := moveReport(ctx); report != nil {
+					report.Skipped = append(report.Skipped, c.source.path)
+				}
+				return BrowserTransferResult{Skipped: 1}, nil
+			}
+		}
+		plan[c.Rel] = decision
+	}
+	return browserMerge(ctx, source, target, move, policy, expected, plan, progress)
+}
+
 // Explicit conflict handling is separate from ordinary no-overwrite copying.
 // Replaced originals are retained in a sibling backup directory. A move only
 // removes each verified source file, and removes source folders if empty.
 func BrowserMerge(ctx context.Context, source, target string, move bool, policy string, progress func(int64, int64)) (BrowserTransferResult, error) {
-	return browserMerge(ctx, source, target, move, policy, nil, progress)
+	return browserMerge(ctx, source, target, move, policy, nil, nil, progress)
 }
 
 // BrowserMergeChecked pins the item displayed by the conflict dialog.
 func BrowserMergeChecked(ctx context.Context, source, target string, move bool, expected *BrowserItemRef, progress func(int64, int64)) (BrowserTransferResult, error) {
-	return browserMerge(ctx, source, target, move, "overwrite", expected, progress)
+	return browserMerge(ctx, source, target, move, "overwrite", expected, nil, progress)
 }
-func browserMerge(ctx context.Context, source, target string, move bool, policy string, expected *BrowserItemRef, progress func(int64, int64)) (BrowserTransferResult, error) {
+
+// For a renamed child, reserve the original names of every incoming sibling.
+// Otherwise keeping "a.txt" could consume the destination of "a (2).txt".
+func mergeAlternateName(ctx context.Context, dst string, dir bool, siblings string, reserved func(string) bool) (string, error) {
+	base, extension := filepath.Base(dst), ""
+	if !dir {
+		extension = filepath.Ext(base)
+		base = base[:len(base)-len(extension)]
+	}
+	for i := 2; i < 10000; i++ {
+		if err := transferCheckpoint(ctx); err != nil {
+			return "", err
+		}
+		name := fmt.Sprintf("%s (%d)%s", base, i, extension)
+		if reserved != nil && reserved(name) {
+			continue
+		}
+		candidate := filepath.Join(filepath.Dir(dst), name)
+		if _, err := os.Lstat(candidate); !os.IsNotExist(err) {
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		if siblings != "" {
+			if _, err := os.Lstat(filepath.Join(siblings, name)); !os.IsNotExist(err) {
+				if err != nil {
+					return "", err
+				}
+				continue
+			}
+		}
+		return candidate, nil
+	}
+	return "", errors.New("无法分配新的名称")
+}
+
+type mergeEntry struct {
+	copySnapshot
+	out      string
+	existing *BrowserItemRef
+}
+
+// Resolve every decision during the source walk, before the first write.
+// Destination names come only from the walk and internally allocated names.
+func (item *mergeEntry) prepare(ctx context.Context, in string, plan map[string]BrowserMergeDecision) (bool, error) {
+	rel := filepath.ToSlash(item.rel)
+	decision, chosen := plan[rel]
+	st, err := os.Lstat(item.out)
+	if os.IsNotExist(err) && !chosen {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err = safePath(item.out); err != nil {
+		return false, err
+	}
+	if !chosen {
+		if !item.info.IsDir() || !st.IsDir() {
+			return false, errMergeChanged
+		}
+		item.existing, err = CaptureBrowserItem(item.out)
+		if err == nil && sameFileIdentity(item.identity, item.existing.id) {
+			return false, errMergeChanged
+		}
+		return false, err
+	}
+	delete(plan, rel)
+	c := decision.Conflict
+	if item.info.IsDir() != c.Dir || st.IsDir() != c.ExistingDir || !sameFileIdentity(item.identity, c.source.id) ||
+		c.source.Check(in) != nil || c.existing.Check(item.out) != nil {
+		return false, errMergeChanged
+	}
+	switch decision.Policy {
+	case "skip":
+		return true, nil
+	case "rename":
+		item.out, err = mergeAlternateName(ctx, item.out, item.info.IsDir(), filepath.Dir(in), nil)
+	case "overwrite":
+		item.existing = c.existing
+	}
+	return false, err
+}
+
+func browserMerge(ctx context.Context, source, target string, move bool, policy string, expected *BrowserItemRef, plan map[string]BrowserMergeDecision, progress func(int64, int64)) (BrowserTransferResult, error) {
 	result := BrowserTransferResult{}
+	if progress == nil {
+		progress = func(int64, int64) {}
+	}
 	if policy != "overwrite" && policy != "skip" && policy != "rename" {
 		return result, errors.New("请选择同名文件处理方式")
 	}
@@ -63,6 +302,9 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 	}
 	targetInfo, err := os.Lstat(dst)
 	if os.IsNotExist(err) {
+		if len(plan) > 0 {
+			return result, errMergeChanged
+		}
 		if expected != nil {
 			return result, err
 		}
@@ -74,19 +316,29 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		return result, err
 	}
 	if policy == "rename" {
-		base, extension := filepath.Base(dst), ""
-		if !sourceInfo.IsDir() {
-			extension = filepath.Ext(base)
-			base = base[:len(base)-len(extension)]
+		reserved := plan["."].Conflict.ReservedName
+		siblings := ""
+		if plan != nil && reserved == nil {
+			// A caller without a batch index may transfer the source's
+			// siblings next. Keep their original names available.
+			siblings = filepath.Dir(src)
 		}
-		for i := 2; i < 10000; i++ {
-			candidate := filepath.Join(filepath.Dir(dst), fmt.Sprintf("%s (%d)%s", base, i, extension))
-			if _, err = os.Lstat(candidate); os.IsNotExist(err) {
-				result.Target = candidate
-				return result, BrowserCopy(ctx, src, candidate, move, progress)
+		candidate, e := mergeAlternateName(ctx, dst, sourceInfo.IsDir(), siblings, reserved)
+		if e != nil {
+			return result, e
+		}
+		// Never hold the edit lock over the pause checkpoints in the
+		// name search. Recheck and reserve the chosen sibling together.
+		result.Target, e = reserveBrowserPath(ctx, func() (string, error) {
+			if _, err := os.Lstat(candidate); !os.IsNotExist(err) {
+				return "", errMergeChanged
 			}
+			return candidate, nil
+		})
+		if e != nil {
+			return result, e
 		}
-		return result, errors.New("无法分配新的名称")
+		return result, BrowserCopy(ctx, src, candidate, move, progress)
 	}
 	if !BrowserReadableChild(dst) || targetInfo.Mode()&os.ModeSymlink != 0 {
 		return result, errors.New("目标是链接，不能合并或替换")
@@ -113,7 +365,11 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			retained[dir] = true
 		}
 	}
-	var items []copySnapshot
+	var items []mergeEntry
+	var outputs map[string]string
+	if plan != nil {
+		outputs = make(map[string]string)
+	}
 	var total int64
 	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -128,7 +384,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		if _, err := safePath(path); err != nil {
 			return err
 		}
-		info, err := d.Info()
+		info, err := copyEntryInfo(path, d)
 		if err != nil {
 			return err
 		}
@@ -139,10 +395,16 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(src, path)
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
 		out := dst
 		if rel != "." {
 			out = filepath.Join(dst, rel)
+			if plan != nil {
+				out = filepath.Join(outputs[filepath.Dir(rel)], filepath.Base(rel))
+			}
 		}
 		if pathContains(src, out) {
 			return errors.New("合并目标会写入源目录内部，请先把处理结果移到原目录外")
@@ -158,18 +420,66 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 				return nil
 			}
 		}
-		items = append(items, copySnapshot{rel: rel, info: info, identity: identity})
+		entry := mergeEntry{copySnapshot: copySnapshot{rel: rel, info: info, identity: identity}, out: out}
+		if plan != nil {
+			skipped, e := entry.prepare(ctx, path, plan)
+			if e != nil {
+				return e
+			}
+			if skipped {
+				skip(rel)
+				if info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if entry.out != out && pathContains(src, entry.out) {
+				return errors.New("合并目标会写入源目录内部，请先把处理结果移到原目录外")
+			}
+			if info.IsDir() {
+				outputs[rel] = entry.out
+			}
+		}
+		if info.IsDir() {
+			if err := checkMergeDirectoryStreams(path, identity); err != nil {
+				return err
+			}
+		}
+		items = append(items, entry)
 		if info.Mode().IsRegular() {
 			total += info.Size()
 		}
 		return nil
 	})
+	if err == nil && len(plan) != 0 {
+		err = errMergeChanged
+	}
 	if err != nil {
+		if move {
+			recordCopyFailure(ctx, src, err)
+		}
 		return result, err
 	}
 	// Pin existing destination directories. Recheck their identities before
 	// every publication so a replaced directory cannot redirect later writes.
 	directories := map[string]fileIdentity{}
+	checkParents := func(out string) error {
+		if _, err := safePath(out); err != nil {
+			return err
+		}
+		for dir := filepath.Dir(out); pathContains(dst, dir); dir = filepath.Dir(dir) {
+			if id, ok := directories[dir]; ok {
+				current, e := snapshotFileIdentity(dir)
+				if e != nil || !sameFileIdentity(current, id) {
+					return errors.New("目标目录已变化，停止合并")
+				}
+			}
+			if sameExtractPath(dir, dst) {
+				break
+			}
+		}
+		return nil
+	}
 	var done int64
 	progress(0, total)
 	var cleanupBuffer []byte
@@ -181,6 +491,9 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 	next := 0
 	if report := moveReport(ctx); report != nil {
 		defer func() {
+			if move && next < len(items) {
+				recordMoveFailure(ctx, filepath.Join(src, items[next].rel), "merge", items[next].info.IsDir())
+			}
 			for _, item := range items[next:] {
 				if !item.info.IsDir() {
 					report.Pending = append(report.Pending, filepath.Join(src, item.rel))
@@ -193,34 +506,32 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		if err = transferCheckpoint(ctx); err != nil {
 			return result, err
 		}
-		in, out := src, dst
+		in, out := src, item.out
 		if item.rel != "." {
 			in = filepath.Join(src, item.rel)
-			out = filepath.Join(dst, item.rel)
 		}
-		if _, err = safePath(out); err != nil {
+		if err = checkParents(out); err != nil {
 			return result, err
 		}
-		for dir := filepath.Dir(out); pathContains(dst, dir); dir = filepath.Dir(dir) {
-			if id, ok := directories[dir]; ok {
-				current, e := snapshotFileIdentity(dir)
-				if e != nil || !sameFileIdentity(current, id) {
-					return result, errors.New("目标目录已变化，停止合并")
+		if item.info.IsDir() {
+			if plan != nil {
+				current, e := snapshotFileIdentity(in)
+				if e != nil || !sameFileIdentity(current, item.identity) || !BrowserReadableChild(in) {
+					return result, errMergeChanged
 				}
 			}
-			if sameExtractPath(dir, dst) {
-				break
-			}
-		}
-		if item.info.IsDir() {
 			if item.rel == "." && expected != nil {
 				if err = expected.Check(out); err != nil {
 					return result, err
 				}
 			}
-			if err = os.Mkdir(out, item.info.Mode().Perm()); err == nil {
+			if item.existing != nil {
+				if err = item.existing.CheckReadMetadata(out); err != nil {
+					return result, err
+				}
+			} else if err = os.Mkdir(out, item.info.Mode().Perm()); err == nil {
 				result.Changes = append(result.Changes, BrowserTransferChange{Target: out, CreatedDir: true})
-			} else if !os.IsExist(err) {
+			} else if plan != nil || !os.IsExist(err) {
 				return result, err
 			}
 			st, e := os.Lstat(out)
@@ -231,6 +542,9 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			if err != nil {
 				return result, err
 			}
+			if item.existing != nil && !sameFileIdentity(item.existing.id, directories[out]) {
+				return result, errMergeChanged
+			}
 			continue
 		}
 		current, e := os.Stat(in)
@@ -239,9 +553,17 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			return result, errors.New("源文件已变化，停止合并")
 		}
 		var existing *BrowserItemRef
-		if _, e = os.Lstat(out); e == nil {
-			st, e := os.Lstat(out)
-			if e != nil || !st.Mode().IsRegular() || !BrowserReadableChild(out) {
+		if plan != nil {
+			existing = item.existing
+			if existing != nil {
+				if e = existing.Check(out); e != nil {
+					return result, e
+				}
+			} else if _, e = os.Lstat(out); !os.IsNotExist(e) {
+				return result, errMergeChanged
+			}
+		} else if st, e := os.Lstat(out); e == nil {
+			if !st.Mode().IsRegular() || !BrowserReadableChild(out) {
 				return result, errors.New("同名目标不是普通文件，请选择保留两份")
 			}
 			if policy == "skip" {
@@ -264,7 +586,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		}
 		// Copy and hash-verify first. No existing destination is touched until
 		// the replacement is ready, and no source is removed before publication.
-		stage, e := os.MkdirTemp(filepath.Dir(out), ".toolbox-merge-")
+		stage, e := browserStageDir(ctx, filepath.Dir(out), ".toolbox-merge-")
 		if e != nil {
 			return result, e
 		}
@@ -284,10 +606,10 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		backup := ""
 		if existing != nil {
 			if err = existing.Check(out); err == nil {
-				_, err = safePath(out)
+				err = checkParents(out)
 			}
 			if err == nil && result.Backup == "" {
-				result.Backup, err = os.MkdirTemp(filepath.Dir(dst), ".toolbox-replaced-")
+				result.Backup, err = browserStageDir(ctx, filepath.Dir(dst), ".toolbox-replaced-")
 			}
 			if err == nil {
 				backup = filepath.Join(result.Backup, item.rel)
@@ -304,7 +626,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			err = ctx.Err()
 		}
 		if err == nil {
-			_, err = safePath(out)
+			err = checkParents(out)
 		}
 		if err == nil {
 			err = browserMoveNoReplace(staged, out)
@@ -323,7 +645,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		done += item.info.Size()
 		progress(done, total)
 		if move {
-			if err = removeMovedEntry(ctx, in, out, item, cleanupBuffer); err != nil {
+			if err = removeMovedEntry(ctx, in, out, item.copySnapshot, cleanupBuffer); err != nil {
 				// The published but unconfirmed file must not be moved back
 				// over its source, nor its parent removed during partial undo.
 				kept := result.Changes[:0]
@@ -349,9 +671,9 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			if item.rel != "." {
 				p = filepath.Join(src, item.rel)
 			}
-			out := filepath.Join(dst, item.rel)
+			out := item.out
 			item.proof = &moveProof{targetID: directories[out]}
-			if err := removeMovedEntry(ctx, p, out, item, nil); err != nil {
+			if err := removeMovedEntry(ctx, p, out, item.copySnapshot, nil); err != nil {
 				recordMovePending(ctx, p, out)
 				return result, fmt.Errorf("副本已保存，源文件未全部移除，请核对：%w", err)
 			}
@@ -371,5 +693,5 @@ func BrowserRemoveEmptyDirectory(path string, ref *BrowserItemRef) error {
 	if err != nil || !info.IsDir() || ref == nil || ref.CheckReadMetadata(p) != nil {
 		return errors.New("目录已变化")
 	}
-	return os.Remove(p)
+	return removeEmptyBrowserDir(p, ref.id)
 }

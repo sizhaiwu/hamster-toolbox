@@ -273,6 +273,21 @@ func convertWithVideo(ctx context.Context, c Config, it Item, video *videoSessio
 	}
 	return publishContext(ctx, tmp, it.Target)
 }
+
+// OnlyMetadataShortcuts reports a no-op scan, not a blocked operation.
+// Any real conflict or actionable file must go through normal validation.
+func OnlyMetadataShortcuts(p *Plan) bool {
+	if p == nil || p.Config.Tool != "exif" || len(p.Items) == 0 {
+		return false
+	}
+	for _, it := range p.Items {
+		if it.Conflict != metadataShortcutReason || it.Target != "" {
+			return false
+		}
+	}
+	return true
+}
+
 func CheckReady(p *Plan) error {
 	if p == nil {
 		return errors.New("请先预览")

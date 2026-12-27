@@ -220,6 +220,7 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		items := []map[string]any{}
+		refs := make([]pendingBrowserReference, 0, len(req.Paths))
 		for _, input := range req.Paths {
 			p, _, e := s.browser.resolve(r, true, false, input)
 			if e != nil {
@@ -237,14 +238,10 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			version := randomID()
-			s.browser.mu.Lock()
-			if len(s.browser.references) >= 8192 {
-				s.browser.references = map[string]browserReference{}
-			}
-			s.browser.references[version] = browserReference{ref, time.Now()}
-			s.browser.mu.Unlock()
+			refs = append(refs, pendingBrowserReference{version, ref})
 			items = append(items, map[string]any{"Name": st.Name(), "Path": p, "Dir": st.IsDir(), "Version": version})
 		}
+		s.browser.publishBrowserReferences(refs)
 		send(w, items)
 		return
 	case "file-drag-paths":

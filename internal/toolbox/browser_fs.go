@@ -27,10 +27,16 @@ type BrowserItemRef struct {
 	id       fileIdentity
 	size     int64
 	modified time.Time
+	// ReadDir on local NTFS and Stat on an open directory handle pin file
+	// IDs. Never substitute the path-based Stat result for this identity.
+	listed os.FileInfo
 }
 
 // SnapshotPath is a cache key, not authorization to open an item.
 func (ref *BrowserItemRef) SnapshotPath() string { return ref.path }
+
+// SnapshotModified reports the timestamp read directly from the referenced item.
+func (ref *BrowserItemRef) SnapshotModified() time.Time { return ref.modified }
 
 func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 	p, e := resolveNonLinkPath(path)
@@ -45,8 +51,29 @@ func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &BrowserItemRef{p, id, st.Size(), st.ModTime()}, nil
+	return &BrowserItemRef{path: p, id: id, size: st.Size(), modified: st.ModTime()}, nil
 }
+
+// CaptureListedBrowserItem accepts only ordinary direct children enumerated
+// by a verified directory handle with file IDs. Refresh attributes separately:
+// a Windows directory index can have a stale last-write time. Resolve and
+// verify the physical path again when the caller actually uses the reference.
+func CaptureListedBrowserItem(path string, listed os.FileInfo) (*BrowserItemRef, error) {
+	if listed == nil {
+		return CaptureBrowserItem(path)
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	// Request the ID now even if the OS defers loading it. Resolving it for
+	// the first time at mutation would let a same-name replacement through.
+	if st.Mode().Type() != listed.Mode().Type() || !os.SameFile(listed, listed) {
+		return nil, errors.New("文件已变化，请刷新后重新选择")
+	}
+	return &BrowserItemRef{path: path, listed: listed, size: st.Size(), modified: st.ModTime()}, nil
+}
+
 func (ref *BrowserItemRef) Check(path string) error {
 	return ref.check(path, false)
 }
@@ -66,9 +93,18 @@ func (ref *BrowserItemRef) check(path string, allowDirChanges bool) error {
 	if e != nil {
 		return e
 	}
-	id, e := snapshotFileIdentity(p)
 	changed := st.Size() != ref.size || !st.ModTime().Equal(ref.modified)
-	if e != nil || !sameFileIdentity(id, ref.id) || (changed && !(allowDirChanges && st.IsDir())) {
+	if changed && !(allowDirChanges && st.IsDir()) {
+		return errors.New("文件已变化，请刷新后重新选择")
+	}
+	if ref.listed != nil {
+		if !os.SameFile(ref.listed, st) {
+			return errors.New("文件已变化，请刷新后重新选择")
+		}
+		return nil
+	}
+	id, e := snapshotFileIdentity(p)
+	if e != nil || !sameFileIdentity(id, ref.id) {
 		return errors.New("文件已变化，请刷新后重新选择")
 	}
 	return nil
@@ -189,11 +225,18 @@ func BrowserUpload(ctx context.Context, path string, input io.Reader) error {
 		return errors.New("目标已存在或不可访问，不会覆盖")
 	}
 	parent := filepath.Dir(p)
-	f, e := os.CreateTemp(parent, ".toolbox-upload-*")
+	var f *os.File
+	tmp, e := reserveBrowserPath(ctx, func() (string, error) {
+		var err error
+		f, err = os.CreateTemp(parent, ".toolbox-upload-*")
+		if err != nil {
+			return "", err
+		}
+		return f.Name(), nil
+	})
 	if e != nil {
 		return e
 	}
-	tmp := f.Name()
 	defer os.Remove(tmp)
 	if actual, e := browserHandlePath(f); e != nil || !sameExtractPath(actual, tmp) {
 		f.Close()

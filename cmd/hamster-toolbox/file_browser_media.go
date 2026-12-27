@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/list"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,9 +20,9 @@ import (
 )
 
 type browserCacheEntry[T any] struct {
-	Value T
-	Bytes int
-	Used  uint64
+	Value   T
+	Bytes   int
+	recency *list.Element
 }
 
 func browserVideoMIME(name string) string {
@@ -59,7 +60,7 @@ type browserMediaCache[T any] struct {
 	mu                  sync.Mutex
 	items               map[string]browserCacheEntry[T]
 	bytes, limit, count int
-	clock               uint64
+	recency             list.List
 }
 
 func newBrowserMediaCache[T any](count, limit int) *browserMediaCache[T] {
@@ -69,6 +70,7 @@ func (c *browserMediaCache[T]) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.items = map[string]browserCacheEntry[T]{}
+	c.recency.Init()
 	c.bytes = 0
 }
 func (c *browserMediaCache[T]) get(key string) (T, bool) {
@@ -76,9 +78,7 @@ func (c *browserMediaCache[T]) get(key string) (T, bool) {
 	defer c.mu.Unlock()
 	item, ok := c.items[key]
 	if ok {
-		c.clock++
-		item.Used = c.clock
-		c.items[key] = item
+		c.recency.MoveToFront(item.recency)
 	}
 	return item.Value, ok
 }
@@ -90,27 +90,23 @@ func (c *browserMediaCache[T]) put(key string, value T, size int) {
 	}
 	if old, ok := c.items[key]; ok {
 		c.bytes -= old.Bytes
+		c.recency.Remove(old.recency)
 		delete(c.items, key)
 	}
 	for len(c.items) >= c.count || c.bytes+size > c.limit {
-		var oldest string
-		var age uint64 = math.MaxUint64
-		for k, item := range c.items {
-			if item.Used < age {
-				oldest, age = k, item.Used
-			}
-		}
+		oldest := c.recency.Remove(c.recency.Back()).(string)
 		c.bytes -= c.items[oldest].Bytes
 		delete(c.items, oldest)
 	}
-	c.clock++
-	c.items[key] = browserCacheEntry[T]{value, size, c.clock}
+	c.items[key] = browserCacheEntry[T]{value, size, c.recency.PushFront(key)}
 	c.bytes += size
 }
 
 type browserMediaState struct {
+	thumbnailJobs                     browserThumbnailJobs
+	thumbnailSettings                 browserThumbnailSettings
 	probeSlots, playSlots, imageSlots chan struct{}
-	hoverSlots                        chan struct{}
+	hoverSlots, photoSlots            chan struct{}
 	info                              *browserMediaCache[toolbox.BrowserMediaInfo]
 	thumbnails, images                *browserMediaCache[[]byte]
 	hover                             *browserMediaCache[[]byte]
@@ -121,8 +117,9 @@ func (b *fileBrowser) mediaState() *browserMediaState {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.media == nil {
-		b.media = &browserMediaState{probeSlots: make(chan struct{}, 2), playSlots: make(chan struct{}, 2), imageSlots: make(chan struct{}, 2), info: newBrowserMediaCache[toolbox.BrowserMediaInfo](1024, 1024), thumbnails: newBrowserMediaCache[[]byte](128, 16<<20), images: newBrowserMediaCache[[]byte](12, 32<<20)}
+		b.media = &browserMediaState{probeSlots: make(chan struct{}, 2), playSlots: make(chan struct{}, 2), imageSlots: make(chan struct{}, 2), info: newBrowserMediaCache[toolbox.BrowserMediaInfo](1024, 1024), thumbnails: newBrowserMediaCache[[]byte](4096, 16<<20), images: newBrowserMediaCache[[]byte](12, 32<<20)}
 		b.media.hoverSlots = make(chan struct{}, 1)
+		b.media.photoSlots = make(chan struct{}, 2)
 		b.media.hover = newBrowserMediaCache[[]byte](24, 16<<20)
 		b.media.hls = newBrowserMediaCache[[]byte](48, 24<<20)
 	}
@@ -132,13 +129,9 @@ func browserMediaKey(f *os.File, st os.FileInfo) string {
 	return fmt.Sprintf("%s\x00%d\x00%d", f.Name(), st.Size(), st.ModTime().UnixNano())
 }
 func (b *fileBrowser) browserProbeProgram() string {
-	if p, err := (&server{dataDir: b.dataDir}).loadPreferences(); err == nil {
-		for _, key := range []string{"thumbnail", "video", "exif", "describe"} {
-			if program := p.Workspaces[key].FFprobe; program != "" {
-				if found, err := exec.LookPath(program); err == nil {
-					return found
-				}
-			}
+	for _, program := range b.thumbnailConfig().probe {
+		if found, err := exec.LookPath(program); err == nil {
+			return found
 		}
 	}
 	return toolbox.DefaultConfig().FFprobe

@@ -53,8 +53,12 @@ async function pollQuickExtract(ctx){
  if(!quickExtractCurrent(ctx)||ctx.polling)return;ctx.polling=true;
  try{
   const state=await quickExtractAPI('state',{Summary:true},ctx.controller.signal);if(!quickExtractCurrent(ctx))return;
-  if(state.TaskID!==ctx.taskID){ctx.status='changed';ctx.planID='';setExplorerCopy($('quickExtractError'),'解压任务已在其他页面更新，请重新扫描。');return}
+  if(state.TaskID!==ctx.taskID){explorerOperations.finish(ctx.operationRow,{failed:true,done:0});ctx.status='changed';ctx.planID='';setExplorerCopy($('quickExtractError'),'解压任务已在其他页面更新，请重新扫描。');return}
   ctx.status=state.Status;const operation=state.Operation,progress=$('quickExtractProgress');progress.hidden=!['scanning','running'].includes(state.Status);
+  if(state.Status==='running'){
+    if(!ctx.operationRow||ctx.operationRow.result)ctx.operationRow=explorerOperations.begin('解压',ctx.item.Name);
+    explorerOperations.update(ctx.operationRow,0,operation?.PercentKnown?operation.Percent:0);
+  }
   const phase=({extract:'正在解压',validate:'检查解压结果',publish:'写入输出文件',cleanup:'清理原压缩包',complete:'本包处理完成'})[operation?.Phase]||'正在解压';
   if(operation?.PercentKnown&&Number.isFinite(operation.Percent)){progress.value=Math.max(0,Math.min(100,operation.Percent));setExplorerCopy($('quickExtractStatus'),operation.FilesDone?'{phase} · {percent}% · {count} 个文件':'{phase} · {percent}%',{phase:()=>explorerText(phase),percent:Math.round(operation.Percent),count:operation.FilesDone})}
   else{progress.removeAttribute('value');setExplorerCopy($('quickExtractStatus'),state.Status==='scanning'?'正在扫描压缩包…':state.Status==='running'?'{phase}，请稍候…':state.Status==='ready'?'预览就绪，请核对后点击“开始解压”。':'',{phase:()=>explorerText(phase)})}
@@ -68,12 +72,13 @@ async function pollQuickExtract(ctx){
   }
   if(['finished','cancelled','error'].includes(state.Status)){
    ctx.planID='';progress.hidden=true;const result=state.Result||{};
+   explorerOperations.finish(ctx.operationRow,{done:result.Success||0,failed:!!(result.Failed||state.Error||state.Status==='error'),cancelled:state.Status==='cancelled',skipped:result.Skipped});
    const summary='{status} · 成功 {done} · 跳过 {skipped} · 失败 {failed}',counts={status:()=>explorerText(state.Status==='cancelled'?'已停止':state.Status==='error'?'解压失败':'任务完成'),done:result.Success||0,skipped:result.Skipped||0,failed:result.Failed||0};setExplorerCopy($('quickExtractStatus'),summary,counts);
    if(state.Error)setExplorerCopy($('quickExtractError'),state.Error);
    $('quickExtractOpenOutput').hidden=!(ctx.target&&(result.Success||result.Skipped));
-   if(!ctx.notified){ctx.notified=true;if(sameBrowserPath(path,ctx.parent)&&root===ctx.root)await navigate(path,{remember:false,page:offset,force:true});if(!$('quickExtractDialog').open)say(summary,Boolean(result.Failed||state.Error),false,counts);}
+   if(!ctx.notified){ctx.notified=true;if(sameBrowserPath(path,ctx.parent)&&root===ctx.root)await navigate(path,{remember:false,page:offset,force:true,reuseFolderSizes:true});if(!$('quickExtractDialog').open)say(summary,Boolean(result.Failed||state.Error),false,counts);}
   }
- }catch(e){if(quickExtractCurrent(ctx)&&e.name!=='AbortError'){if(e.status===401||e.status===403){ctx.status='expired';ctx.planID=''}setExplorerCopy($('quickExtractError'),'状态读取失败：{error}；已开始的任务会继续运行，可稍后重试或在任务历史查看。',{error:()=>explorerText(e.message)})}}
+ }catch(e){if(quickExtractCurrent(ctx)&&e.name!=='AbortError'){if(e.status===401||e.status===403){ctx.status='expired';ctx.planID='';explorerOperations.finish(ctx.operationRow,{done:0,failed:true})}setExplorerCopy($('quickExtractError'),'状态读取失败：{error}；已开始的任务会继续运行，可稍后重试或在任务历史查看。',{error:()=>explorerText(e.message)})}}
  finally{ctx.polling=false;if(quickExtractCurrent(ctx)){updateQuickExtractControls();scheduleQuickExtract(ctx)}}
 }
 async function scanQuickExtract(){
@@ -104,13 +109,13 @@ function initializeQuickExtraction(){
   ctx.request=true;updateQuickExtractControls();try{const saved=await quickExtractAPI('password-get',{ID:id},ctx.controller.signal);if(quickExtractCurrent(ctx)&&revision===ctx.secretRevision&&$('quickExtractDialog').open){$('quickExtractPassword').value=saved.Password||'';setQuickExtractSecret(false)}}catch(e){if(quickExtractCurrent(ctx))setExplorerCopy($('quickExtractError'),e.message)}finally{if(quickExtractCurrent(ctx)){ctx.request=false;updateQuickExtractControls()}}
  };
  $('quickExtractScan').onclick=scanQuickExtract;
- $('quickExtractRun').onclick=async()=>{const ctx=quickExtract;if(!ctx?.planID||quickExtractLocked())return;ctx.request=true;updateQuickExtractControls();setExplorerCopy($('quickExtractError'),'');try{await quickExtractAPI('execute',{PlanID:ctx.planID},ctx.controller.signal);if(quickExtractCurrent(ctx)){ctx.status='running';ctx.planID='';await pollQuickExtract(ctx)}}catch(e){if(quickExtractCurrent(ctx))setExplorerCopy($('quickExtractError'),e.message)}finally{if(quickExtractCurrent(ctx)){ctx.request=false;updateQuickExtractControls()}}};
+ $('quickExtractRun').onclick=async()=>{const ctx=quickExtract;if(!ctx?.planID||quickExtractLocked())return;ctx.request=true;updateQuickExtractControls();setExplorerCopy($('quickExtractError'),'');try{await quickExtractAPI('execute',{PlanID:ctx.planID},ctx.controller.signal);if(quickExtractCurrent(ctx)){ctx.status='running';ctx.planID='';ctx.operationRow=explorerOperations.begin('解压',ctx.item.Name);await pollQuickExtract(ctx)}}catch(e){if(quickExtractCurrent(ctx))setExplorerCopy($('quickExtractError'),e.message)}finally{if(quickExtractCurrent(ctx)){ctx.request=false;updateQuickExtractControls()}}};
  $('quickExtractCancel').onclick=async()=>{const ctx=quickExtract;if(!ctx?.taskID||ctx.request)return;ctx.request=true;updateQuickExtractControls();try{await quickExtractAPI('cancel',{TaskID:ctx.taskID},ctx.controller.signal);if(quickExtractCurrent(ctx))await pollQuickExtract(ctx)}catch(e){if(quickExtractCurrent(ctx))setExplorerCopy($('quickExtractError'),e.message)}finally{if(quickExtractCurrent(ctx)){ctx.request=false;updateQuickExtractControls()}}};
  $('quickExtractOpenOutput').onclick=()=>{const ctx=quickExtract;if(!ctx?.target)return;$('quickExtractDialog').close();navigate(ctx.target,{remember:true})};
  $('quickExtractAdvanced').onclick=()=>{if(quickExtract?.item)openFullArchiveExtraction(quickExtract.item)};
  window.addEventListener('pagehide',()=>{if(quickExtract){clearTimeout(quickExtract.timer);quickExtract.controller.abort()}});
 }
-function canPreviewPage(step){return step<0?offset>0:offset+rows.length<total}
+function canPreviewPage(step){return !showAll&&(step<0?offset>0:offset+rows.length<total)}
 async function previewBeyondPage(step){
  if(previewPageBusy||!canPreviewPage(step))return;
  const item=rows[previewIndex],kind=item?.Kind;if(!kind)return;
@@ -122,7 +127,7 @@ async function previewBeyondPage(step){
    if(controller.signal.aborted||id!==previewRequest||root!==currentRoot||path!==currentPath)return;
    const candidates=data.Entries||[];let index=step>0?candidates.findIndex(x=>!x.Dir&&x.Kind===kind):candidates.findLastIndex(x=>!x.Dir&&x.Kind===kind);
    if(index<0)continue;
-   rows=candidates;total=data.Total;offset=data.Offset??next;selection.clear();render();rememberTab();persistTabs();$('page').textContent=Math.floor(offset/pageSize)+1+' / '+Math.ceil(total/pageSize);$('previous').disabled=offset===0;$('next').disabled=offset+rows.length>=total;
+   rows=candidates;total=data.Total;offset=data.Offset??next;selection.clear();render();rememberTab();persistTabs();syncExplorerPagination();
    previewPagingAbort=null;await preview(index);return;
   }
   viewerNotice(step>0?'已经是最后一个{kind}。':'已经是第一个{kind}。',{kind:()=>explorerText(kind==='video'?'视频':kind==='image'?'图片':'同类文件')});
@@ -153,11 +158,42 @@ function openFullArchiveExtraction(item){
  window.open(url.href,'_blank','noopener');
 }
 function canPasteResources(target=path){return Boolean(resourceClipboard?.items.length&&resourceClipboard.root===root&&writable()&&(target||!local&&root)&&!loading&&!mutating)}
+let markedCut=null;
+function syncCutMarks(clip){
+ // A cut belongs to the source paths across tabs and reloads, independent of
+ // the current selection. A partial move replaces the clipboard with leftovers.
+ const source=clip?.action==='move'&&clip.root===root?clip:null;
+ if(!source&&!markedCut)return;
+ if(markedCut?.source!==source)markedCut=source?{source,paths:new Set(source.items.map(item=>explorerDragPath(item.Path)))}:null;
+ for(const row of selectionCards){
+   const cut=Boolean(markedCut?.paths.has(row.cutPath??=explorerDragPath(row.path)));
+   if(cut===Boolean(row.cutMark))continue;
+   row.card.classList.toggle('clipboard-cut',cut);
+   if(cut){
+     const mark=document.createElement('span');
+     mark.className='entry-cut-mark';mark.append(controlIcon('cut'));
+     row.open.querySelector('.entry-icon').append(mark);row.cutMark=mark;
+     row.open.setAttribute('aria-describedby','clipboardStatus');
+   }else{
+     row.cutMark.remove();row.cutMark=null;
+     row.open.removeAttribute('aria-describedby');
+   }
+ }
+}
+function cancelPendingCut(){
+ const clip=resourceClipboard;
+ if(clip?.action!=='move'||localTransferUses(clip)||window.explorerPanes?.other('using',clip))return false;
+ resourceClipboard=null;
+ window.explorerPanes?.notify('clipboard',null);
+ if(clip.notice===noticeRevision)say('');
+ return true;
+}
 function syncResourceClipboard(){
  const items=selected(),stable=items.length>0&&items.every(item=>item.Version&&item.Kind!=='drive'),ready=!loading&&!mutating;
  $('copy').hidden=$('cut').hidden=!items.length;$('copy').disabled=$('cut').disabled=!stable||!ready||!writable();
  $('paste').disabled=!canPasteResources();
  const clip=resourceClipboard,values={count:clip?.items.length,names:locale=>clip?.items.slice(0,3).map(item=>item.Name).join(!locale||/^(zh|ja)/.test(locale)?'、':', ')};
+ syncCutMarks(clip);
  $('clipboardStatus').hidden=!clip;setExplorerCopy($('clipboardStatus'),clip?(clip.action==='move'?'已剪切 {count} 项':'已复制 {count} 项'):'',values);
  explorerCopyAttribute($('paste'),'title',clip?(clip.action==='move'?'将剪切的 {count} 项放到当前目录：{names}':'将复制的 {count} 项放到当前目录：{names}'):'先选中文件或目录，点击复制或剪切',values);
  $('paste').classList.toggle('clipboard-ready',!$('paste').disabled);
@@ -168,7 +204,10 @@ function copySelectedResources(action){
  if(!items.length){say(action==='move'?'请先选中要剪切的文件或目录。':'请先选中要复制的文件或目录。',true);return}
  if(items.some(item=>!item.Version||item.Kind==='drive')){say('所选项目尚不能安全复制或剪切，请刷新目录后重新选择；不能复制整个磁盘。',true);return}
  if(!writable()){say('此共享为只读，不能在当前共享内剪切或粘贴。',true);return}
- resourceClipboard={action,root,items:items.map(x=>({...x}))};syncResourceClipboard();say(action==='move'?'已剪切 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。':'已复制 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。',false,false,{count:items.length})
+ resourceClipboard={action,root,items:items.map(x=>({...x}))};syncResourceClipboard();
+ window.explorerPanes?.notify('clipboard',resourceClipboard);
+ say(action==='move'?'已剪切 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。':'已复制 {count} 项；进入目标目录后点击顶部“粘贴”，或右键目录粘贴。',false,false,{count:items.length});
+ resourceClipboard.notice=noticeRevision;
 }
 function openTransferPicker(action){transferAction=action;setExplorerCopy($('moveDialog').querySelector('h2'),action==='copy'?'选择复制目标文件夹':'选择移动目标文件夹');setExplorerCopy($('moveSave'),action==='copy'?'复制到这里':'移动到这里');$('moveDialog').showModal();browseMove(path)}
 const fileUndo=[],fileRedo=[];
@@ -180,19 +219,20 @@ function rememberFileChange(tokens){
 function updateFileHistory(){
   for(const [id,stack] of [['undoFile',fileUndo],['redoFile',fileRedo]]){
     $(id).hidden=!local;
-    $(id).disabled=mutating||loading||!stack.length;
+    $(id).disabled=mutating||transferBusy()||loading||!stack.length;
   }
+  explorerOperations.render();
 }
 // Keep only the last interrupted operation in this tab. Large lists use a
 // single read-only field, never thousands of interactive DOM nodes.
 let lastTransferDetails=null;
-function saveTransferDetails(done,pending,skipped=[],backups=[]){
-  lastTransferDetails={done,pending,skipped,backups};
+function saveTransferDetails(done,pending,skipped=[],backups=[],move=null){
+  lastTransferDetails={done,pending,skipped,backups,move};
   $('lastTransferDetails').hidden=false;
 }
 function showTransferDetails(){
   if(!lastTransferDetails)return;
-  const {done,pending,skipped,backups}=lastTransferDetails;
+  const details=lastTransferDetails,{done,pending,skipped,backups,move}=details;
   $('moreActions').open=false;
   const dialog=document.createElement('dialog'),heading=document.createElement('h2');
   dialog.className='transfer-details explorer-dialog';
@@ -200,21 +240,54 @@ function showTransferDetails(){
   explorerCopyAttribute(dialog,'aria-label','上次中断的传输');
   const groups=document.createElement('div'),paths=document.createElement('textarea');
   groups.className='transfer-groups';paths.readOnly=true;paths.spellcheck=false;paths.translate=false;
-  for(const [label,entries] of [['未完成或需核对（{count}）',pending],['已完成（{count}）',done],['已跳过（{count}）',skipped],['备份位置（{count}）',backups]]){
+  const sections=move?[
+    ['问题位置与原因（{count}）',move.issues,issue=>issue.path+'\n'+moveIssueText(issue)],
+    ['未完成或需核对（{count}）',pending],['未开始（{count}）',move.waiting],
+    ['已移动的目录（{count}）',move.folders],['已单独移动的文件（{count}）',move.files],
+    ['未完成目录中已移走的文件（{count}）',move.partial]
+  ]:[['未完成或需核对（{count}）',pending],['已完成（{count}）',done]];
+  sections.push(['已跳过（{count}）',skipped],['备份位置（{count}）',backups]);
+  const actions=document.createElement('div');actions.className='dialog-actions';
+  let retry;
+  if(move?.retry.length&&local&&root===move.root){
+    // Only offer the original, untouched selections with their original versions.
+    // Show the exact list and destination before starting a fresh conflict policy.
+    sections.push(['可重试（{count}）',move.retry,item=>item.Path]);
+    retry=explorerAction('重试移动 {count} 项',()=>{
+      if(details!==lastTransferDetails||mutating||loading||!local||root!==move.root||!move.retry.length)return;
+      const items=move.retry,clip=resourceClipboard?.items===items?resourceClipboard:null;
+      dialog.close();
+      transferResources(items,move.target,'move',move.root,clip);
+    },'primary',{count:move.retry.length});
+    actions.append(retry);
+  }
+  for(const [label,entries,format] of sections){
     if(!entries.length)continue;
     const values={count:entries.length};
     const action=explorerAction(label,()=>{
       for(const tab of groups.children)tab.setAttribute('aria-pressed',String(tab===action));
       explorerCopyAttribute(paths,'aria-label',label,values);
-      paths.value=entries.join('\n');paths.scrollTop=0;
+      if(retry)retry.hidden=entries!==move.retry;
+      paths.value=format?entries.map(format).join(entries===move.issues?'\n\n':'\n'):entries.join('\n');
+      paths.scrollTop=0;
     },'',values);
     groups.append(action);
   }
-  const actions=document.createElement('div');actions.className='dialog-actions';
   actions.append(explorerAction('关闭',()=>dialog.close()));
-  dialog.append(heading,groups,paths,actions);
+  dialog.append(heading);
+  if(move&&local){
+    const destination=document.createElement('p');
+    setExplorerCopy(destination,'移动目标：{path}',{path:move.target});dialog.append(destination);
+  }
+  dialog.append(groups,paths,actions);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   document.body.append(dialog);groups.firstElementChild?.click();dialog.showModal();
+}
+function moveIssueText(issue){
+  const kind={access:'访问被拒绝，请检查文件占用、权限和只读属性。',busy:'文件或目录正在使用，请先关闭占用它的程序。','not-empty':'目录内仍有内容，已保留该目录。'}[issue.kind];
+  const reason=()=>kind?explorerText(kind):transferErrorText(issue.error);
+  if(issue.cleanup&&kind)return explorerText(issue.dir?'未能清理源目录。{reason}':'副本已保存，源文件已保留。{reason}',{reason});
+  return reason();
 }
 function transferErrorText(error){
   const text=String(error||'');
@@ -227,11 +300,11 @@ function transferErrorText(error){
   if(/Failed to fetch|NetworkError|Load failed/i.test(text))return explorerText('网络连接失败');
   return explorerText(text);
 }
-async function replayFiles(redo){
+async function replayFiles(redo,group){
   const source=redo?fileRedo:fileUndo,target=redo?fileUndo:fileRedo;
-  if(!local||mutating||loading||!source.length)return;
+  const tokens=group||source.at(-1);
+  if(!local||mutating||transferBusy()||loading||!tokens?.length||!source.includes(tokens))return;
   closeContextMenu();mutating=true;actions();
-  const tokens=source.at(-1);
   let failure='',completed=0;
   try{
     if(tokens.length===1){
@@ -247,15 +320,167 @@ async function replayFiles(redo){
     // An expired group has made no changes and cannot be retried.
     if(error.status===409)tokens.length=0;
   }finally{
-    if(completed)target.push(tokens.splice(-completed).reverse());
-    if(!tokens.length)source.pop();
+    // A panel command can refer to an older operation. Keep the identity
+    // of a fully replayed group so redo targets the same row.
+    if(completed&&completed===tokens.length){
+      source.splice(source.indexOf(tokens),1);
+      target.push(tokens.reverse());
+    }else{
+      if(completed)target.push(tokens.splice(-completed).reverse());
+      if(!tokens.length)source.splice(source.indexOf(tokens),1);
+    }
+    if(completed)pendingMovedSelection=null;
     mutating=false;
     if(failure)await refreshAfterOperation('{error}',{error:()=>transferErrorText(failure)},{page:offset},true);
     else await refreshAfterOperation(redo?'已重做文件操作':'已撤销文件操作',{},{page:offset});
     actions();
   }
 }
-let cancelRequested=false;
+// Transfers own their source versions, destination and controls. Unlike a
+// foreground mutation, they must never lock navigation or reuse the next tab.
+const pendingTransfers=[];
+let runningTransfer=null;
+function transferBusy(){return !!transferController||pendingTransfers.length>0}
+const transferConflictNotice='此项目正用于传输，请等待传输完成后重试';
+function transferPathKey(value){
+ // Shared paths always use slashes, including on a Windows server.
+ return !local&&boot?.Platform==='windows'?explorerDragPath(value).toLowerCase():explorerDragPath(value);
+}
+function uploadRelativeName(file){return uploadRelativePaths.get(file)||file.webkitRelativePath||file.name}
+// Keep exact paths separate from their parents. Moving a folder must protect
+// its contents, but moving a file must not freeze its siblings. Counts handle
+// nested selections, duplicate targets and partially completed batches.
+function transferPathIndex(items,target,directories){
+ const paths=new Map(),parents=new Map();
+ function adjust(map,key,delta){
+   const count=(map.get(key)||0)+delta;
+   if(count)map.set(key,count);else map.delete(key);
+ }
+ function track(value,delta){
+   const key=transferPathKey(value);
+   adjust(paths,key,delta);
+   for(let i=key.indexOf('/');i>=0;i=key.indexOf('/',i+1))adjust(parents,key.slice(0,i),delta);
+ }
+ function reserve(item,delta){
+   if(item.Path)track(item.Path,delta);
+   const name=typeof item==='string'?item:item.Path?item.Name:uploadRelativeName(item);
+   track(join(target,name),delta);
+ }
+ for(const item of items)reserve(item,1);
+ for(const dir of directories)reserve(dir,1);
+ return {
+   has(key,includeChildren){
+     if(paths.has(key)||includeChildren&&parents.has(key))return true;
+     for(let i=key.indexOf('/');i>=0;i=key.indexOf('/',i+1))if(paths.has(key.slice(0,i)))return true;
+     return false;
+   },
+   release(item){reserve(item,-1)}
+ };
+}
+function transferPathBusy(value,includeChildren=true,itemRoot=root){
+ return localTransferPathBusy(value,includeChildren,itemRoot)||!!window.explorerPanes?.other('locked',value,includeChildren,itemRoot);
+}
+function localTransferPathBusy(value,includeChildren,itemRoot){
+ if(!transferBusy())return false;
+ const key=transferPathKey(value);
+ if(transferController&&runningTransfer?.requestRoot===itemRoot&&runningTransfer.paths.has(key,includeChildren))return true;
+ return pendingTransfers.some(job=>job.requestRoot===itemRoot&&job.paths.has(key,includeChildren));
+}
+function preserveMutationSelection(){
+ if(runningTransfer?.requestRoot===root&&sameBrowserPath(path,runningTransfer.target))runningTransfer.keepSelection=true;
+ if(movedSelectionFor(root,path))pendingMovedSelection=null;
+}
+let releaseFrame=0;
+function releaseTransferItem(item){
+ runningTransfer.paths.release(item);
+ // Refresh only the affected commands, at most once per frame even when
+ // the server completes a whole small-file batch in one response.
+ if(!releaseFrame)releaseFrame=requestAnimationFrame(()=>{releaseFrame=0;updateMutationActions(selected())});
+}
+// Re-listing the same large folder for every moved item churns the server's
+// bounded version cache. Coalesce those watch events until this batch ends.
+function transferTouchesListing(state){
+ return localTransferTouchesListing(state)||!!window.explorerPanes?.other('touches',state);
+}
+function localTransferTouchesListing(state){
+ const job=runningTransfer;
+ if(!job||state.root!==job.requestRoot||!transferController)return false;
+ const folder=explorerDragPath(state.folder);
+ if(job.touched.has(folder))return true;
+ if(state.recursive&&state.search)for(const location of job.touched)if(!folder||location.startsWith(folder+'/'))return true;
+ return false;
+}
+function localTransferUses(clip){
+ return runningTransfer?.clipboard===clip||pendingTransfers.some(job=>job.clipboard===clip);
+}
+function enqueueExplorerTransfer(label,items,requestRoot,target,run,clipboard=null,directories=[]){
+ if(mutating||!items.length)return;
+ if(clipboard?.action==='move'&&(localTransferUses(clipboard)||window.explorerPanes?.other('using',clipboard)))return;
+ return new Promise((resolve,reject)=>{
+   const touched=new Set([explorerDragPath(target)]);
+   for(const item of items)if(item.Path)touched.add(explorerDragPath(explorerDragParent(item.Path)));
+   const job={items,requestRoot,target,touched,run,resolve,reject,clipboard,paths:transferPathIndex(items,target,directories),tab:activeFileTab,revision:requestID,notice:noticeRevision};
+   job.cancel=()=>{
+     const index=pendingTransfers.indexOf(job);
+     if(index<0)return;
+     pendingTransfers.splice(index,1);
+     window.explorerPanes?.notify('update');
+     explorerOperations.finish(job.task,{cancelled:true,done:0});
+     actions();resolve();
+   };
+   job.task=explorerOperations.queueTransfer(label,items,job.cancel);
+   pendingTransfers.push(job);
+   window.explorerPanes?.notify('update');
+   if(runningTransfer){actions();say('已加入传输队列')}
+   else void runExplorerTransfers();
+ });
+}
+async function runExplorerTransfers(){
+ while(pendingTransfers.length){
+   const job=runningTransfer=pendingTransfers.shift();
+   transferController=new AbortController();
+   explorerOperations.beginTransfer(job.task,job.items);
+   actions();
+   try{await job.run(job.task);job.resolve()}
+   catch(error){
+     explorerOperations.finish(job.task,{failed:true,done:0,error:error.message});
+     job.reject(error);
+   }finally{
+     transferController=null;runningTransfer=null;clearTransferPause();actions();
+     window.explorerPanes?.notify('update');
+   }
+ }
+}
+function discardExplorerTransfers(){
+ for(const job of [...pendingTransfers])job.cancel();
+ if(!runningTransfer)return;
+ runningTransfer.discarded=true;
+ transferController?.abort();uploadRequest?.abort();
+}
+function refreshTransferResult(message,values,failed,details){
+ const job=runningTransfer;
+ const here=!viewingRecycleBin()&&root===job.requestRoot;
+ const original=here&&job.tab===activeFileTab&&job.revision===requestID;
+ const destination=here&&sameBrowserPath(path,job.target);
+ // Never cancel a newer navigation or dismiss a viewer, menu or rename.
+ // A watch recheck can update affected rows later without moving focus.
+ if((original||destination)&&!liveDirectoryBlocked()&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')){
+   return refreshAfterOperation(message,values,{page:offset,scroll:window.scrollY},failed,details);
+ }
+ say(message,failed,false,values);
+ if(details)$('noticeDetails').hidden=false;
+ if(here&&!loading&&(original||destination||job.items.some(item=>item.Path&&sameBrowserPath(explorerDragParent(item.Path),path))))scheduleLiveDirectory(true,100);
+}
+let cancelRequested=false,releaseQueue=null;
+function waitTransferTurn(signal){
+  if(signal.aborted)throw new DOMException('cancelled','AbortError');
+  if(!pausedTransfer)return;
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>{releaseQueue=null;reject(new DOMException('cancelled','AbortError'))};
+    releaseQueue=()=>{releaseQueue=null;signal.removeEventListener('abort',cancel);resolve()};
+    signal.addEventListener('abort',cancel,{once:true});
+  });
+}
 async function cancelTransfer(){
   if(!activeTransferID){
     transferController?.abort();uploadRequest?.abort();return;
@@ -264,41 +489,166 @@ async function cancelTransfer(){
   if(cancelRequested)return;
   cancelRequested=true;
   $('cancelUpload').disabled=$('pauseTransfer').disabled=true;
-  say('正在取消传输，正在核对已完成的项目…');
+  explorerOperations.controls();
+  say('正在取消传输，正在核对已完成的项目…',false,true);
   // Keep the response stream alive for the committed paths and undo token.
-  try{await api('transfer-control',{ID:id,Cancel:true})}
+  try{await api('transfer-control',{ID:id,Cancel:true},runningTransfer.requestRoot)}
   catch(e){
     if(id!==activeTransferID)return;
     if(e.status===404)return;
     cancelRequested=false;
     $('cancelUpload').disabled=$('pauseTransfer').disabled=false;
+    explorerOperations.controls();
     say(e.message,true);
   }
 }
 let activeTransferID='',pausedTransfer=false;
-function clearTransferPause(){
+function clearTransferPause(finished=true){
   cancelRequested=false;
   $('cancelUpload').disabled=false;
   activeTransferID='';
-  pausedTransfer=false;
-  $('pauseTransfer').hidden=true;
+  if(finished){pausedTransfer=false;releaseQueue?.();$('pauseTransfer').hidden=true}
   $('pauseTransfer').disabled=false;
-  setExplorerCopy($('pauseTransfer'),'暂停传输');
+  if(finished)setExplorerCopy($('pauseTransfer'),'暂停');
 }
 async function toggleTransferPause(){
-  const id=activeTransferID,button=$('pauseTransfer'),pause=!pausedTransfer;
-  if(!id||button.disabled)return;
+  const id=activeTransferID,button=$('pauseTransfer'),pause=!pausedTransfer,controller=transferController;
+  if(!controller||button.disabled||controller.signal.aborted)return;
   button.disabled=true;
+  explorerOperations.controls();
   try{
-    await api('transfer-control',{ID:id,Paused:pause});
-    if(id!==activeTransferID||cancelRequested)return;
+    if(id)await api('transfer-control',{ID:id,Paused:pause},runningTransfer.requestRoot);
+    if(controller!==transferController||id!==activeTransferID||cancelRequested)return;
     pausedTransfer=pause;
-    say(pause?'传输已暂停':'正在继续传输…');
-    setExplorerCopy(button,pause?'继续传输':'暂停传输');
+    if(!pause)releaseQueue?.();
+    say(pause?'传输已暂停':'正在继续传输…',false,true);
   }catch(error){if(id===activeTransferID&&error.status!==404)say(error.message,true)}
-  finally{if(id===activeTransferID&&!cancelRequested)button.disabled=false}
+  finally{if(controller===transferController&&!cancelRequested){button.disabled=false;explorerOperations.controls()}}
 }
-function chooseTransferConflict(item,other,action){
+// Plan the whole selection before writing. Conflicts are referenced by position
+// within a short-lived server plan, never by a path typed into the dialog.
+async function previewTransfer(items,target,action,requestRoot,signal,plans){
+ if(!boot.TransferPreview)return;
+ const rows=[];
+ let firstPlan;
+ explorerOperations.phase('正在检查同名项目');
+ for(let start=0;start<items.length;start+=64){
+  await waitTransferTurn(signal);
+  const batch=items.slice(start,start+64).map(({Path,Version,Name})=>({Path,Version,Target:join(target,Name)}));
+  // The first live plan ties later batches to the same keep-both name index.
+  const data=await api('transfer-preview',{Action:action,Items:batch,Continue:firstPlan},requestRoot,signal);
+  for(const plan of data.Plans||[]){
+   const index=start+plan.Index;
+   plans.set(index,plan);
+   if(plan.Error)continue;
+   firstPlan??=plan.ID;
+   plan.Policies=[];
+   for(const conflict of plan.Conflicts||[]){
+    const choices=['rename','overwrite','skip'].filter(policy=>{
+     if(policy==='overwrite')return !conflict.Same&&!!conflict.Dir===!!conflict.ExistingDir;
+     return policy!=='rename'||!conflict.Same||action!=='move';
+    });
+    const name=items[index].Name+(conflict.Rel&&conflict.Rel!=='.'?separator()+conflict.Rel.split('/').join(separator()):'');
+    const position=plan.Policies.push(choices[0])-1;
+    rows.push({name,conflict,choices,plan,position});
+   }
+  }
+ }
+ if(rows.length){
+  explorerOperations.phase('等待确认');
+  if(!await chooseTransferPlans(rows,target,signal,requestRoot)){
+   transferController.abort();
+   throw new DOMException('cancelled','AbortError');
+  }
+ }
+}
+
+function chooseTransferPlans(rows,target,signal,requestRoot){
+ return new Promise(resolve=>{
+  const element=(tag,cls)=>{const e=document.createElement(tag);e.className=cls;return e};
+  const dialog=element('dialog','transfer-conflict-dialog transfer-comparison explorer-dialog');
+  const heading=element('h2','');heading.id='transferComparisonTitle';
+  dialog.setAttribute('aria-labelledby',heading.id);
+  setExplorerCopy(heading,'有些名称已被占用');
+  const folder=local?target:[sharedLocationName(requestRoot),target].filter(Boolean).join('/');
+  const summary=element('p','conflict-summary');summary.title=folder;
+  setExplorerCopy(summary,'“{folder}”中有 {count} 个同名项目。',{folder,count:rows.length});
+  const bulk=element('div','conflict-bulk'),list=element('div','conflict-list');
+  list.setAttribute('role','list');list.tabIndex=0;
+  const options=[['rename','保留两份','全部保留两份'],['overwrite','替换','全部替换'],['skip','跳过','全部跳过同名项']];
+  const mounted=[];
+  function refreshChoice(row){
+   for(const button of row.group.children)button.setAttribute('aria-pressed',String(button.dataset.policy===row.plan.Policies[row.position]));
+  }
+  for(const [policy,,label]of options){
+   const button=explorerAction(label,()=>{
+    for(const row of rows)if(row.choices.includes(policy))row.plan.Policies[row.position]=policy;
+    for(const row of mounted)refreshChoice(row);
+   });
+   button.dataset.policy=policy;
+   button.disabled=!rows.some(row=>row.choices.includes(policy));
+   bulk.append(button);
+  }
+  function renderRow(row){
+   const {name,conflict:c,choices,position,plan}=row;
+   const item=element('div','conflict-row'),info=element('div','conflict-info');
+   item.setAttribute('role','listitem');
+   const title=element('div','conflict-name');
+   const pathLabel=document.createElement('bdi');
+   pathLabel.textContent=name;title.append(pathLabel);title.title=name;info.append(title);
+   const newer=Date.parse(c.Modified)-Date.parse(c.ExistingModified);
+   for(const existing of [false,true]){
+    const line=element('div','conflict-meta');
+    const dir=existing?c.ExistingDir:c.Dir;
+    line.append(explorerMessage(existing?'已有的：{size} · {date}':'此项目：{size} · {date}',{
+     size:()=>dir?explorerText('文件夹'):bytes(existing?c.ExistingSize:c.Size),
+     date:formatExplorerDate(existing?c.ExistingModified:c.Modified)
+    }));
+    if(existing?newer<0:newer>0){
+     const badge=explorerMessage('较新');badge.className='conflict-newer';line.append(badge);
+    }
+    info.append(line);
+   }
+   const group=row.group=element('div','conflict-choices');
+   group.setAttribute('role','group');group.setAttribute('aria-label',name);
+   for(const [policy,label]of options){
+    const button=explorerAction(label,()=>{plan.Policies[position]=policy;refreshChoice(row)});
+    button.dataset.policy=policy;button.disabled=!choices.includes(policy);group.append(button);
+   }
+   refreshChoice(row);
+   item.append(explorerIcon(explorerIconKind({Name:name,Dir:c.Dir})),info,group);
+   return item;
+  }
+  // Keep opening a 1,000-file conflict list cheap. Bulk choices also cover
+  // rows that haven't been rendered yet.
+  function appendRows(){
+   const batch=document.createDocumentFragment();
+   for(const row of rows.slice(mounted.length,mounted.length+40)){batch.append(renderRow(row));mounted.push(row)}
+   list.append(batch);
+  }
+  appendRows();
+  list.addEventListener('scroll',()=>{
+   if(mounted.length<rows.length&&list.scrollTop+list.clientHeight>=list.scrollHeight-320)appendRows();
+  });
+  const hint=element('div','hint conflict-hint');
+  if(rows.some(row=>row.plan.Merge))hint.append(explorerMessage('同名文件夹会合并，子文件的冲突已列出。'));
+  if(rows.some(row=>row.choices.includes('overwrite')))hint.append(explorerMessage('替换前会校验副本，原文件保存在目标旁的 .toolbox-replaced-… 目录中。'));
+  if(rows.some(row=>row.choices.length<3))hint.append(explorerMessage('批量操作只影响支持该选项的项目。'));
+  let confirmed=false;
+  const cancel=()=>dialog.close();
+  const actions=element('div','dialog-actions');
+  actions.append(explorerAction('取消',cancel),explorerAction('继续',()=>{confirmed=true;dialog.close()},'primary'));
+  dialog.append(heading,summary,bulk,list,hint,actions);
+  dialog.addEventListener('close',()=>{
+   signal.removeEventListener('abort',cancel);dialog.remove();resolve(confirmed&&!signal.aborted);
+  },{once:true});
+  document.body.append(dialog);dialog.showModal();
+  signal.addEventListener('abort',cancel,{once:true});
+  if(signal.aborted)cancel();else list.focus({preventScroll:true});
+ });
+}
+
+function chooseTransferConflict(item,other,action,signal){
  return new Promise(resolve=>{
   const dialog=document.createElement('dialog');dialog.className='transfer-conflict-dialog explorer-dialog';explorerCopyAttribute(dialog,'aria-label','目标存在同名项目');
   const heading=document.createElement('h2');setExplorerCopy(heading,'目标存在同名项目');const name=document.createElement('p');name.textContent=item.Name;
@@ -321,52 +671,100 @@ function chooseTransferConflict(item,other,action){
   const hint=document.createElement('p');hint.className='hint';setExplorerCopy(hint,'替换前会校验副本，原文件保存在目标旁的 .toolbox-replaced-… 目录中。');
   let choice=null;const actions=document.createElement('div');actions.className='dialog-actions';actions.append(explorerAction('取消',()=>dialog.close()),explorerAction('继续',()=>{choice={policy:select.value,apply:box.checked};dialog.close()},'primary'));
   dialog.append(label,apply);if(options.some(([key])=>key==='overwrite'))dialog.append(hint);
-  dialog.append(actions);dialog.addEventListener('close',()=>{dialog.remove();resolve(choice)},{once:true});document.body.append(dialog);dialog.showModal();
+  const abort=()=>dialog.close();
+  dialog.append(actions);dialog.addEventListener('close',()=>{
+    signal?.removeEventListener('abort',abort);dialog.remove();resolve(signal?.aborted?null:choice);
+  },{once:true});
+  document.body.append(dialog);dialog.showModal();
+  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  });
 }
-async function streamTransfer(item,target,action,requestRoot,signal,conflict='',expected='',batch=null){
+async function streamTransfer(item,target,action,requestRoot,signal,conflict='',expected='',batch=null,plan=null){
  const body=batch?{Target:target,Items:batch.files.map(({Path,Version})=>({Path,Version}))}:{Action:action,Path:item.Path,Target:target,Version:item.Version,Conflict:conflict,Expected:expected};
+ if(plan)Object.assign(body,{Conflict:'planned',Plan:plan.ID,Policies:plan.Policies});
  const response=await fetch(endpoint(batch?'api/transfer-batch':'api/transfer',{},requestRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify(body),signal});
- if(response.status===409&&!conflict){
+ if(response.status===401&&!signal.aborted)expireExplorerSession('transfer');
+ if(response.status===409&&!conflict&&!plan){
    if(batch)return null;
    const error=Error('目标存在同名项目');error.conflict=true;error.other=response.json?await response.json():{};throw error;
  }
- if(!response.ok)throw Error((await response.text()).trim());const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
+ if(!response.ok){
+   const message=(await response.text()).trim();
+   // The server rejected the item before starting the stream. Only the
+   // existing independent-move check can let the remaining items proceed.
+   if(boot.TransferPreview&&action==='move'&&response.status===400&&!batch)return {Error:message,CanContinue:true};
+   throw Error(message);
+ }
+ const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
  let result={};
  const consume=line=>{
    if(!line.trim())return;
    const data=JSON.parse(line);
    if(data.Error&&!data.Finished)throw Error(data.Error);
-   if(data.Control){activeTransferID=data.Control;$('pauseTransfer').hidden=false}
+   if(data.Control){
+     activeTransferID=data.Control;
+     if($('pauseTransfer').hidden){$('pauseTransfer').hidden=false;explorerOperations.render()}
+     // A pause between two requests can race the next control frame.
+     if(pausedTransfer){pausedTransfer=false;void toggleTransferPause()}
+   }
    if(data.Finished){finished=true;result=data;return}
    if(pausedTransfer||cancelRequested)return;
-   if(batch&&Number.isInteger(data.Copied)){
-     say('正在复制：{name} · {index}/{total}',false,false,{name:batch.files[Math.min(data.Copied,batch.files.length-1)].Name,index:batch.start+data.Copied,total:batch.total});
-   }
-   if(data.Total>0){
+   explorerOperations.progress(data,batch);
+   // Supersede a stale notice, never a newer result from a foreground write.
+   if(data.Total>0&&(data.Phase==='verify'||data.Phase==='cleanup')&&($('noticeToast').hidden||runningTransfer.notice===noticeRevision)){
      const percent=Math.min(100,Math.floor(data.Done/data.Total*100));
-     $('uploadBar').value=percent;
-     if(data.Phase==='verify'||data.Phase==='cleanup'){
-       say(data.Phase==='verify'?'正在校验副本：{name} · {percent}%':'正在核对并清理源文件：{name} · {percent}%',false,false,{name:item.Name,percent});
-     }else if(!batch&&data.Done===data.Total&&!data.Phase){
-       say('正在校验副本：{name}；校验成功后才发布并处理源文件。',false,false,{name:item.Name});
-     }else if(!batch&&data.Phase==='copy'&&percent<100){
-       say(action==='copy'?'正在复制：{name} · {percent}%':'正在移动：{name} · {percent}%',false,false,{name:item.Name,percent});
-     }
+     say(data.Phase==='verify'?'正在校验副本：{name} · {percent}%':'正在核对并清理源文件：{name} · {percent}%',false,true,{name:item.Name,percent});
    }
  };
  try{while(true){const {value,done}=await reader.read();pending+=decoder.decode(value||new Uint8Array(),{stream:!done});const lines=pending.split('\n');pending=lines.pop();for(const line of lines)consume(line);if(done)break}if(pending)consume(pending);if(!finished)throw Error('传输未完成，请核对目标目录。');return result}
  finally{
   if(cancelRequested&&transferController?.signal===signal)transferController.abort();
-  clearTransferPause();if(!finished)await reader.cancel?.().catch(()=>{});reader.releaseLock();
+  clearTransferPause(false);if(!finished)await reader.cancel?.().catch(()=>{});reader.releaseLock();
  }
 }
-async function transferResources(items,target,action,requestRoot=root,clipboard=null){
+// Search results and desktop drops can contain nested sources or two items
+// with the same destination. Never continue past a failure in such a plan.
+function independentMoves(items,target){
+ if(explorerDragSources(items).length!==items.length)return false;
+ const destinations=new Set(items.map(item=>explorerDragPath(join(target,item.Name))));
+ if(destinations.size!==items.length)return false;
+ for(const item of items){
+   if(item.Dir&&explorerDragPathWithin(item.Path,target))return false;
+   const source=explorerDragPath(item.Path);
+   for(let end=source.length;end>0;end=source.lastIndexOf('/',end-1)){
+     if(destinations.has(source.slice(0,end)))return false;
+   }
+ }
+ return true;
+}
+function transferResources(items,target,action,requestRoot=root,clipboard=null){
  if(mutating||!items.length)return;
- mutating=true;transferController=new AbortController();actions();$('uploadProgress').hidden=false;
- const {signal}=transferController,policies=new Map(),backups=[],tokens=[];
- let completed=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false;
- const donePaths=[],pendingPaths=[],skippedPaths=[];
+ if(lastTransferDetails?.move?.retry===items)lastTransferDetails.move.retry=[];
+ const snapshot=items.map(({Path,Name,Version,Dir,Size,Network})=>({Path,Name,Version,Dir,Size,Network}));
+ return enqueueExplorerTransfer(clipboard?'粘贴':action==='copy'?'复制':'移动',snapshot,requestRoot,target,
+   task=>executeExplorerTransfer(task,snapshot,target,action,requestRoot,clipboard),clipboard);
+}
+async function executeExplorerTransfer(task,items,target,action,requestRoot,clipboard){
+ const {signal}=transferController,policies=new Map(),plans=new Map(),backups=[],tokens=[];
+ let index=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false;
+ const donePaths=[],pendingPaths=[],skippedPaths=[],skippedItems=[],movedNames=[];
+ const move=action==='move'?{target,root:requestRoot,issues:[],folders:[],files:[],partial:[],waiting:[],retry:[]}:null;
+ let independent,attempting=false,stopped='';
+ function recordMoveIssue(item,result){
+   const cancelled=result.Cancelled||signal.aborted;
+   move.issues.push({path:result.FailedPath||item.Path,kind:cancelled?'':result.FailureKind,
+     dir:result.FailedDir,cleanup:result.FailedPhase==='cleanup',
+     error:cancelled?'已取消，已完成的副本保留。':result.Error});
+   for(const file of result.CompletedPaths||[])move.partial.push(file);
+   if(result.PendingPaths?.length){
+     for(const file of result.PendingPaths)pendingPaths.push(file);
+   }else pendingPaths.push(result.FailedPath||item.Path);
+   if(!local||cancelled||result.CanContinue!==true)return false;
+   independent??=independentMoves(items,target);
+   if(!independent)return false;
+   if(result.CanRetry===true&&!result.History&&!result.Backup&&!result.CompletedPaths?.length)move.retry.push(item);
+   return true;
+ }
  function rememberResult(result){
    if(result.History)tokens.push(result.History);
    if(result.HistoryUnavailable)historyUnavailable=true;
@@ -374,69 +772,133 @@ async function transferResources(items,target,action,requestRoot=root,clipboard=
    for(const path of result.SkippedPaths||[])skippedPaths.push(path);
  }
  try{
-  while(completed<items.length){
-   if(signal.aborted)throw new DOMException('cancelled','AbortError');
-   const item=items[completed];
-   say(action==='copy'?'正在复制：{name} · {index}/{total}':'正在移动：{name} · {index}/{total}',false,false,{name:item.Name,index:completed+1,total:items.length});
-   $('uploadBar').value=0;
-   if(local&&action==='copy'&&completed>=batchUntil&&items.length-completed>=8){
+  await previewTransfer(items,target,action,requestRoot,signal,plans);
+  while(index<items.length){
+   await waitTransferTurn(signal);
+   const item=items[index];
+   explorerOperations.next(index);
+   if(local&&action==='copy'&&index>=batchUntil&&items.length-index>=8){
      const batch=[];
-     for(const entry of items.slice(completed,completed+64)){
-       if(entry.Dir||entry.Size>1048576||entry.Network)break;
+     for(const entry of items.slice(index,index+64)){
+       if(plans.has(index+batch.length)||entry.Dir||entry.Size>1048576||entry.Network)break;
        batch.push(entry);
      }
      if(batch.length>=8){
-       batchUntil=completed+batch.length;
-       const result=await streamTransfer(item,target,action,requestRoot,signal,'','',{files:batch,start:completed,total:items.length});
+       batchUntil=index+batch.length;
+       const result=await streamTransfer(item,target,action,requestRoot,signal,'','',{files:batch,start:index,total:items.length});
        if(result){
          rememberResult(result);
          if(result.PartialError||result.Cancelled||result.Copied!==batch.length){
            const done=new Set(result.CompletedPaths||[]);
            for(const entry of batch)(done.has(entry.Path)?donePaths:pendingPaths).push(entry.Path);
            resumeAt=batchUntil;
-           if(!pendingPaths.length)completed=batchUntil;
+           if(!pendingPaths.length)index=batchUntil;
            throw Error(result.Cancelled?'已取消，已完成的副本保留。':result.PartialError||'传输未完成，请核对目标目录。');
          }
          donePaths.push(...batch.map(entry=>entry.Path));
-         completed+=batch.length;
+         for(const entry of batch)releaseTransferItem(entry);
+         index+=batch.length;
          continue;
        }
      }
    }
+   attempting=true;
    const dest=join(target,item.Name);
-   let result;
-   try{result=await streamTransfer(item,dest,action,requestRoot,signal)}
+   const plan=plans.get(index);
+   let result,hadConflict=!!plan;
+   try{
+    if(plan?.Error)result={Error:plan.Error,CanContinue:true};
+    else result=await streamTransfer(item,dest,action,requestRoot,signal,'','',null,plan);
+    plans.delete(index);
+   }
    catch(e){
     if(!e.conflict)throw e;
+    // A collision that appeared after review must never inherit an older
+    // decision. Re-scan it with the same checks before writing anything.
+    if(boot.TransferPreview)throw Error('同名项目已变化，请重新检查冲突');
+    hadConflict=true;
+    explorerOperations.phase('等待确认');
     const key=[!!item.Dir,!!e.other.Dir,!!e.other.Same].join('/');
-    const choice=policies.get(key)||await chooseTransferConflict(item,e.other,action);
-    if(!choice)throw new DOMException('cancelled','AbortError');
+    const choice=policies.get(key)||await chooseTransferConflict(item,e.other,action,signal);
+    if(!choice){transferController.abort();throw new DOMException('cancelled','AbortError')}
+    await waitTransferTurn(signal);
     if(choice.apply)policies.set(key,choice);
     result=await streamTransfer(item,dest,action,requestRoot,signal,choice.policy,e.other.Expected);
    }
    rememberResult(result);
+   releaseTransferItem(item);
+   if(result.Cancelled)transferController.abort();
    skipped+=result.Skipped||0;
+   attempting=false;
    if(result.Error||result.Cancelled){
+     if(move){
+       const proceed=recordMoveIssue(item,result);
+       index++;
+       if(!proceed)break;
+       continue;
+     }
      for(const path of result.CompletedPaths||[])donePaths.push(path);
      for(const path of result.PendingPaths||[])pendingPaths.push(path);
      if(!pendingPaths.length)pendingPaths.push(item.Path);
      throw Error(result.Cancelled?'已取消，已完成的副本保留。':result.Error);
    }
-   if(!result.Skipped)donePaths.push(item.Path);
-   else if(!result.SkippedPaths?.length)skippedPaths.push(item.Path);
-   completed++;
+   if(!result.Skipped){
+     donePaths.push(item.Path);
+     if(move){
+       (item.Dir?move.folders:move.files).push(item.Path);
+       // Never infer the final name after a conflict (especially keep-both).
+       const name=result.TargetName||(!hadConflict&&item.Name);
+       if(name)movedNames.push(name);
+     }
+   }
+   else {
+     if(!result.SkippedPaths?.length)skippedPaths.push(item.Path);
+     if(!result.History&&!result.HistoryUnavailable&&!result.Copied)skippedItems.push(item);
+   }
+   index++;
   }
-  message='传输完成：{count} 项{skip}{backup}';values={count:completed,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；原文件备份：{paths}',{paths:backups.join('；')}):''};
-  if(clipboard?.action==='move'&&clipboard===resourceClipboard&&!skipped)resourceClipboard=null;
+  message='传输完成：{count} 项{skip}{backup}';values={count:index,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；原文件备份：{paths}',{paths:backups.join('；')}):''};
  }catch(e){
-  if(!pendingPaths.length)pendingPaths.push(...items.slice(completed).map(item=>item.Path));
-  else pendingPaths.push(...items.slice(resumeAt||completed+1).map(item=>item.Path));
-  message='传输未全部完成：已完成 {count} 项；{error}';
-  values={count:donePaths.length,error:()=>transferErrorText(e.name==='AbortError'?'已取消，已完成的副本保留。':e.message)};
+  stopped=e.name==='AbortError'?'已取消，已完成的副本保留。':e.message;
+  if(move){
+    if(attempting)recordMoveIssue(items[index++],{Error:stopped});
+  }else{
+    if(!pendingPaths.length)pendingPaths.push(...items.slice(index).map(item=>item.Path));
+    else pendingPaths.push(...items.slice(resumeAt||index+1).map(item=>item.Path));
+    message='传输未全部完成：已完成 {count} 项；{error}';
+    values={count:donePaths.length,error:()=>transferErrorText(stopped)};
+  }
   bad=true;
  }finally{
+  if(runningTransfer.discarded){
+    explorerOperations.finish(task,{cancelled:true,done:donePaths.length});
+    return;
+  }
+  const unused=Array.from(plans.values(),plan=>plan.ID).filter(Boolean);
+  for(let i=0;i<unused.length;i+=64)void api('transfer-preview',{Release:unused.slice(i,i+64)},requestRoot).catch(()=>{});
+  if(move&&(bad||move.issues.length)){
+    bad=true;
+    const waiting=items.slice(index);
+    move.waiting=waiting.map(item=>item.Path);
+    if(local&&waiting.length&&(independent??independentMoves(items,target)))move.retry=move.retry.concat(waiting);
+    // Listing refreshes can update a row's Version in place. A retry must
+    // check the original reference, even if the same path is selected again.
+    move.retry=move.retry.map(({Name,Path,Version,Dir})=>({Name,Path,Version,Dir}));
+    message='移动未全部完成：已完成 {done}/{total} 项{partial}{waiting}{skip}。{error}';
+    values={done:donePaths.length,total:items.length,
+      partial:()=>move.partial.length?explorerText('；未完成目录中已移走 {count} 个文件',{count:move.partial.length}):'',
+      waiting:()=>waiting.length?explorerText('；{count} 项未开始',{count:waiting.length}):'',
+      skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',
+      error:()=>stopped?transferErrorText(stopped):moveIssueText(move.issues.at(-1))};
+  }
+  if(move&&clipboard&&clipboard===resourceClipboard){
+    // Do not paste completed or partially published items again.
+    const remaining=bad?move.retry:skippedItems;
+    resourceClipboard=remaining.length?{...clipboard,items:remaining}:null;
+    window.explorerPanes?.notify('clipboard',resourceClipboard);
+  }
   const interrupted=bad;
-  if(interrupted)saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups);
+  if(interrupted)saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups,move);
   if(historyUnavailable||tokens.length>2048){
     const original=message,args=values;
     message='{result}。本次无法完整撤销，请核对文件。';
@@ -444,8 +906,14 @@ async function transferResources(items,target,action,requestRoot=root,clipboard=
     // Never offer an apparently complete undo for an incomplete token set.
     tokens.length=0;fileRedo.length=0;
   }
-  rememberFileChange(tokens);clearTransferPause();mutating=false;transferController=null;$('uploadProgress').hidden=true;
-  await refreshAfterOperation(message,values,{page:offset},bad,interrupted);actions();
+  rememberFileChange(tokens);clearTransferPause();transferController=null;
+  // A user editing another item in the destination owns focus and selection.
+  // Do not let a late transfer result replace a rename's explicit selection.
+  const editingHere=root===requestRoot&&sameBrowserPath(path,target)&&
+    (mutating||inlineRename||$('deleteDialog').open||$('nameDialog').open||runningTransfer.keepSelection);
+  if(move)rememberMovedSelection(requestRoot,target,editingHere?[]:movedNames);
+  explorerOperations.finish(task,{failed:bad,cancelled:signal.aborted,done:donePaths.length,skipped,tokens,details:interrupted});
+  await refreshTransferResult(message,values,bad,interrupted);
  }
 }
 function pasteSelectedResources(target=path){
@@ -455,6 +923,124 @@ function pasteSelectedResources(target=path){
  return transferResources(resourceClipboard.items,target,resourceClipboard.action,root,resourceClipboard)
 }
 
+// Work in viewport pixels so a zoomed listing and its fixed overlay agree.
+// Cache row rectangles in content coordinates. Scrolling then only moves the
+// origin, without remeasuring every row on every pointer event.
+function bindExplorerMarquee(container,{enabled,blank,items,selection,apply,top=()=>0,focusTarget}){
+ let cancel=null,suppressClick=false;
+ const swallow=event=>{
+  if(suppressClick&&(event.detail||event.pointerType)){event.preventDefault();event.stopImmediatePropagation()}
+ };
+ container.addEventListener('click',swallow,true);
+ container.addEventListener('dblclick',swallow,true);
+ container.addEventListener('pointerdown',down=>{
+  cancel?.();suppressClick=false;
+  const allowed=()=>enabled()&&!document.querySelector('dialog[open]')&&!document.body.classList.contains('nav-open');
+  if(down.defaultPrevented||down.pointerType!=='mouse'||down.isPrimary===false||down.button!==0||down.altKey||!allowed()||!blank(down))return;
+  const box=container.getBoundingClientRect();
+  const zoom=container.currentCSSZoom||(container.offsetWidth?box.width/container.offsetWidth:1);
+  if(container.offsetHeight>container.clientHeight&&down.clientY>=box.top+container.clientHeight*zoom)return;
+  down.preventDefault(); // The empty part of a list row is inside a draggable button.
+  // Cancelling pointerdown also suppresses the browser's focus transfer
+  // between panes. Move keyboard focus without scrolling or selecting a row.
+  focusTarget?.focus({preventScroll:true});
+  const pointer=down.pointerId,startX=down.clientX-box.left+container.scrollLeft*zoom,startY=down.clientY-box.top;
+  const initial=new Set(selection()),toggle=down.ctrlKey||down.metaKey,add=down.shiftKey;
+  const controller=new AbortController(),options={signal:controller.signal,capture:true};
+  let rectangle,geometry,queued=false,x=down.clientX,y=down.clientY,previous=initial;
+  function finish(abort){
+   if(controller.signal.aborted)return;
+   controller.abort();cancel=null;
+   if(container.hasPointerCapture?.(pointer))container.releasePointerCapture(pointer);
+   if(!rectangle)return;
+   rectangle.remove();document.body.classList.remove('explorer-marquee-active');
+   if(abort)apply(initial,null,true);
+  }
+  cancel=()=>finish(true);
+  function schedule(){
+   if(!rectangle||queued)return;
+   queued=true;requestAnimationFrame(()=>{queued=false;if(!controller.signal.aborted)paint(false)});
+  }
+  function paint(final){
+   if(!allowed())return cancel?.();
+   const rect=container.getBoundingClientRect(),left=rect.left-container.scrollLeft*zoom;
+   const l=Math.max(0,rect.left),r=Math.min(innerWidth,rect.right);
+   const t=Math.max(0,top(),rect.top),b=Math.min(innerHeight,rect.bottom);
+   if(l>=r||t>=b)return cancel?.();
+   if(!geometry||geometry.width!==rect.width||geometry.height!==rect.height){
+    const bounds=Array.from(items(),({card,path})=>{
+     const row=card.getBoundingClientRect();
+     return {path,l:row.left-left,r:row.right-left,t:row.top-rect.top,b:row.bottom-rect.top};
+    });
+    geometry={width:rect.width,height:rect.height,bounds};
+   }
+   const endX=Math.max(l,Math.min(r,x))-left,endY=Math.max(t,Math.min(b,y))-rect.top;
+   const x0=Math.min(startX,endX),x1=Math.max(startX,endX),y0=Math.min(startY,endY),y1=Math.max(startY,endY);
+   const visibleX=Math.max(l,left+x0),visibleY=Math.max(t,rect.top+y0);
+   Object.assign(rectangle.style,{left:visibleX+'px',top:visibleY+'px',
+    width:Math.max(1,Math.min(r,left+x1)-visibleX)+'px',height:Math.max(1,Math.min(b,rect.top+y1)-visibleY)+'px'});
+   // Always combine with the selection at pointerdown, even when reversing.
+   const next=new Set(toggle||add?initial:[]);
+   let anchor='';
+   for(const row of geometry.bounds){
+    if(row.r<=x0||row.l>=x1||row.b<=y0||row.t>=y1)continue;
+    if(toggle&&initial.has(row.path))next.delete(row.path);
+    else{next.add(row.path);anchor=row.path}
+   }
+   if(final||next.size!==previous.size||[...next].some(key=>!previous.has(key))){
+    previous=next;apply(next,anchor||next.values().next().value||'',final);
+   }
+   if(final)return;
+   const speed=distance=>Math.ceil(24*Math.max(0,Math.min(1,1-distance/32)));
+   const dy=rect.top<t-1&&y<t+32?-speed(y-t):rect.bottom>b+1?speed(b-y):0;
+   if(dy)window.scrollBy({top:dy,behavior:'instant'});
+   if(container.scrollWidth>container.clientWidth)container.scrollLeft+=(speed(r-x)-speed(x-l))/zoom;
+   // The scroll event schedules the next frame, including while the mouse is still.
+  }
+  function update(event){
+   x=event.clientX;y=event.clientY;
+   if(rectangle||Math.hypot(x-down.clientX,y-down.clientY)<4)return;
+   suppressClick=true;
+   if(event.isTrusted&&event.buttons)container.setPointerCapture?.(pointer);
+   rectangle=document.createElement('div');rectangle.className='explorer-marquee';rectangle.setAttribute('aria-hidden','true');
+   rectangle.style.color=getComputedStyle(container).getPropertyValue('--explorer-color');
+   document.body.append(rectangle);document.body.classList.add('explorer-marquee-active');
+   stopVideoHover();closeContextMenu();
+  }
+  document.addEventListener('pointermove',event=>{
+   if(event.pointerId!==pointer)return;
+   if(event.isTrusted&&!(event.buttons&1))return cancel?.();
+   update(event);schedule();
+  },options);
+  document.addEventListener('pointerup',event=>{
+   if(event.pointerId!==pointer)return;
+   update(event);if(rectangle)paint(true);finish(false);
+  },options);
+  for(const name of ['pointercancel','lostpointercapture'])document.addEventListener(name,event=>{
+   if(event.pointerId===pointer)cancel?.();
+  },options);
+  window.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();cancel?.()}
+  },options);
+  window.addEventListener('scroll',schedule,options);
+  for(const name of ['blur','resize','pagehide'])window.addEventListener(name,cancel,{signal:controller.signal});
+ });
+ return ()=>cancel?.();
+}
+
+// The name column can span most of the window. Permit a marquee in its
+// whitespace, but keep the file name, icon, controls and selected rows draggable.
+function explorerMarqueeBlank(event){
+ const node=event.target;
+ if(node===$('entries')||node===$('listingScroll'))return true;
+ if(!isListLayout()||node.closest('.entry.selected,.entry-icon,.entry-inline'))return false;
+ if(node.matches('.entry,.entry-open'))return true;
+ const field=node.closest('.entry-open > span');
+ if(!field)return false;
+ const text=document.createRange();text.selectNodeContents(field);
+ return !!text.getClientRects&&!Array.from(text.getClientRects()).some(r=>event.clientX>=r.left-3&&event.clientX<=r.right+3&&event.clientY>=r.top-3&&event.clientY<=r.bottom+3);
+}
+let cancelFileMarquee;
 const explorerResourceDragType='application/x-hamster-explorer-items';
 let explorerResourceDrag=null,explorerTouchPress=null,explorerDragBadge=null,explorerDropHighlight=null;
 function setExplorerDropFolder(element,folder,folderRoot=root){
@@ -498,73 +1084,144 @@ function explorerDragSources(items){
  });
 }
 function beginExplorerResourceDrag(item,kind){
- if(!item||loading||mutating||!writable()||document.querySelector('dialog[open]'))return false;
+ if(!item||loading||mutating||inlineRename||!writable()||document.querySelector('dialog[open]'))return false;
  const items=selection.has(item.Path)?selected():[item];
  if(!items.length||items.some(entry=>!entry.Version||['drive','network-share'].includes(entry.Kind)))return false;
  const sources=explorerDragSources(items);
- if(!sources.length)return false;
+ if(!sources.length||((transferBusy()||window.explorerPanes?.other('busy'))&&sources.some(entry=>transferPathBusy(entry.Path,true,root))))return false;
+ activeExplorerDrag()?.cancel();
  closeContextMenu();stopVideoHover();
- explorerResourceDrag={kind,root,path,tab:activeFileTab,items:sources.map(({Path,Name,Dir,Version})=>({Path,Name,Dir,Version}))};
+ const drag={
+  kind,root,path,tab:activeFileTab,
+  items:sources.map(({Path,Name,Dir,Version,Size,Network})=>({Path,Name,Dir,Version,Size,Network})),
+  current:()=>explorerResourceDrag===drag&&!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path&&
+    !loading&&!mutating&&!inlineRename&&writable()&&!document.querySelector('dialog[open]'),
+  cancel(){if(explorerResourceDrag===drag)cancelExplorerResourceDrag()},
+  recheck(){if(!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path)scheduleLiveDirectory(true,60)}
+ };
+ // Only the desktop main frame has a native bridge. Validate files in the
+ // originating frame, without exposing that bridge to any embedded viewer.
+ if(kind==='native')drag.readPaths=files=>window.hamsterDesktop.droppedPaths(files);
+ explorerResourceDrag=drag;
  document.body.classList.add('explorer-resource-dragging');
  return true;
 }
+function activeExplorerDrag(){
+ return explorerResourceDrag||window.explorerPanes?.currentDrag?.();
+}
 function clearExplorerDragVisuals(){
- explorerDropHighlight?.classList.remove('explorer-folder-drop-target');explorerDropHighlight=null;
+ explorerDropHighlight?.classList.remove('explorer-folder-drop-target','explorer-pane-drop-target');explorerDropHighlight=null;
  if(explorerDragBadge)explorerDragBadge.hidden=true;
 }
 function cancelExplorerResourceDrag(){
+ cancelFileMarquee?.();
+ explorerResourceDrag?.clearTarget?.();
  clearTimeout(explorerTouchPress?.timer);explorerTouchPress=null;explorerResourceDrag=null;
  clearExplorerDragVisuals();document.body.classList.remove('explorer-resource-dragging');
 }
-function planExplorerResourceDrop(element,event){
- const drag=explorerResourceDrag;
- if(!drag||root!==drag.root||activeFileTab!==drag.tab||loading||mutating||!writable()||document.querySelector('dialog[open]'))return null;
- const tagged=element?.closest?.('[data-drop-folder]'),entry=element?.closest?.('.entry,.entry-inline');
- const background=!entry&&element?.closest?.('#entries');
- const target=tagged||background;
+function planExplorerResourceDrop(element,event,drag=activeExplorerDrag()){
+ if(!drag?.current()||root!==drag.root||loading||mutating||inlineRename||viewingRecycleBin()||
+    !writable()||$('app').hidden||document.querySelector('dialog[open]'))return null;
+ const tagged=element?.closest?.('[data-drop-folder]');
+ // A file row is part of the containing directory's drop surface. A folder
+ // that cannot receive drops (e.g. a locked drive) must never fall through.
+ if(!tagged&&element?.closest?.('.entry')?.explorerEntry?.Dir)return null;
+ const target=tagged||element?.closest?.('#listingScroll,#detailsPane');
  const folder=tagged?tagged.dataset.dropFolder:path,folderRoot=tagged?tagged.dataset.dropRoot:root;
  if(!target||folderRoot!==drag.root||!folder&&!folderRoot||isExplorerNetworkServer(folder))return null;
- if(drag.items.some(item=>item.Dir&&explorerDragPathWithin(item.Path,folder)))return null;
- const items=drag.items.filter(item=>explorerDragPath(explorerDragParent(item.Path))!==explorerDragPath(folder));
+ const copy=!!(event.ctrlKey||event.metaKey);
+ // Dragover can fire repeatedly over the same directory with thousands of
+ // selected files. Cache only pure path comparisons, never locks or rights.
+ if(drag.hover?.folder!==folder||drag.hover.copy!==copy){
+  const key=explorerDragPath(folder),volume=explorerDragVolume(folder);
+  const recursive=drag.items.some(item=>item.Dir&&explorerDragPathWithin(item.Path,folder));
+  const items=recursive?[]:copy?drag.items:drag.items.filter(item=>explorerDragPath(explorerDragParent(item.Path))!==key);
+  const crossVolume=separator()==='\\'&&(!volume||items.some(item=>explorerDragVolume(item.Path)!==volume));
+  drag.hover={folder,copy,items,crossVolume};
+ }
+ const {items,crossVolume}=drag.hover;
  if(!items.length)return null;
- const crossVolume=separator()==='\\'&&items.some(item=>explorerDragVolume(item.Path)!==explorerDragVolume(folder));
- const action=event.ctrlKey||event.metaKey?'copy':event.shiftKey?'move':crossVolume?'copy':'move';
+ if((transferBusy()||window.explorerPanes?.other('busy'))&&items.some(item=>
+   transferPathBusy(item.Path,true,folderRoot)||transferPathBusy(join(folder,item.Name),true,folderRoot)))return null;
+ const action=copy?'copy':event.shiftKey?'move':crossVolume?'copy':'move';
  return {items,folder,folderRoot,action,target};
 }
 function updateExplorerResourceDrag(element,event){
- const plan=planExplorerResourceDrop(element,event),target=plan?.target||null;
- if(explorerDropHighlight!==target){clearExplorerDragVisuals();explorerDropHighlight=target;explorerDropHighlight?.classList.add('explorer-folder-drop-target')}
+ const drag=activeExplorerDrag();
+ if(!drag)return null;
+ if(drag.clearTarget!==clearExplorerDragVisuals){
+  drag.clearTarget?.();drag.clearTarget=clearExplorerDragVisuals;
+ }
+ const plan=planExplorerResourceDrop(element,event,drag),target=plan?.target||null;
+ if(explorerDropHighlight!==target){
+  clearExplorerDragVisuals();explorerDropHighlight=target;
+  target?.classList.add(target.hasAttribute('data-drop-folder')?'explorer-folder-drop-target':'explorer-pane-drop-target');
+ }
  if(!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return plan;
- if(!explorerDragBadge){explorerDragBadge=document.createElement('div');explorerDragBadge.className='explorer-drag-badge';explorerDragBadge.setAttribute('aria-hidden','true');document.body.append(explorerDragBadge)}
- setExplorerCopy(explorerDragBadge,plan?(plan.action==='copy'?'复制 {count} 项':'移动 {count} 项'):'拖到目标文件夹',{count:plan?.items.length});
- explorerDragBadge.style.left=Math.max(0,Math.min(event.clientX+14,innerWidth-108))+'px';
- explorerDragBadge.style.top=Math.max(0,Math.min(event.clientY+18,innerHeight-35))+'px';
- explorerDragBadge.hidden=false;
+ if(!explorerDragBadge){
+  explorerDragBadge=document.createElement('div');explorerDragBadge.className='explorer-drag-badge';
+  explorerDragBadge.setAttribute('aria-hidden','true');explorerDragBadge.hidden=true;
+  explorerDragBadge.append(document.createElement('span'),document.createElement('bdi'));
+  document.body.append(explorerDragBadge);
+ }
+ if(explorerDragBadge.hidden||explorerDragBadge.dataset.action!==(plan?.action||'')||explorerDragBadge.dataset.count!==String(plan?.items.length||0)){
+  const [action,destination]=explorerDragBadge.children;
+  setExplorerCopy(action,plan?(plan.action==='copy'?'复制 {count} 项':'移动 {count} 项'):'拖到目标文件夹',{count:plan?.items.length});
+  destination.textContent=plan?locationDetails({root:plan.folderRoot,path:plan.folder}).name:'';
+  explorerDragBadge.dataset.action=plan?.action||'';
+  explorerDragBadge.dataset.count=String(plan?.items.length||0);
+  explorerDragBadge.hidden=false;
+ }
+ explorerDragBadge.style.left=Math.max(0,Math.min(event.clientX+14,innerWidth-explorerDragBadge.offsetWidth-6))+'px';
+ explorerDragBadge.style.top=Math.max(0,Math.min(event.clientY+18,innerHeight-explorerDragBadge.offsetHeight-6))+'px';
  return plan;
 }
-function finishExplorerResourceDrag(element,event){
- const plan=planExplorerResourceDrop(element,event);
- cancelExplorerResourceDrag();
- if(plan)return transferResources(plan.items,plan.folder,plan.action,plan.folderRoot);
-}
-async function finishExplorerNativeDrop(event){
- const drag=explorerResourceDrag,plan=planExplorerResourceDrop(event.target,event);
- cancelExplorerResourceDrag();
- if(!plan)return;
+async function finishExplorerResourceDrag(element,event){
+ const drag=activeExplorerDrag();
+ if(!drag||drag.dropping)return;
+ const plan=planExplorerResourceDrop(element,event,drag);
+ if(!plan){drag.cancel();return}
+ const across=drag!==explorerResourceDrag;
+ drag.dropping=true;
+ drag.clearTarget?.();
  try{
-  const files=await window.hamsterDesktop.droppedPaths([...event.dataTransfer.files]);
-  const paths=new Set(files.map(file=>explorerDragPath(file.Path)));
-  if(paths.size!==drag.items.length||drag.items.some(item=>!paths.has(explorerDragPath(item.Path)))){
-   say('拖放内容已变化，请重新拖动所选文件。',true);return;
+  if(drag.kind==='native'){
+   const tab=activeFileTab,revision=requestID;
+   const files=await drag.readPaths([...event.dataTransfer.files]);
+   if(!drag.current())return;
+   const paths=new Set(files.map(file=>explorerDragPath(file.Path)));
+   const latest=element.isConnected&&planExplorerResourceDrop(element,event,drag);
+   if(tab!==activeFileTab||revision!==requestID||!latest||latest.folder!==plan.folder||
+      paths.size!==drag.items.length||drag.items.some(item=>!paths.has(explorerDragPath(item.Path)))){
+    say('拖放内容已变化，请重新拖动所选文件。',true);return;
+   }
   }
-  if(activeFileTab!==drag.tab||root!==drag.root||path!==drag.path||loading||mutating)return;
+  drag.cancel();
+  if(across)window.focus();
   await transferResources(plan.items,plan.folder,plan.action,plan.folderRoot);
- }catch(error){say(error.message,true)}
+  if(across&&plan.action==='move')drag.recheck();
+ }catch(error){say(error.message,true)}finally{drag.cancel()}
 }
 function initializeExplorerResourceDrag(){
  const entries=$('entries');
- const internal=event=>explorerResourceDrag?.kind==='mouse'&&event.dataTransfer?.types?.includes(explorerResourceDragType);
- const native=event=>explorerResourceDrag?.kind==='native'&&event.dataTransfer?.types?.includes('Files');
+ entries.tabIndex=-1;
+ const navigation=document.querySelector('.sticky-navigation');
+ cancelFileMarquee=bindExplorerMarquee($('listingScroll'),{
+  focusTarget:entries,
+  enabled:()=>!loading&&!mutating&&!explorerResourceDrag&&!viewingRecycleBin()&&selectionCards.length>0,
+  blank:explorerMarqueeBlank,items:()=>selectionCards,selection:()=>selection,
+  top:()=>Math.max(navigation.getBoundingClientRect().bottom,$('listHeadingBar').getBoundingClientRect().bottom),
+  apply(next,anchor,final){
+   selection=next;
+   if(final&&anchor!==null){
+    selectionAnchor=anchor;
+    if(anchor)selectionCards.find(row=>row.path===anchor)?.open.focus({preventScroll:true});
+   }
+   actions();
+  }
+ });
+ const internal=event=>event.dataTransfer?.types?.includes(explorerResourceDragType);
+ const native=event=>activeExplorerDrag()?.kind==='native'&&event.dataTransfer?.types?.includes('Files');
  entries.addEventListener('dragstart',event=>{
   const item=event.target.closest('.entry-open')?.closest('.entry')?.explorerEntry;
   const useNative=canUseNativePrograms()&&window.hamsterDesktop?.startFileDrag;
@@ -576,7 +1233,7 @@ function initializeExplorerResourceDrag(){
     if(explorerResourceDrag===drag)say(error.message,true);
    }).finally(()=>{
     // A drop sent by Windows can arrive just after the native loop returns.
-    setTimeout(()=>{if(explorerResourceDrag===drag)cancelExplorerResourceDrag()},120);
+    setTimeout(()=>{if(!drag.dropping)drag.cancel()},120);
    });
    return;
   }
@@ -595,7 +1252,7 @@ function initializeExplorerResourceDrag(){
   const systemDrag=native(event);
   if(!systemDrag&&!internal(event))return;
   event.preventDefault();event.stopPropagation();
-  if(systemDrag)finishExplorerNativeDrop(event);else finishExplorerResourceDrag(event.target,event);
+  void finishExplorerResourceDrag(event.target,event);
  },true);
  document.addEventListener('dragleave',event=>{if((internal(event)||native(event))&&!event.relatedTarget)clearExplorerDragVisuals()});
  document.addEventListener('dragend',()=>{if(explorerResourceDrag?.kind!=='native')cancelExplorerResourceDrag()});
@@ -639,32 +1296,57 @@ function initializeExplorerResourceDrag(){
  document.addEventListener('touchcancel',cancelExplorerResourceDrag);
  document.addEventListener('contextmenu',event=>{if(explorerResourceDrag?.kind==='touch'){event.preventDefault();event.stopImmediatePropagation()}},true);
  document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&(explorerResourceDrag||explorerTouchPress)){event.preventDefault();event.stopImmediatePropagation();cancelExplorerResourceDrag()}
+  if(event.key!=='Escape')return;
+  const drag=activeExplorerDrag();
+  if(!drag&&!explorerTouchPress)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(drag)drag.cancel();else cancelExplorerResourceDrag();
  },true);
  window.addEventListener('blur',()=>{if(explorerResourceDrag?.kind!=='native')cancelExplorerResourceDrag()});
  window.addEventListener('pagehide',cancelExplorerResourceDrag);
 }
 
 async function sampleUploadFile(file){const first=new Uint8Array(await file.slice(0,65536).arrayBuffer()),last=new Uint8Array(await file.slice(Math.max(65536,file.size-65536)).arrayBuffer());let binary='';for(const data of [first,last])for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(binary)}
-async function uploadResumableFiles(files,directories=[]){
- if(mutating||!files.length&&!directories.length)return;mutating=true;const folder=path,itemRoot=root;transferController=new AbortController();actions();$('uploadProgress').hidden=false;let completed=0,failed=[];
+function uploadResumableFiles(files,directories=[]){
+ const folder=path,itemRoot=root;
+ return enqueueExplorerTransfer('上传',files.length?files:directories,itemRoot,folder,
+   task=>executeExplorerUpload(task,files,directories,folder,itemRoot),null,files.length?directories:[]);
+}
+async function executeExplorerUpload(task,files,directories,folder,itemRoot){
+ const {signal}=transferController;
+ let completed=0,foldersDone=0,failed=[];
  const uploaded=new Set();
  const uploadError=e=>/Failed to fetch|NetworkError|Load failed/i.test(e.message)?'网络中断，请重新选择相同文件续传':e.message;
- try{for(const directory of directories){await api('upload-init',{Path:folder,RelativePath:directory,Directory:true,Size:0,Sample:''},itemRoot,transferController.signal)}for(const file of files){
-  if(transferController.signal.aborted)throw new DOMException('cancelled','AbortError');const relative=uploadRelativePaths.get(file)||file.webkitRelativePath||file.name;say('正在上传 {name} · {index}/{total}',false,false,{name:relative,index:completed+failed.length+1,total:files.length});
+ try{for(const directory of directories){
+   await waitTransferTurn(signal);
+   await api('upload-init',{Path:folder,RelativePath:directory,Directory:true,Size:0,Sample:''},itemRoot,signal);
+   releaseTransferItem(directory);
+   foldersDone++;
+   if(!files.length)explorerOperations.next(foldersDone);
+ }for(const file of files){
+  await waitTransferTurn(signal);
+  const relative=uploadRelativeName(file);
+  explorerOperations.next(completed+failed.length);
   try{const session=await api('upload-init',{Path:folder,RelativePath:relative,Size:file.size,Modified:file.lastModified||0,Sample:await sampleUploadFile(file)},itemRoot,transferController.signal);let offset=session.Offset;if(typeof session.ID!=='string'||!Number.isInteger(offset)||offset<0||offset>file.size)throw Error('上传响应无效，请重新选择文件续传');
-   while(offset<file.size){const start=offset,chunk=file.slice(start,Math.min(file.size,start+4*1024*1024));offset=await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadRequest=xhr;xhr.open('POST',endpoint('api/upload-chunk',{id:session.ID,offset:start},itemRoot));xhr.setRequestHeader('X-Hamster-Browser','1');xhr.upload.onprogress=e=>{if(e.lengthComputable)$('uploadBar').value=(start+e.loaded)/Math.max(1,file.size)*100};xhr.onload=()=>{if(xhr.status!==200){reject(Error(xhr.responseText||'本段上传失败'));return}try{resolve(JSON.parse(xhr.responseText).Offset)}catch{reject(Error('上传响应无效'))}};xhr.onerror=()=>reject(Error('网络中断，请重新选择相同文件续传'));xhr.onabort=()=>reject(new DOMException('cancelled','AbortError'));xhr.send(chunk)})}
-   const finish=await fetch(endpoint('api/upload-finish',{id:session.ID},itemRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:'{}',signal:transferController.signal});if(!finish.ok)throw Error((await finish.text()).trim());
+   explorerOperations.resumeAt(offset);
+   while(offset<file.size){
+    await waitTransferTurn(signal);
+    const start=offset,chunk=file.slice(start,Math.min(file.size,start+4*1024*1024));offset=await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadRequest=xhr;xhr.open('POST',endpoint('api/upload-chunk',{id:session.ID,offset:start},itemRoot));xhr.setRequestHeader('X-Hamster-Browser','1');xhr.upload.onprogress=e=>{if(e.lengthComputable)explorerOperations.progress({Done:start+e.loaded,Total:file.size})};xhr.onload=()=>{if(xhr.status===401&&!signal.aborted)expireExplorerSession('upload-chunk');if(xhr.status!==200){reject(Error(xhr.responseText||'本段上传失败'));return}try{resolve(JSON.parse(xhr.responseText).Offset)}catch{reject(Error('上传响应无效'))}};xhr.onerror=()=>reject(Error('网络中断，请重新选择相同文件续传'));xhr.onabort=()=>reject(new DOMException('cancelled','AbortError'));xhr.send(chunk)})}
+   await waitTransferTurn(signal);
+   explorerOperations.progress({Done:file.size,Total:file.size});
+   const finish=await fetch(endpoint('api/upload-finish',{id:session.ID},itemRoot),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:'{}',signal:transferController.signal});if(finish.status===401&&!signal.aborted)expireExplorerSession('upload-finish');
+   if(!finish.ok)throw Error((await finish.text()).trim());
    completed++;uploaded.add(file);
   }catch(e){
    if(e.name==='AbortError')throw e;
    const failure={relative,error:uploadError(e)};
    if(failure.error.includes('网络')){failed.unshift(failure);break}
    failed.push(failure);
-  }
+  }finally{releaseTransferItem(file)}
  }}catch(e){failed.unshift(e.name==='AbortError'?'已取消，断点保留 7 天；重新选择相同文件或文件夹继续。':uploadError(e))}
  finally{
-  mutating=false;uploadRequest=null;transferController=null;$('uploadProgress').hidden=true;$('uploadInput').value='';$('uploadFolderInput').value='';
+  uploadRequest=null;transferController=null;clearTransferPause();$('uploadInput').value='';$('uploadFolderInput').value='';
+  if(runningTransfer.discarded){explorerOperations.finish(task,{cancelled:true,done:completed});return}
   // A cancellation or a lost connection can leave many files unattempted.
   // The error list explains the interruption, not the number of files left.
   const values={done:completed,failed:files.length-completed,
@@ -672,14 +1354,15 @@ async function uploadResumableFiles(files,directories=[]){
    more:()=>failed.length>5?explorerText('；其余项目请重新选择后续传'):''};
   const message=!failed.length?'上传完成 {done} 项':files.length?'上传完成 {done} 项；未完成 {failed} 项：{errors}{more}':'{errors}{more}';
   if(failed.length){
-    const name=file=>uploadRelativePaths.get(file)||file.webkitRelativePath||file.name;
-    const pending=files.filter(file=>!uploaded.has(file)).map(name);
-    saveTransferDetails([...uploaded].map(name),pending.length?pending:directories);
+    const pending=files.filter(file=>!uploaded.has(file)).map(uploadRelativeName);
+    saveTransferDetails([...uploaded].map(uploadRelativeName),pending.length?pending:directories);
   }
-  await refreshAfterOperation(message,values,{},Boolean(failed.length),Boolean(failed.length));actions();
+  explorerOperations.finish(task,{failed:!!failed.length,done:files.length?completed:foldersDone,cancelled:signal.aborted,details:!!failed.length});
+  await refreshTransferResult(message,values,Boolean(failed.length),Boolean(failed.length));
  }
 }
 function initializeExplorerUpgrades(){
+ explorerOperations.init();
  initializeQuickExtraction();
  initializeExplorerResourceDrag();
  $('copy').onclick=()=>copySelectedResources('copy');$('cut').onclick=()=>copySelectedResources('move');$('paste').onclick=()=>pasteSelectedResources();syncResourceClipboard();

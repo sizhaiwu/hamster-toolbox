@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {setup,wait,activateEntry}=require('./explorer-check.cjs');
 const extraEntries=[{Name:'clip1.mp4',Path:'E:\\demo\\clip1.mp4',Kind:'video',Size:400},{Name:'clip2.mkv',Path:'E:\\demo\\clip2.mkv',Kind:'video',Size:800},{Name:'<img onerror=alert(1)>.jpg',Path:'E:\\demo\\safe.jpg',Kind:'image',Size:200}];
-async function ready(t){await wait(()=>t.$('entries').children.length,'initial listing');if(!t.$('go').hidden){t.$('location').value='E:\\demo';t.$('go').click();await wait(()=>!t.$('newFolder').disabled,'directory listing')}}
+async function ready(t,dir='E:\\demo'){await wait(()=>t.$('entries').children.length,'initial listing');if(!t.$('go').hidden){t.$('location').value=dir;t.$('go').click();await wait(()=>!t.$('newFolder').disabled,'directory listing')}}
 (async()=>{
  const t=setup(true,{extraEntries});await ready(t);
  const more=t.$('moreActions'),layout=t.$('layoutOptions');
@@ -25,7 +25,7 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial l
  layout.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert(!layout.open);assert.equal(t.d.activeElement,t.$('view'),'Escape restores menu trigger focus');
  t.d.querySelectorAll('.entry-open')[1].click();more.querySelector('summary').click();t.$('copy').click();assert(!more.open,'activating an action closes the menu');assert(!t.$('clipboardStatus').hidden,'copy from More retains clipboard feedback');assert(!t.$('paste').disabled,'paste stays directly available');
  assert(!t.$('noticeToast').hidden,'copy still provides visible notification feedback');t.$('dismissNotice').click();
- more.querySelector('summary').click();t.$('rename').click();assert(t.$('nameDialog').open,'menu delegates to existing rename flow');assert(!more.open);t.$('nameCancel').click();t.w.document.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ more.querySelector('summary').click();t.$('rename').click();assert(t.$('inlineRenameInput'),'menu edits the selected row');assert(!more.open);t.$('inlineRenameInput').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert(!t.$('inlineRenameInput'));
  t.$('view').click();await wait(()=>layout.open,'Layout opens');const hoverBefore=t.$('hoverPreview').getAttribute('aria-pressed');t.$('hoverPreview').click();assert.notEqual(t.$('hoverPreview').getAttribute('aria-pressed'),hoverBefore);assert(layout.open,'preview toggle remains visible to confirm state');layout.open=false;
  t.d.querySelectorAll('.entry-more')[1].click();assert.equal(t.$('contextMenu').hidden,false);assert.equal(t.$('viewer').open,false,'more menu must not trigger a preview');assert.deepEqual([...t.d.querySelectorAll('.context-quick-actions button')].map(button=>button.textContent),['剪切','复制','重命名','删除']);assert.equal(t.$('contextMenu').querySelector('button').textContent,'按默认方式打开');t.$('contextMenu').querySelector('button').click();assert(t.$('viewer').open);
  assert.equal(t.$('viewerCounter').textContent,'1 / 3');assert.equal(t.$('viewerQueue').hidden,true);t.$('viewerQueueToggle').click();assert.equal(t.$('viewerQueue').hidden,false);assert.equal(t.$('viewerQueueItems').children.length,3);assert.equal(t.$('viewerQueueItems').querySelectorAll('img').length,3,'optional list shows lazy thumbnails');assert([...t.$('viewerQueueItems').querySelectorAll('img')].every(img=>img.loading==='lazy'||img.getAttribute('loading')==='lazy'),'queue thumbnails are lazy');assert.equal(t.$('viewerQueueItems').querySelector('[aria-current=true]').dataset.index,'1');
@@ -52,8 +52,10 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial l
  const prefs={value:{version:1,view:'list',tileSize:180,favorites:[]}};
  let inlineRead;
  const terminalID='a'.repeat(48),terminalWindows=[];
- const options=setup(true,{preferencesStore:prefs,prepare:w=>{w.hamsterDesktop={openTerminalWindow:async id=>terminalWindows.push(id)}},requestHook:({route,body,signal})=>{
-  if(route==='servers')return{ok:true,json:async()=>({Local:true,ID:terminalID})};
+ const prepare=w=>{w.hamsterDesktop={openTerminalWindow:async id=>terminalWindows.push(id)}};
+ const terminalReply={ok:true,json:async()=>({Local:true,ID:terminalID})};
+ const options=setup(true,{preferencesStore:prefs,prepare,requestHook:({route,body,signal})=>{
+  if(route==='servers')return terminalReply;
   if(route==='list'&&body.Path===folder&&body.PageSize===50){inlineRead=signal;return{ok:true,json:async()=>({Path:folder,Entries:[child],Total:73})}}
   if(route==='list'&&body.Path===folder)return{ok:true,json:async()=>({Path:folder,Entries:[child],Total:1})};
   if(route==='properties'&&body.Columns)return{ok:true,json:async()=>({Width:48,Height:32,Attributes:1,Created:'2026-01-02T03:04:05Z'})};
@@ -105,16 +107,30 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial l
  options.$('expandedFolder').querySelector('[aria-label="打开 child.txt"]').click();await wait(()=>options.$('viewer').open&&options.$('viewerTitle').textContent==='child.txt','inline file opens through the existing viewer');
  await wait(()=>prefs.value.showHidden===false&&prefs.value.showExtensions===false&&prefs.value.inlineFolders&&prefs.value.groupEntries&&prefs.value.folderLayouts?.some(r=>r.path==='E:\\demo'&&r.layout.listDensity==='spacious'),'display options are saved');
  options.$('viewerClose').click();options.$('entries').querySelector('.entry-more').click();
- const findAction=label=>[...options.$('contextMenu').querySelectorAll('button')].find(button=>button.textContent===label);
+ const findAction=(label,t=options)=>[...t.$('contextMenu').querySelectorAll('button')].find(button=>button.textContent===label);
  findAction('使用工具箱处理所在文件夹').click();assert(options.$('toolboxLaunchDialog').open);assert.equal(options.$('toolboxLaunchPath').textContent,folder);options.$('toolboxLaunchClose').click();
  options.$('entries').querySelector('.entry-more').click();findAction('将所在文件夹添加到快速访问').click();await wait(()=>prefs.value.favorites.includes(folder),'a file pins its containing folder');
  options.$('entries').querySelector('.entry-more').click();findAction('在本地文件管理器打开所在文件夹').click();await wait(()=>options.calls.some(c=>c.route==='open-local'&&c.body.Path===folder)&&options.$('notice').textContent.includes('本机系统文件管理器'),'native action receives the enclosing directory');
- options.$('entries').querySelector('.entry-more').click();findAction('在终端打开所在文件夹').click();await wait(()=>terminalWindows.length===1,'file terminal opened');
+ async function rightClickTerminal(t,target=t.$('entries'),label='在终端打开'){
+  const before=terminalWindows.length;
+  target.dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  findAction(label,t).click();
+  await wait(()=>terminalWindows.length===before+1,label+' '+t.$('location').value);
+ }
+ await rightClickTerminal(options,options.$('entries').querySelector('.entry'),'在终端打开所在文件夹');
  options.$('location').value='E:\\demo';options.$('go').click();await wait(()=>options.$('entries').querySelector('[data-kind=folder]'),'return to containing listing');
- options.$('entries').querySelector('[data-kind=folder] .entry-more').click();findAction('在终端打开').click();await wait(()=>terminalWindows.length===2,'folder terminal opened');
- options.$('entries').dispatchEvent(new options.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));findAction('在终端打开').click();await wait(()=>terminalWindows.length===3,'current directory terminal opened');
+ await rightClickTerminal(options,options.$('entries').querySelector('[data-kind=folder]'));
+ await rightClickTerminal(options);
  assert.deepEqual(terminalWindows,[terminalID,terminalID,terminalID]);
- assert.deepEqual(options.calls.filter(c=>c.route==='servers').map(c=>c.body),[folder,folder,'E:\\demo'].map(Path=>({Action:'local-connect',Path})));
+ assert.deepEqual(options.calls.filter(c=>c.route==='servers').map(c=>c.body),[folder,folder,'E:\\demo'].map(Path=>({Action:'local-connect',Path,Shell:'cmd'})));
  assert.equal(options.errors.length,0,options.errors.join('\n'));options.dom.window.close();
+ for(const [platform,Path] of [['windows','\\\\NAS\\share'],['windows','\\\\wsl.localhost\\Ubuntu\\home'],['linux','/srv/media'],['darwin','/Users/demo']]){
+  const other=setup(true,{platform,prepare,requestHook:({route})=>route==='servers'?terminalReply:null});
+  await ready(other,Path);
+  await rightClickTerminal(other);
+  assert.deepEqual(other.calls.filter(c=>c.route==='servers').map(c=>c.body),[{Action:'local-connect',Path}],platform+' keeps its default shell at '+Path);
+  assert.deepEqual(other.errors,[]);
+  other.dom.window.close();
+ }
  console.log('PASS: layout choices, density, grouping, inline folders, hidden items, extension preferences, selection/details, sorting, viewer queue and guest isolation');
 })().catch(e=>{console.error(e);process.exitCode=1});

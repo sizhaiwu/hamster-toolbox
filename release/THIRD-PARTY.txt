@@ -33,7 +33,7 @@ mpv and its bundled dependencies retain their own GPL/LGPL and other licenses.
 Keep tools/mpv/Copyright, LICENSE.GPL, LICENSE.LGPL and README.txt when distributing.
 Microsoft Visual C++ OpenMP runtime:
 https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
-Original Microsoft terms are included alongside the runtime in tools/imagemagick.
+Microsoft Visual C++ v14 Redistributable license terms: https://aka.ms/VCRedistLicense
 
 These components retain their upstream licenses. The application invokes the
 media programs as separate command-line processes. Retain all bundled notices

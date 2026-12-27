@@ -98,7 +98,7 @@ func TestMetadataMismatchedImagesIntegration(t *testing.T) {
 }
 
 func TestMetadataNewlinePathRejected(t *testing.T) {
-	if err := runMetadataExiftool(context.Background(), "unused", "image\n.jpg"); err == nil {
+	if err := runMetadataExiftool(context.Background(), "unused", "image\n.jpg", false); err == nil {
 		t.Fatal("argfile injection accepted")
 	}
 }

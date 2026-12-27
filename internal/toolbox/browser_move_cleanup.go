@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // Captured during the verified copy, before either the copy or merge is
@@ -15,6 +16,7 @@ import (
 type moveProof struct {
 	targetID fileIdentity
 	sum      [sha256.Size]byte
+	streams  map[string][sha256.Size]byte
 }
 
 // The original walk is the entire deletion allowance. Never discover more
@@ -41,6 +43,9 @@ func cleanupMovedSource(ctx context.Context, src, dst string, snapshots []copySn
 		in, out := filepath.Join(src, item.rel), filepath.Join(dst, item.rel)
 		if err := removeMovedEntryAt(ctx, in, out, item, buf, done, total); err != nil {
 			if moveReport(ctx) != nil {
+				if item.info != nil && item.info.IsDir() {
+					recordMovePending(ctx, in, out)
+				}
 				for _, pending := range snapshots[:i+1] {
 					if pending.info != nil && !pending.info.IsDir() && filepath.IsLocal(pending.rel) {
 						recordMovePending(ctx, filepath.Join(src, pending.rel), filepath.Join(dst, pending.rel))
@@ -81,7 +86,7 @@ func removeMovedEntry(ctx context.Context, in, out string, item copySnapshot, bu
 
 func removeMovedEntryAt(ctx context.Context, in, out string, item copySnapshot, buf []byte, done, total int64) error {
 	var high int64
-	return transferStep(ctx, func() error {
+	err := transferStep(ctx, func() error {
 		return removePinnedEntry(ctx, in, out, item, buf, func(n int64) {
 			if n > high {
 				high = n
@@ -89,6 +94,12 @@ func removeMovedEntryAt(ctx context.Context, in, out string, item copySnapshot, 
 			}
 		})
 	})
+	if err != nil {
+		// A failed comparison or unreadable target is a hard stop. Only
+		// source open/removal errors below can be classified as blocked.
+		recordMoveFailure(ctx, in, "verify", item.info != nil && item.info.IsDir())
+	}
+	return err
 }
 
 func removePinnedEntry(ctx context.Context, in, out string, item copySnapshot, buf []byte, checked func(int64)) error {
@@ -111,6 +122,7 @@ func removePinnedEntry(ctx context.Context, in, out string, item copySnapshot, b
 	defer target.Close()
 	source, err := openMoveItem(in, item.identity, dir, true)
 	if err != nil {
+		recordMoveFailure(ctx, in, "cleanup", dir)
 		return err
 	}
 	defer source.Close()
@@ -131,10 +143,24 @@ func removePinnedEntry(ctx context.Context, in, out string, item copySnapshot, b
 			return err
 		}
 	}
+	closeStreams, err := verifyMoveStreams(ctx, source, target, item)
+	if err != nil {
+		return err
+	}
+	if closeStreams != nil {
+		defer closeStreams()
+	}
 	if err := transferInterrupt(ctx); err != nil {
 		return err
 	}
-	return removeMoveItem(source, target, dir)
+	err = removeMoveItem(ctx, source, target, dir)
+	// A wrapped restoration error (e.g. an isolated Unix source that
+	// could not be put back) must keep its full diagnostic and stop.
+	switch err.(type) {
+	case syscall.Errno, *os.PathError:
+		recordMoveFailure(ctx, in, "cleanup", dir)
+	}
+	return err
 }
 
 // Before publication hash the staged copy. During cleanup additionally compare

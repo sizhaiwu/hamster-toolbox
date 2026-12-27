@@ -7,6 +7,20 @@ const electron={app,BrowserWindow:W,Tray:T,Menu:{setApplicationMenu(){},buildFro
 const trayOwned=options.trayOwned!==false;const http={request(url,options,cb){assert.equal(url.hostname,'127.0.0.1');assert.equal(options.headers['X-Toolbox-Token'],'a'.repeat(48));const req=new EventEmitter();req.setTimeout=()=>{};req.end=body=>{const action=JSON.parse(body).Action;calls.push(action);if(failures.has(action)){queueMicrotask(()=>req.emit('error',Object.assign(Error('connect '+failures.get(action)+' 127.0.0.1:1234'),{code:failures.get(action)})));return}const res=new EventEmitter();res.setEncoding=()=>{};res.statusCode=action==='exit'&&!canExit||action==='browser'&&browserError?400:200;cb(res);queueMicrotask(()=>{res.emit('data',action==='tray-claim'?JSON.stringify({Owned:trayOwned}):action==='exit-check'?JSON.stringify({CanExit:canExit}):res.statusCode===200?'{}':'任务仍在执行');res.emit('end')})};return req}};
 vm.runInNewContext(fs.readFileSync('desktop-client/main.cjs','utf8'),{require:n=>n==='electron'?electron:n==='node:http'?http:n==='./media.cjs'?require('../desktop-client/media.cjs'):n==='./experience.cjs'?require('../desktop-client/experience.cjs'):n==='./policy.cjs'?policy:n==='node:fs'?{readFileSync:name=>name.endsWith('native_locales.tsv')?fs.readFileSync('cmd/hamster-toolbox/native_locales.tsv','utf8'):name.endsWith('workspace.json')?JSON.stringify(options.workspace||[]):name.endsWith('desktop-settings.json')?JSON.stringify({closeAction:options.closeAction||'ask'}):'{}',mkdirSync(){},writeFileSync(){}}:require(n),process:{argv:['--toolbox-url='+(options.address||'http://127.0.0.1:1234/?session='+'a'.repeat(48)),'--toolbox-profile='+require('node:path').resolve('synthetic'),...(backendTray?['--toolbox-tray']:[]),...(options.language?['--toolbox-language='+options.language]:[])]},setInterval:fn=>{const key={unref(){}};intervals.set(key,fn);return key},clearInterval:key=>intervals.delete(key),__dirname:'E:\\client',WeakMap,WeakSet,Map,URL,Boolean,Buffer});ready();await tick();return{app,windows,trays,calls,messages,intervals,setFailure:(action,code)=>code?failures.set(action,code):failures.delete(action),setBrowserFailure:v=>browserError=v,setChoice:n=>choice=n,setBusy:v=>canExit=!v,setDiscard:n=>discard=n,get quit(){return quit}}}
 (async()=>{
+// Closing a detached workspace must never act on the primary window or stop
+// the backend. Its own beforeunload can still veto the close.
+for(const closeAction of ['ask','tray','exit']){
+ const h=await harness(false,{closeAction});
+ const parent=h.windows[0],child=new parent.constructor();
+ child.url=parent.url.replace('/?','/files/?');
+ parent.webContents.emit('did-create-window',child,{url:child.url});
+ assert(child._toolboxWorkspaceWindow);
+ h.setChoice(1);child.dirty=true;h.setDiscard(0);child.close();await tick();
+ assert(!child.dead);h.setDiscard(1);child.close();await tick();
+ assert(child.dead&&!parent.dead&&!parent.hidden);assert.equal(h.quit,0);
+ assert(!h.calls.includes('exit')&&!h.calls.includes('background'));assert.equal(h.messages.length,0);
+ h.app.emit('before-quit');
+}
 // Switching languages must preserve tray routing, close choices and unsaved data.
 const localized=await harness(true,{language:'ko'});
 assert.equal(localized.trays[0].menu[0].label,'도구 상자 열기');

@@ -28,13 +28,16 @@ function Assert-ReleaseUIPrerequisites([string]$Repository) {
 }
 
 function Assert-ReleaseGoNotices([string]$Repository) {
-    $notice = Get-Content -LiteralPath (Join-Path $Repository 'release\GO-DEPENDENCIES.txt') -Raw -Encoding UTF8
+    $notice = Get-Content -LiteralPath (Join-Path $Repository 'release\GO-DEPENDENCIES.txt') -Encoding UTF8
     Push-Location -LiteralPath $Repository
     try {
-        $modules = & go list -deps -f '{{if not .Standard}}{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}{{end}}' .
+        # The repository root embeds resources only. Inspect the actual executable.
+        $modules = & go list -deps -f '{{if not .Standard}}{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}{{end}}' ./cmd/hamster-toolbox
         if ($LASTEXITCODE -ne 0) { throw 'Could not inspect compiled Go dependencies.' }
-        foreach ($module in @($modules | Where-Object { $_ } | Sort-Object -Unique)) {
-            if (-not $notice.Contains($module)) { throw ('Update release/GO-DEPENDENCIES.txt for '+$module) }
+        $dependencies = @($modules | Where-Object { $_ } | Sort-Object -CaseSensitive -Unique)
+        if ($dependencies.Count -eq 0) { throw 'No compiled Go modules found for hamster-toolbox.' }
+        foreach ($module in $dependencies) {
+            if ($notice -cnotcontains $module) { throw ('Update release/GO-DEPENDENCIES.txt for '+$module) }
         }
     } finally { Pop-Location }
 }

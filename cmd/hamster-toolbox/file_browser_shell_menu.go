@@ -9,17 +9,21 @@ import (
 	"time"
 )
 
-const shellMenuReadLimit = 12
+const shellReadLimit = 12
 
 // Reuse loaded extension DLLs only. Each call still creates and releases its
-// own COM apartment and menu. A menu worker must never execute a command.
-func serveShellMenus(input explorerShellInput, in *json.Decoder, out *json.Encoder, handle func(explorerShellInput, func()) (explorerShellResult, error)) {
-	for n := 1; input.Action == "menu"; n++ {
+// own COM apartment. A read worker never changes roles or executes a command.
+func serveShellReads(input explorerShellInput, in *json.Decoder, out *json.Encoder, handle func(explorerShellInput, func()) (explorerShellResult, error)) {
+	action := input.Action
+	if action != "menu" && action != "video-cover" {
+		return
+	}
+	for n := 1; input.Action == action; n++ {
 		result, err := handle(input, nil)
 		if err != nil {
 			result.Error = err.Error()
 		}
-		if out.Encode(result) != nil || result.Error != "" || n == shellMenuReadLimit {
+		if out.Encode(result) != nil || result.Error != "" || n == shellReadLimit {
 			return
 		}
 		input = explorerShellInput{}
@@ -29,7 +33,7 @@ func serveShellMenus(input explorerShellInput, in *json.Decoder, out *json.Encod
 	}
 }
 
-type shellMenuWorker struct {
+type shellReadWorker struct {
 	cmd   *exec.Cmd
 	in    *json.Encoder
 	out   *json.Decoder
@@ -37,15 +41,16 @@ type shellMenuWorker struct {
 	timer *time.Timer
 }
 
-type shellMenuPool struct {
-	mu   sync.Mutex
-	idle *shellMenuWorker
-	ttl  time.Duration
+type shellReadPool struct {
+	mu     sync.Mutex
+	idle   *shellReadWorker
+	ttl    time.Duration
+	action string
 }
 
-var shellMenuWorkers = shellMenuPool{ttl: 20 * time.Second}
+var shellMenuWorkers = shellReadPool{ttl: 20 * time.Second, action: "menu"}
 
-func startShellMenuWorker(cmd *exec.Cmd) (*shellMenuWorker, error) {
+func startShellReadWorker(cmd *exec.Cmd) (*shellReadWorker, error) {
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -58,15 +63,15 @@ func startShellMenuWorker(cmd *exec.Cmd) (*shellMenuWorker, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	return &shellMenuWorker{cmd: cmd, in: json.NewEncoder(in), out: json.NewDecoder(out)}, nil
+	return &shellReadWorker{cmd: cmd, in: json.NewEncoder(in), out: json.NewDecoder(out)}, nil
 }
 
-func (w *shellMenuWorker) stop() {
+func (w *shellReadWorker) stop() {
 	_ = w.cmd.Process.Kill()
 	_ = w.cmd.Wait()
 }
 
-func (p *shellMenuPool) take() *shellMenuWorker {
+func (p *shellReadPool) take() *shellReadWorker {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	w := p.idle
@@ -78,9 +83,9 @@ func (p *shellMenuPool) take() *shellMenuWorker {
 	return nil
 }
 
-func (p *shellMenuPool) keep(w *shellMenuWorker) {
+func (p *shellReadPool) keep(w *shellReadWorker) {
 	p.mu.Lock()
-	if p.idle != nil || w.reads >= shellMenuReadLimit {
+	if p.idle != nil || w.reads >= shellReadLimit {
 		p.mu.Unlock()
 		w.stop()
 		return
@@ -97,7 +102,7 @@ func (p *shellMenuPool) keep(w *shellMenuWorker) {
 	p.mu.Unlock()
 }
 
-func (p *shellMenuPool) read(ctx context.Context, fresh *exec.Cmd, paths []string) (explorerShellResult, error) {
+func (p *shellReadPool) read(ctx context.Context, fresh *exec.Cmd, paths []string) (explorerShellResult, error) {
 	var empty explorerShellResult
 	if err := ctx.Err(); err != nil {
 		return empty, err
@@ -106,7 +111,7 @@ func (p *shellMenuPool) read(ctx context.Context, fresh *exec.Cmd, paths []strin
 	for {
 		if w == nil {
 			var err error
-			w, err = startShellMenuWorker(fresh)
+			w, err = startShellReadWorker(fresh)
 			if err != nil {
 				return empty, errShellRead
 			}
@@ -114,7 +119,7 @@ func (p *shellMenuPool) read(ctx context.Context, fresh *exec.Cmd, paths []strin
 		var result explorerShellResult
 		process := w.cmd.Process
 		stop := context.AfterFunc(ctx, func() { _ = process.Kill() })
-		err := w.in.Encode(explorerShellInput{Action: "menu", Paths: paths})
+		err := w.in.Encode(explorerShellInput{Action: p.action, Paths: paths})
 		if err == nil {
 			err = w.out.Decode(&result)
 		}

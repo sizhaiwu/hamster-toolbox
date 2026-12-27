@@ -8,7 +8,39 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
 )
+
+func TestDirectoryWatchVisibleFolderChange(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "output")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := toolbox.CaptureBrowserItem(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate extraction finishing before the next watch was armed. The
+	// parent stamp is current, only the direct child's snapshot is stale.
+	previewWrite(t, filepath.Join(folder, "new.txt"), "data")
+	newTime := ref.SnapshotModified().Add(-time.Minute)
+	if err := os.Chtimes(folder, newTime, newTime); err != nil {
+		t.Fatal(err)
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := strconv.FormatInt(rootInfo.ModTime().UnixNano(), 10)
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, "POST", "/api/directory-watch", nil)
+	if got := waitForDirectoryChange(req, root, stamp, ref); !got.Changed || got.Unavailable {
+		t.Fatalf("missed an update inside a visible folder: %+v", got)
+	}
+}
 
 func TestDirectoryWatch(t *testing.T) {
 	dir := t.TempDir()

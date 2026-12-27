@@ -6,6 +6,103 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
+async function checkListWhitespace(page,settle,out){
+  const handle=page.locator('[data-resize-column=name]');
+  const row=page.locator('#entries>.entry').first();
+  const bounds=await handle.boundingBox();
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x-320,bounds.y+bounds.height/2,{steps:8});
+  await page.mouse.up();
+  await settle();
+  const card=await row.boundingBox(),list=await page.locator('#entries').boundingBox();
+  const x=list.x+list.width-88,y=card.y+card.height/2;
+  assert(card.x+card.width<x,'the file hit area must stop after the last column and its actions');
+  await page.mouse.move(x,y);
+  assert.equal(await row.evaluate(el=>el.matches(':hover')),false);
+  assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y).id,[x,y]),'entries');
+  await page.mouse.click(card.x+50,y);
+  await page.waitForSelector('#entries .entry.selected');
+  await page.mouse.click(x,y);
+  assert.equal(await page.locator('#entries .entry.selected').count(),0,'blank click clears selection');
+  await page.mouse.click(x,y,{button:'right'});
+  await page.waitForSelector('#contextMenu:not(.resource-context-menu):not([hidden]) button');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(x,card.y+6);
+  await page.mouse.down();
+  await page.mouse.move(x-65,card.y+card.height-6,{steps:4});
+  await settle();
+  assert.equal(await page.locator('.explorer-marquee').count(),1);
+  assert.equal(await page.locator('#entries .entry.selected').count(),0,'a marquee in the gutter must miss the file');
+  await page.mouse.move(card.x+card.width-35,y,{steps:5});
+  await page.mouse.up();
+  await page.waitForSelector('#entries .entry.selected');
+  await page.screenshot({path:path.join(out,'fixed-column-selection.png'),scale:'css'});
+  await page.keyboard.press('Escape');
+  await handle.press('Home');
+  await settle();
+  assert(Math.abs((await row.boundingBox()).width-list.width)<2,'resetting the name column restores flexible width');
+}
+
+async function checkTabGeometry(page,settle){
+  // Exercise desktop shrink-to-fit sizing even in the browser harness.
+  await page.evaluate(()=>{document.documentElement.dataset.desktopCaption='tabs'});
+  for(let i=2;i<=3;i++){
+    await page.click('#newTab');
+    await page.waitForFunction(n=>document.querySelectorAll('#fileTabs .browser-tab').length===n&&!document.querySelector('#newFolder').disabled,i);
+  }
+  const badge=page.locator('.browser-tab.active .location-context');
+  if(await badge.count()){
+    await page.mouse.move(0,0);await settle();
+    const before=await badge.boundingBox();
+    await badge.hover();await settle();
+    const more=page.locator('.browser-tab.active .tab-more');
+    assert.equal(await more.evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.deepEqual(await badge.boundingBox(),before,'revealing More must not move the drive');
+    await more.hover();await settle();
+    assert.deepEqual(await badge.boundingBox(),before);
+  }
+  for(const width of [830,1440]){
+    await page.setViewportSize({width,height:860});await settle();
+    const frames=await page.evaluate(async()=>{
+      const strip=document.getElementById('fileTabs'),next=document.getElementById('fileTabsNext');
+      const sizes=[];
+      for(let i=0;i<6;i++){
+        window.dispatchEvent(new Event('resize'));
+        await new Promise(r=>requestAnimationFrame(r));
+        sizes.push([strip.clientWidth,next.hidden,strip.scrollLeft].join('/'));
+      }
+      return sizes;
+    });
+    assert.equal(new Set(frames).size,1,'stationary tabs must not oscillate: '+frames);
+  }
+  assert(await page.locator('#fileTabsNext').isHidden(),'three short tabs must fit a wide window');
+  for(let i=2;i>=1;i--){
+    await page.click('#fileTabs .active .tab-close');
+    await page.waitForFunction(n=>document.querySelectorAll('#fileTabs .browser-tab').length===n&&!document.querySelector('#newFolder').disabled,i);
+  }
+  await page.evaluate(()=>{delete document.documentElement.dataset.desktopCaption});
+}
+
+async function checkSidebarActions(page,mobile){
+  const bar=page.locator('#sidebar .sidebar-bottom');
+  const settings=bar.getByRole('button',{name:'通用设置'}),home=bar.getByRole('link',{name:'返回工具箱'});
+  const bounds=await bar.boundingBox();
+  assert(bounds && bounds.height<=54 && Math.abs(bounds.y+bounds.height-page.viewportSize().height)<12,
+    'compact icon strip stays at the bottom of the sidebar');
+  assert.equal((await bar.innerText()).trim(),'');
+  for(const action of [settings,home]){
+    const box=await action.boundingBox();
+    assert(box && box.width>=(mobile?43.5:32) && Math.abs(box.width-box.height)<1,'square sidebar action');
+    assert(await action.getAttribute('title'));
+    assert(await action.locator('svg[aria-hidden=true]').isVisible());
+    await action.focus();
+    assert(await action.evaluate(el=>el===document.activeElement));
+    await action.hover();
+    assert.notEqual(await action.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  }
+}
+
 async function check(page,folder,out){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -54,6 +151,7 @@ async function check(page,folder,out){
         await page.evaluate(theme=>window.hamsterPresentation.apply({theme},false),theme);
         await page.click('#sidebarToggle');
         await mask.waitFor({state:'visible'});
+        await checkSidebarActions(page,true);
         await page.mouse.move(45,80);await settle();
         const idle=await fill();
         assert.match(idle,/^rgba\(.+,\s*0\.\d+\)$/,'drawer must be translucent in '+theme);
@@ -64,7 +162,7 @@ async function check(page,folder,out){
         await page.mouse.up();
         await mask.waitFor({state:'hidden'});
       }
-    }
+    }else await checkSidebarActions(page,false);
     const heights={};
     for(const density of ['spacious','standard','compact']){
       await appearance('density',density);
@@ -80,6 +178,21 @@ async function check(page,folder,out){
     assert(heights.compact+6<heights.standard&&heights.standard+6<heights.spacious,'density must visibly change the real rows');
   }
   await page.setViewportSize({width:1440,height:860});
+  await appearance('scale','90');
+  const row=page.locator('#entries>.entry').first();
+  for(const fontScale of [100,125]){
+    await page.evaluate(fontScale=>window.hamsterPresentation.apply({fontScale},false),fontScale);
+    await settle();
+    const metrics=await row.evaluate(el=>['.entry-title','.entry-meta','.entry-date'].map(selector=>{
+      const cell=el.querySelector(selector);
+      return [parseFloat(getComputedStyle(cell).fontSize),cell.scrollWidth-cell.clientWidth];
+    }));
+    for(const [i,[size,overflow]] of metrics.entries()){
+      assert(size>=(i===0?15:13)*fontScale/100-.05,'list text follows the general font scale');
+      assert(overflow<=1,'default column widths should fit the sample name, size and date');
+    }
+  }
+  await page.evaluate(()=>window.hamsterPresentation.apply({fontScale:100},false));
   await layout('photos');
   for(const percent of ['90','100','110','125']){
     await appearance('scale',percent);
@@ -100,6 +213,23 @@ async function check(page,folder,out){
   await page.waitForSelector('#entries.list.spacious .entry');
   assert.equal(await page.inputValue('#option-density'),'spacious');
   assert.equal(await page.locator('#entries .entry').count(),16);
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:680});
+    await settle();
+    for(const fraction of [0,.5,1]){
+      await page.evaluate(f=>scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*f),fraction);
+      await settle();
+      const box=await page.locator('.explorer-footer').boundingBox();
+      assert(Math.abs(box.y+box.height-680)<2,'status bar stays at the bottom, width '+width);
+      assert(box.x>=0&&box.x+box.width<=width+1);
+      assert(!await page.locator('.explorer-footer [data-version-links]').count());
+      assert(await page.locator('.explorer-footer').evaluate(f=>f.scrollWidth<=f.clientWidth+1));
+    }
+    const last=await page.locator('#entries .entry').last().boundingBox();
+    assert(last.y+last.height<=(await page.locator('.explorer-footer').boundingBox()).y+1,'last row is not covered');
+  }
+  await page.setViewportSize({width:1440,height:860});
+  await page.evaluate(()=>scrollTo(0,0));await settle();
   const short=path.join(path.dirname(folder),'short');
   await fs.mkdir(short);
   await fs.writeFile(path.join(short,'Only.txt'),'Sample');
@@ -115,6 +245,8 @@ async function check(page,folder,out){
     if(mode==='list')await page.screenshot({path:path.join(out,'short-folder-menu.png'),scale:'css'});
     await page.keyboard.press('Escape');
     if(mode!=='list')continue;
+    await checkListWhitespace(page,settle,out);
+    await checkTabGeometry(page,settle);
     const ratios=await page.evaluate(()=>{
       // Canvas resolves color-mix and theme variables to sRGB across engines.
       const ctx=document.createElement('canvas').getContext('2d');
@@ -180,8 +312,13 @@ async function check(page,folder,out){
         return box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1&&
           el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
       }),'notice must be on screen and unobstructed: '+text);
-      if(page.viewportSize().width<=760){
-        const box=await toast.boundingBox(),search=await page.locator('#recycleSearch').boundingBox();
+      const box=await toast.boundingBox(),viewport=page.viewportSize();
+      const backTop=await page.locator('#backTop').boundingBox();
+      const gap=(backTop?.y??viewport.height)-box.y-box.height;
+      assert(gap>=-1&&gap<=36&&viewport.width-box.x-box.width<=48,
+        'Recycle Bin notifications stay at the bottom right');
+      if(viewport.width<=760){
+        const search=await page.locator('#recycleSearch').boundingBox();
         assert(box.y>=search.y+search.height,'notification must not overlap mobile search');
       }
       await page.click('#dismissNotice');
@@ -331,6 +468,18 @@ async function check(page,folder,out){
     await page.click('#recycleRefresh');
     await waitForRows(size);
     const reads=binReads();
+    await page.click('#binNext');
+    await waitForRows(2);
+    await page.click('#openGeneralSettings');
+    await page.click('#generalTabBrowse');
+    await page.uncheck('#option-pagination');
+    await waitForRows(size+2);
+    assert(await page.isHidden('#binPager'));
+    await page.check('#option-pagination');
+    await waitForRows(size);
+    await page.click('#closeGeneralSettings');
+    assert(await page.isVisible('#binPager'));
+    assert.equal(binReads(),reads,'pagination changes only redraw the cached bin');
     async function removeFirst(){
       await rows.first().click();
       await page.click('#deleteRecycled');

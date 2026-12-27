@@ -24,7 +24,7 @@ func TestExplorerShellMenuHelper(t *testing.T) {
 	if decoder.Decode(&first) != nil {
 		os.Exit(2)
 	}
-	serveShellMenus(first, decoder, json.NewEncoder(os.Stdout), func(input explorerShellInput, invoke func()) (explorerShellResult, error) {
+	serveShellReads(first, decoder, json.NewEncoder(os.Stdout), func(input explorerShellInput, invoke func()) (explorerShellResult, error) {
 		if input.Action != "menu" || invoke != nil {
 			os.Exit(3)
 		}
@@ -55,10 +55,10 @@ func fakeMenuCommand(t *testing.T) *exec.Cmd {
 }
 
 func TestExplorerShellMenuProtocol(t *testing.T) {
-	for _, next := range []string{"", `{"Action":"invoke"}`, `{"Action":"bin-delete"}`, `{"Action":"drive-unlock"}`} {
+	for _, next := range []string{"", `{"Action":"video-cover"}`, `{"Action":"invoke"}`, `{"Action":"bin-delete"}`, `{"Action":"drive-unlock"}`} {
 		calls := 0
 		in := json.NewDecoder(strings.NewReader(`{"Action":"menu"}` + next))
-		serveShellMenus(explorerShellInput{Action: "menu"}, in, json.NewEncoder(io.Discard),
+		serveShellReads(explorerShellInput{Action: "menu"}, in, json.NewEncoder(io.Discard),
 			func(input explorerShellInput, invoke func()) (explorerShellResult, error) {
 				calls++
 				return explorerShellResult{}, nil
@@ -70,7 +70,7 @@ func TestExplorerShellMenuProtocol(t *testing.T) {
 }
 
 func TestExplorerShellMenuPool(t *testing.T) {
-	p := &shellMenuPool{ttl: time.Minute}
+	p := &shellReadPool{ttl: time.Minute, action: "menu"}
 	t.Cleanup(func() {
 		if w := p.take(); w != nil {
 			w.stop()
@@ -85,7 +85,7 @@ func TestExplorerShellMenuPool(t *testing.T) {
 		return result.Menu[0].Key
 	}
 	pid := read("one")
-	for n := 1; n < shellMenuReadLimit; n++ {
+	for n := 1; n < shellReadLimit; n++ {
 		if read("two") != pid {
 			t.Fatal("worker was not reused")
 		}

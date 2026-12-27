@@ -204,9 +204,9 @@ func TestFullDirectorySearchBeyondOldLimit(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "listing-test")
 	w := upgradeJSON(b, "list", map[string]any{"Path": root, "Search": "20002", "PageSize": 50})
 	var result struct {
-		Entries   []browserEntry
-		Total     int
-		Truncated bool
+		Entries                 []browserEntry
+		Total, Offset, PageSize int
+		Truncated               bool
 	}
 	json.Unmarshal(w.Body.Bytes(), &result)
 	if w.Code != 200 || result.Total != 1 || result.Truncated || result.Entries[0].Name != "20002.txt" {
@@ -221,6 +221,37 @@ func TestFullDirectorySearchBeyondOldLimit(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &result)
 	if result.Total != 20004 || result.Entries[1].Name != "20002.txt" {
 		t.Fatal("full sorting missing", w.Body.String()[:min(300, w.Body.Len())])
+	}
+	w = upgradeJSON(b, "list", browserListRequest{Path: root, Sort: "name", Order: "desc", Offset: 150, PageSize: 50, ShowAll: true})
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != 200 || result.Truncated || result.Total != 20004 || result.Offset != 0 || result.PageSize != result.Total || len(result.Entries) != result.Total {
+		t.Fatalf("full listing: status %d, items %d/%d, offset %d, size %d, error %v", w.Code, len(result.Entries), result.Total, result.Offset, result.PageSize, err)
+	}
+	first, last := result.Entries[1], result.Entries[result.Total-1]
+	if first.Name != "20002.txt" || last.Name != "00000.txt" {
+		t.Fatalf("unexpected full listing order: %s ... %s", first.Name, last.Name)
+	}
+	// A small list and a transfer conflict in the other pane must not
+	// invalidate any rows in the full directory, including its first page.
+	w = upgradeJSON(b, "list", browserListRequest{Path: root, PageSize: 50})
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	w = upgradeJSON(b, "transfer", map[string]any{"Action": "copy", "Path": first.Path, "Target": last.Path, "Version": first.Version})
+	var conflict struct{ Expected string }
+	if w.Code != http.StatusConflict || json.Unmarshal(w.Body.Bytes(), &conflict) != nil || conflict.Expected == "" {
+		t.Fatalf("missing conflict version: %d %s", w.Code, w.Body.String())
+	}
+	for _, entry := range result.Entries {
+		ref, err := b.propertyReference(entry.Version)
+		if err != nil || ref == nil || filepath.Base(ref.SnapshotPath()) != entry.Name {
+			t.Fatalf("invalid version for %s: %v", entry.Path, err)
+		}
+	}
+	for _, entry := range []browserEntry{first, result.Entries[8192], last, {Path: last.Path, Version: conflict.Expected}} {
+		ref, err := b.propertyReference(entry.Version)
+		if err != nil || ref == nil || ref.Check(entry.Path) != nil {
+			t.Fatalf("unusable selection for %s: %v", entry.Path, err)
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

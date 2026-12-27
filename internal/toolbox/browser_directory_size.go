@@ -29,8 +29,14 @@ type DirectorySizeSample struct {
 }
 
 func (s DirectorySizeSample) Matches(ref *BrowserItemRef) bool {
-	return s.ref != nil && ref != nil && sameExtractPath(s.ref.path, ref.path) &&
-		sameFileIdentity(s.ref.id, ref.id) && s.ref.modified.Equal(ref.modified) && s.ref.size == ref.size
+	if s.ref == nil || ref == nil || !sameExtractPath(s.ref.path, ref.path) ||
+		!s.ref.modified.Equal(ref.modified) || s.ref.size != ref.size {
+		return false
+	}
+	if ref.listed != nil {
+		return os.SameFile(s.ref.listed, ref.listed)
+	}
+	return sameFileIdentity(s.ref.id, ref.id)
 }
 
 // LocalDirectorySizes saves shallow subtotals from the same traversal. Do not
@@ -102,7 +108,7 @@ func walkDirectorySize(ctx context.Context, path string, scope *BrowserScope, sa
 		var ref *BrowserItemRef
 		if samples != nil && localSubtree && depth <= 2 && (depth == 0 || len(samples) < 256) {
 			if id, err := snapshotFileIdentity(dir); err == nil {
-				ref = &BrowserItemRef{dir, id, st.Size(), st.ModTime()}
+				ref = &BrowserItemRef{path: dir, id: id, size: st.Size(), modified: st.ModTime(), listed: st}
 			}
 		}
 		for {

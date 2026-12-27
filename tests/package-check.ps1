@@ -12,6 +12,8 @@ function Expect-Failure([scriptblock]$Action, [string]$Message) {
     if (-not $failed) { throw ('Expected failure: '+$Message) }
 }
 try {
+    Assert-ReleaseGoNotices $repository
+    Write-Output 'PASS: compiled application modules and versions are listed in the Go notices'
     . (Join-Path $repository 'release\local-update-support.ps1')
     $localPayload=Join-Path $testRoot 'local-payload'
     $localTarget=Join-Path $testRoot 'local-target'

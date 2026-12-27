@@ -3,6 +3,7 @@
 package toolbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -41,7 +42,7 @@ func matchesMoveHandle(path string, file *os.File) bool {
 
 // Unix unlink is path-based. Isolate a single entry in a private directory
 // and recheck both names before unlinking. Never recursively remove the stage.
-func removeMoveItem(source, target *os.File, dir bool) error {
+func removeMoveItem(ctx context.Context, source, target *os.File, dir bool) error {
 	if dir {
 		if _, err := source.ReadDir(1); err != io.EOF {
 			if err != nil {
@@ -51,7 +52,7 @@ func removeMoveItem(source, target *os.File, dir bool) error {
 		}
 	}
 	path := source.Name()
-	stage, err := os.MkdirTemp(filepath.Dir(path), ".toolbox-move-")
+	stage, err := browserStageDir(ctx, filepath.Dir(path), ".toolbox-move-")
 	if err != nil {
 		return err
 	}

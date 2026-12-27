@@ -24,7 +24,40 @@ type copySnapshot struct {
 
 // Publish a complete, verified copy before removing any source of a cross-volume move.
 func BrowserCopy(ctx context.Context, source, target string, move bool, progress func(int64, int64)) error {
-	return browserCopy(ctx, source, target, move, progress, nil)
+	if progress == nil {
+		progress = func(int64, int64) {}
+	}
+	err := browserCopy(ctx, source, target, move, progress, nil)
+	if move && err != nil {
+		// Only the owner writes the report, after copy workers have joined.
+		recordCopyFailure(ctx, source, err)
+	}
+	return err
+}
+
+func recordCopyFailure(ctx context.Context, source string, err error) {
+	if pe, ok := err.(*os.PathError); ok && pathContains(source, pe.Path) {
+		source = pe.Path
+	}
+	recordMoveFailure(ctx, source, "copy", false)
+}
+
+// On Windows a parent's directory listing can still contain an old write
+// time for a recently populated child directory. Read that directory itself
+// on both passes. Keep exact time and identity comparisons and avoid extra
+// metadata calls for every ordinary file in large trees.
+func copyEntryInfo(path string, d fs.DirEntry) (fs.FileInfo, error) {
+	if runtime.GOOS == "windows" && d.IsDir() {
+		st, err := os.Lstat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+			return nil, errors.New("源目录内容已变化")
+		}
+		return st, nil
+	}
+	return d.Info()
 }
 
 // A merge stages one file at a time. Keep its proof across the final rename.
@@ -58,7 +91,7 @@ func browserCopy(ctx context.Context, source, target string, move bool, progress
 		if _, e = safePath(path); e != nil {
 			return e
 		}
-		st, e := d.Info()
+		st, e := copyEntryInfo(path, d)
 		if e != nil {
 			return e
 		}
@@ -86,7 +119,7 @@ func browserCopy(ctx context.Context, source, target string, move bool, progress
 	if err != nil {
 		return err
 	}
-	parent, err := os.MkdirTemp(filepath.Dir(dst), ".toolbox-copy-")
+	parent, err := browserStageDir(ctx, filepath.Dir(dst), ".toolbox-copy-")
 	if err != nil {
 		return err
 	}
@@ -108,7 +141,7 @@ func browserCopy(ctx context.Context, source, target string, move bool, progress
 		it := snapshots[index]
 		index++
 		rel, _ := filepath.Rel(src, path)
-		st, e := d.Info()
+		st, e := copyEntryInfo(path, d)
 		if e != nil {
 			return e
 		}
@@ -174,6 +207,9 @@ func copySnapshotFiles(ctx context.Context, src, tmp string, snapshots []copySna
 		if err := os.Mkdir(dir, 0755); err != nil {
 			return err
 		}
+		if err := copyDirectoryStreams(ctx, filepath.Join(src, it.rel), dir, it); err != nil {
+			return err
+		}
 		if it.proof != nil {
 			id, err := snapshotFileIdentity(dir)
 			if err != nil {
@@ -196,6 +232,15 @@ func copySnapshotFiles(ctx context.Context, src, tmp string, snapshots []copySna
 	// Workers verify each file while it is still hot. Publish the aggregate
 	// verification phase only once the last copy has finished writing.
 	var done, checked int64
+	var completed int64
+	reportFile := func() {
+		if files > 1 {
+			mu.Lock()
+			completed++
+			reportTransferPhase(ctx, "files", completed, int64(files))
+			mu.Unlock()
+		}
+	}
 	advance := func(n int64) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -221,6 +266,7 @@ func copySnapshotFiles(ctx context.Context, src, tmp string, snapshots []copySna
 				if err := copySnapshotFile(ctx, src, tmp, it, buf, advance, verified); err != nil {
 					return err
 				}
+				reportFile()
 			}
 		}
 		return nil
@@ -237,6 +283,7 @@ func copySnapshotFiles(ctx context.Context, src, tmp string, snapshots []copySna
 					cancel(err)
 					return
 				}
+				reportFile()
 			}
 		})
 	}
@@ -266,12 +313,19 @@ func copySnapshotFile(ctx context.Context, src, tmp string, it copySnapshot, buf
 	// Close both handles on pause. Only append to the same temporary file at
 	// its previous length; the full verification below includes its prefix.
 	var resume os.FileInfo
+	var streams []string
 	e := transferStep(ctx, func() (err error) {
 		in, err := BrowseOpen(inPath)
 		if err != nil {
 			return err
 		}
 		defer in.Close()
+		if resume == nil {
+			streams, err = namedStreams(in)
+			if err != nil {
+				return err
+			}
+		}
 		flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
 		if resume != nil {
 			id, e := snapshotFileIdentity(inPath)
@@ -373,6 +427,11 @@ func copySnapshotFile(ctx context.Context, src, tmp string, it copySnapshot, buf
 	})
 	if e != nil {
 		return e
+	}
+	if len(streams) != 0 {
+		if e = copyNamedStreams(ctx, inPath, out, it, streams, buffer); e != nil {
+			return e
+		}
 	}
 	if e = os.Chmod(out, it.info.Mode().Perm()); e != nil {
 		return e

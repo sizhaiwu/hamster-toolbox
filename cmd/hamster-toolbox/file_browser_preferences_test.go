@@ -56,6 +56,86 @@ func explorerSettingsRequest(b *fileBrowser, route string, body any, owner bool)
 	return w
 }
 
+func TestExplorerShowAllPreference(t *testing.T) {
+	dir := t.TempDir()
+	b, err := newFileBrowser(dir, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		change   map[string]any
+		status   int
+		showAll  bool
+		pageSize int
+	}{
+		{map[string]any{"view": "list"}, 200, false, 200},
+		{map[string]any{"pageSize": 500}, 200, false, 500},
+		{map[string]any{"showAll": true}, 200, true, 500},
+		{map[string]any{"pageSize": 1000}, 200, true, 1000},
+		{map[string]any{"showAll": "off"}, 400, true, 1000},
+		{map[string]any{"showAll": false, "pageSize": 0}, 400, true, 1000},
+		{map[string]any{"showAll": false}, 200, false, 1000},
+	} {
+		w := explorerSettingsRequest(b, "preferences", step.change, true)
+		if w.Code != step.status {
+			t.Fatalf("change %v: HTTP %d, %s", step.change, w.Code, w.Body.String())
+		}
+		b, err = newFileBrowser(dir, "restarted")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := b.loadExplorerPreferences()
+		if err != nil || p == nil || p.ShowAll != step.showAll || p.PageSize != step.pageSize || p.View != "list" {
+			t.Fatalf("after change %v: %+v, %v", step.change, p, err)
+		}
+	}
+}
+
+func TestExplorerShortcutOverrides(t *testing.T) {
+	dir := t.TempDir()
+	b, err := newFileBrowser(dir, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(shortcuts map[string][]string, owner bool) int {
+		return explorerSettingsRequest(b, "preferences", map[string]any{"shortcuts": shortcuts}, owner).Code
+	}
+	shortcuts := map[string][]string{"newTab": {"Ctrl+K", "F6"}, "closeTab": {}}
+	if write(shortcuts, false) == 200 || write(shortcuts, true) != 200 {
+		t.Fatal("only the owner should be able to save shortcuts")
+	}
+	for _, invalid := range []map[string][]string{
+		{"undo": {"Ctrl+K"}, "copy": {"Ctrl+K"}},
+		{"undo": {"Ctrl+K", "Ctrl+K"}},
+		{"bad id": {"Ctrl+K"}},
+		{"newTab": {"<script>"}},
+		{"newTab": nil},
+		{"newTab": {"Ctrl+K", "Ctrl+M", "Ctrl+B", "Ctrl+I"}},
+	} {
+		if write(invalid, true) != 400 {
+			t.Fatal("accepted malformed binding", invalid)
+		}
+	}
+	if res := explorerSettingsRequest(b, "preferences", map[string]any{"pageSize": 500}, true); res.Code != 200 {
+		t.Fatal(res.Body.String())
+	}
+	restarted, err := newFileBrowser(dir, "another-port")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || strings.Join(p.Shortcuts["newTab"], " ") != "Ctrl+K F6" || p.Shortcuts["closeTab"] == nil || len(p.Shortcuts["closeTab"]) != 0 {
+		t.Fatalf("unexpected shortcut preferences: %+v, %v", p, err)
+	}
+	if write(map[string][]string{}, true) != 200 {
+		t.Fatal("could not reset key bindings")
+	}
+	p, err = b.loadExplorerPreferences()
+	if err != nil || p == nil || len(p.Shortcuts) != 0 || p.PageSize != 500 {
+		t.Fatalf("shortcut reset affected other preferences: %+v, %v", p, err)
+	}
+}
+
 func TestExplorerGridGapPersistenceAndCompatibility(t *testing.T) {
 	dir := t.TempDir()
 	b, _ := newFileBrowser(dir, "owner")
@@ -157,6 +237,34 @@ func TestExplorerRemembersLayoutsPerFolder(t *testing.T) {
 	p, err = restart.loadExplorerPreferences()
 	if err != nil || p == nil || p.RememberLayouts == nil || *p.RememberLayouts || len(p.FolderLayouts) != 1 || p.FolderLayouts[0].Path != docs {
 		t.Fatal("clearing one layout changed another", p, err)
+	}
+}
+
+func TestExplorerAutoPhotoFoldersPreference(t *testing.T) {
+	dir := t.TempDir()
+	b, err := newFileBrowser(dir, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []map[string]any{{"autoPhotoFolders": true}, {"view": "columns"}, {"rememberLayouts": false}} {
+		if w := explorerSettingsRequest(b, "preferences", change, true); w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	restart, err := newFileBrowser(dir, "new-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := restart.loadExplorerPreferences()
+	if err != nil || p == nil || !p.AutoPhotoFolders || p.View != "columns" || p.RememberLayouts == nil || *p.RememberLayouts {
+		t.Fatalf("lost independent settings: %+v, %v", p, err)
+	}
+	if w := explorerSettingsRequest(restart, "preferences", map[string]any{"autoPhotoFolders": false}, true); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	p, err = restart.loadExplorerPreferences()
+	if err != nil || p == nil || p.AutoPhotoFolders || p.View != "columns" {
+		t.Fatal("disabled detection changed defaults", err)
 	}
 }
 

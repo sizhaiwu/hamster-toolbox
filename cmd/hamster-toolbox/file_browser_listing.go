@@ -56,6 +56,10 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 		return append([]browserEntry(nil), cached.Items...), nil
 	}
 	items := []browserEntry{}
+	// Resolve the parent once. Aliases, shares and recursive searches keep
+	// their per-path validation. A listing never authorizes a later write.
+	useIDs := scope == nil && !recursive && directory.Name() == filepath.Clean(path) &&
+		!networkSizePath(path) && browserListingIDs(directory)
 	needle := strings.ToLower(search)
 	ctx := r.Context()
 	program := ""
@@ -103,7 +107,17 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 					continue
 				}
 				child := filepath.Join(dir, d.Name())
-				if !toolbox.BrowserReadableChild(child) {
+				var st os.FileInfo
+				var err error
+				ordinary := false
+				if useIDs {
+					st, err = d.Info()
+					if err != nil {
+						continue
+					}
+					ordinary = browserOrdinaryEntry(st) && toolbox.BrowserName(d.Name())
+				}
+				if !ordinary && !toolbox.BrowserReadableChild(child) {
 					continue
 				}
 				display := child
@@ -117,10 +131,10 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 						continue
 					}
 				}
-				var st os.FileInfo
-				var err error
 				if hideHidden || req.HideSystem {
-					st, err = d.Info()
+					if st == nil {
+						st, err = d.Info()
+					}
 					if err != nil || hideHidden && browserHiddenAttribute(st) || req.HideSystem && browserSystemAttribute(st) {
 						continue
 					}
@@ -141,6 +155,9 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 				}
 				kind := browserPathKind(child, st)
 				entry := browserEntry{Name: d.Name(), Path: display, Dir: st.IsDir(), Kind: kind, Size: st.Size(), Modified: st.ModTime()}
+				if ordinary {
+					entry.listed = st
+				}
 				if metadata != "" {
 					entry.SortMetadata = b.listingSortMetadata(ctx, metadata, child, kind, program, st)
 				}
@@ -184,12 +201,48 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 	return items, nil
 }
 
-// Filesystem directory timestamps may remain unchanged after rapid mutations.
-// Advance the epoch so an older in-flight scan cannot repopulate stale entries.
-func (b *fileBrowser) invalidateDirectoryListings() {
+// A known write affects its subtree and every enclosing total, not its
+// siblings. Shell commands or history replay may have opaque destinations;
+// callers that cannot bound their writes leave paths empty.
+func (b *fileBrowser) invalidateDirectoryListings(paths ...string) {
+	b.invalidateListingWrites(paths, true)
+}
+
+// All destinations in a small-file batch are new regular files in the same
+// folder. Invalidate its totals once, without walking the cache per file.
+func (b *fileBrowser) invalidateFileParents(parents ...string) {
+	b.invalidateListingWrites(parents, false)
+}
+
+func (b *fileBrowser) invalidateListingWrites(paths []string, subtrees bool) {
+	var physical []string
 	b.listingMu.Lock()
+	if len(paths) != 0 && len(b.directorySizes) != 0 {
+		// Resolve aliases outside listingMu and only when sizes are cached.
+		// Removed sources are passed by their pre-write snapshots.
+		b.listingMu.Unlock()
+		physical = make([]string, 0, len(paths))
+		for _, p := range paths {
+			if actual, err := toolbox.CanonicalResourcePath(p); err == nil {
+				p = actual
+			}
+			physical = append(physical, filepath.Clean(p))
+		}
+		b.listingMu.Lock()
+	}
+	defer b.listingMu.Unlock()
+	// Directory timestamps can remain unchanged after rapid mutations.
+	// Prevent a pre-write listing or size scan from repopulating the cache.
 	b.listingEpoch++
 	b.listings = nil
-	b.directorySizes = nil
-	b.listingMu.Unlock()
+	if len(physical) == 0 {
+		b.directorySizes = nil
+		return
+	}
+	for _, p := range physical {
+		b.forgetSizeAndParents(p)
+		if subtrees {
+			b.forgetSizeSubtree(p)
+		}
+	}
 }

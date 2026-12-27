@@ -78,9 +78,10 @@ if(launch){
   }catch(error){exiting=false;exitWithoutBackend=false;installOnExit=false;experience.unfreeze();restore();dialog.showMessageBox({type:'info',message:error.message}).catch(()=>{})}
  }
 
- function attach(win,origin){
+ function attach(win,origin,workspaceWindow=false){
   if(process.platform==='win32')win.setAppDetails?.({appId:'HamsterToolbox',appIconPath:path.join(__dirname,'favicon.ico'),appIconIndex:0,relaunchDisplayName:t('仓鼠工具箱'),relaunchCommand:'"'+path.resolve(__dirname,'../../..','hamster-toolbox-desktop.exe')+'" -data "'+path.dirname(launch.profile)+'"'});
   scopes.set(win.webContents,origin);if(managed.has(win))return;managed.add(win);
+  win._toolboxWorkspaceWindow=workspaceWindow;
   experience.attach(win);
   mediaDesktop.attach(win);
   const background=async()=>{
@@ -97,16 +98,30 @@ if(launch){
     }
    }finally{backgroundWindows.delete(win)}
   };
-  win.on('close',event=>{if(quitting||allowedClose.has(win)){allowedClose.delete(win);return}if(win._toolboxTerminalWindow)return;if(mediaDesktop.isMediaWindow(win)){mediaDesktop.rememberWindow(win);return}event.preventDefault();if(closePrompt||exiting)return;if(experience.settings.closeAction==='tray'){background();return}if(experience.settings.closeAction==='exit'){requestExit();return}closePrompt=true;dialog.showMessageBox(win,{type:'question',title:t('关闭仓鼠工具箱'),message:t('关闭后希望如何处理？'),detail:t('退出到托盘会保留页面、播放和未保存内容，后台任务继续。退出工具箱会停止共享与网页播放。'),buttons:[t('退出到系统托盘'),t('退出工具箱'),t('取消')],checkboxLabel:t('记住选择（可在通用设置中修改）'),defaultId:0,cancelId:2,noLink:true}).then(async({response,checkboxChecked})=>{if(win.isDestroyed())return;if(checkboxChecked&&response<2)experience.saveSettings({closeAction:response===0?'tray':'exit'});if(response===0)await background();else if(response===1)requestExit()}).catch(error=>{if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:t('未能保存关闭设置：')+error.message})}).finally(()=>{closePrompt=false})});
+  win.on('close',event=>{if(quitting||allowedClose.has(win)){allowedClose.delete(win);return}if(win._toolboxTerminalWindow)return;if(mediaDesktop.isMediaWindow(win)){mediaDesktop.rememberWindow(win);return}
+   // A detached workspace closes like an ordinary secondary window. Chromium
+   // still runs beforeunload so an unsaved draft can veto this close.
+   if(win._toolboxWorkspaceWindow&&main&&!main.isDestroyed()&&win!==main)return;
+   event.preventDefault();if(closePrompt||exiting)return;if(experience.settings.closeAction==='tray'){background();return}if(experience.settings.closeAction==='exit'){requestExit();return}closePrompt=true;dialog.showMessageBox(win,{type:'question',title:t('关闭仓鼠工具箱'),message:t('关闭后希望如何处理？'),detail:t('退出到托盘会保留页面、播放和未保存内容，后台任务继续。退出工具箱会停止共享与网页播放。'),buttons:[t('退出到系统托盘'),t('退出工具箱'),t('取消')],checkboxLabel:t('记住选择（可在通用设置中修改）'),defaultId:0,cancelId:2,noLink:true}).then(async({response,checkboxChecked})=>{if(win.isDestroyed())return;if(checkboxChecked&&response<2)experience.saveSettings({closeAction:response===0?'tray':'exit'});if(response===0)await background();else if(response===1)requestExit()}).catch(error=>{if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:t('未能保存关闭设置：')+error.message})}).finally(()=>{closePrompt=false})});
   win.webContents.on('will-prevent-unload',event=>{if(!win.isDestroyed()&&dialog.showMessageBoxSync(win,{type:'question',buttons:[t('继续编辑'),t('放弃未保存内容')],defaultId:0,cancelId:0,message:t('页面有尚未保存的内容，确定离开吗？')})===1)event.preventDefault();else{exiting=false;experience.unfreeze();allowedClose.delete(win);if(exitWithoutBackend)focus(win)}});
   let recovering=false;
   win.webContents.on('render-process-gone',()=>{if(win.isDestroyed()||recovering)return;recovering=true;dialog.showMessageBox(win,{type:'error',message:t('页面进程已退出，后台任务仍在工具箱服务中运行。'),buttons:[t('重新加载'),t('关闭窗口')],defaultId:0,cancelId:1}).then(({response})=>{if(!win.isDestroyed()){if(response===0)win.reload();else win.close()}}).catch(()=>{}).finally(()=>{recovering=false})});
-  win.webContents.on('before-input-event',(event,input)=>{if(input.type!=='keyDown'||input.isComposing||input.key==='Process'||input.keyCode===229||win._toolboxTerminalFocused&&(input.control||input.meta))return;const modifier=input.control||input.meta,key=input.key.toLowerCase();if(key==='f11'){event.preventDefault();win.setFullScreen(!win.isFullScreen());return}if(key==='f5'||modifier&&key==='r'){event.preventDefault();win.webContents.reload();return}if(modifier&&['+','=','-','0'].includes(key)){event.preventDefault();experience.saveSettings({zoom:key==='0'?100:key==='-'?Math.max(75,[75,80,90,100,110,125,150,175,200].filter(n=>n<experience.settings.zoom).at(-1)||75):[75,80,90,100,110,125,150,175,200].find(n=>n>experience.settings.zoom)||200});return}if(modifier&&key==='f'){event.preventDefault();experience.command(win,{action:'find'});return}if(key==='f1'){event.preventDefault();experience.command(win,{action:'shortcuts'})}});
+  win.webContents.on('before-input-event',(event,input)=>{if(input.type!=='keyDown'||input.isComposing||input.key==='Process'||input.keyCode===229||win._toolboxTerminalFocused&&(input.control||input.meta))return;const modifier=input.control||input.meta,key=input.key.toLowerCase();if(key==='f11'){event.preventDefault();win.setFullScreen(!win.isFullScreen());return}if(key==='f5'||modifier&&key==='r'){
+    // Let Explorer refresh only its active folder, keeping tabs and transfers.
+    if(!input.shift&&!input.alt&&!win._toolboxMedia&&policy.trustedPage(win.webContents.getURL(),origin)&&new URL(win.webContents.getURL()).pathname==='/files/')return;
+    event.preventDefault();win.webContents.reload();return
+   }if(modifier&&['+','=','-','0'].includes(key)){event.preventDefault();experience.saveSettings({zoom:key==='0'?100:key==='-'?Math.max(75,[75,80,90,100,110,125,150,175,200].filter(n=>n<experience.settings.zoom).at(-1)||75):[75,80,90,100,110,125,150,175,200].find(n=>n>experience.settings.zoom)||200});return}if(modifier&&key==='f'){event.preventDefault();experience.command(win,{action:'find'});return}if(key==='f1'){event.preventDefault();experience.command(win,{action:'shortcuts'})}});
+ }
+ // Keep Windows caption buttons and native hit testing. Standalone viewers
+ // and terminals have their own full-window toolbars and use a normal frame.
+ function captionOptions(address,restored){
+  if(process.platform!=='win32'||restored?.media||restored?.terminal||!policy.trustedPage(address,launch.origin))return {};
+  return {titleBarStyle:'hidden',titleBarOverlay:{height:34,color:'#00000000',symbolColor:'#25323d'}};
  }
  function create(address,primary=false,restored){
   const origin=new URL(address).origin;let state=restored?.bounds||{};if(primary&&!restored)try{state=JSON.parse(fs.readFileSync(stateFile,'utf8'))}catch{}
   const bounds=experience.bounds(state);
-  const win=new BrowserWindow({...bounds,minWidth:Math.min(390,bounds.width),minHeight:Math.min(400,bounds.height),show:false,title:t('仓鼠工具箱'),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,backgroundColor:restored?.media?'#090e14':'#f5f7fa',webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}});win._toolboxAddress=address;win._toolboxTerminalWindow=Boolean(restored?.terminal);win._toolboxMedia=restored?.media||false;attach(win,origin);if(primary)main=win;if(restored)experience.seed(win,restored.state);
+  const win=new BrowserWindow({...bounds,...captionOptions(address,restored),minWidth:Math.min(390,bounds.width),minHeight:Math.min(400,bounds.height),show:false,title:t('仓鼠工具箱'),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,backgroundColor:restored?.media?'#090e14':'#f5f7fa',webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}});win._toolboxAddress=address;win._toolboxTerminalWindow=Boolean(restored?.terminal);win._toolboxMedia=restored?.media||false;attach(win,origin,!primary&&!restored?.terminal&&!restored?.media);if(primary)main=win;if(restored)experience.seed(win,restored.state);
   // The first paint may still contain the shared Explorer shell. Media windows
   // wait until the renderer has painted its standalone preview/loading view.
   let painted=false,shown=false,previewTimeout;
@@ -132,8 +147,11 @@ if(launch){
   contents.on('will-attach-webview',event=>event.preventDefault());
   contents.on('will-navigate',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url,contents)}});
   contents.on('will-redirect',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents)))event.preventDefault()});
-  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url,contents);return {action:'deny'}});
-  contents.on('did-create-window',win=>attach(win,originFor(contents)));
+  contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),...captionOptions(url),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url,contents);return {action:'deny'}});
+  contents.on('did-create-window',(win,details)=>{
+   const origin=originFor(contents);
+   attach(win,origin,policy.trustedPage(details?.url||win.webContents.getURL(),origin));
+  });
  });
  app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed)stopTray();launch=next;updateLanguage(next.language);if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});
  app.whenReady().then(()=>{

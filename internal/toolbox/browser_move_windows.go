@@ -3,9 +3,11 @@
 package toolbox
 
 import (
+	"context"
 	"errors"
 	"os"
 	"runtime"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -65,8 +67,29 @@ func openMoveItem(path string, expected fileIdentity, dir, source bool) (*os.Fil
 
 // FileDispositionInfo marks only this verified object for deletion. Windows
 // rejects nonempty directories. Never retry a failed deletion by path.
-func removeMoveItem(file, _ *os.File, _ bool) error {
+func removeMoveItem(_ context.Context, file, _ *os.File, _ bool) error {
 	defer runtime.KeepAlive(file)
+	h := windows.Handle(file.Fd())
 	deleteFile := byte(1)
-	return windows.SetFileInformationByHandle(windows.Handle(file.Fd()), windows.FileDispositionInfo, &deleteFile, 1)
+	err := windows.SetFileInformationByHandle(h, windows.FileDispositionInfo, &deleteFile, 1)
+	if err != windows.ERROR_ACCESS_DENIED {
+		return err
+	}
+
+	// Windows also uses READONLY on customized folders. Ignore that attribute
+	// for this deletion only, without changing it on other hard links or on
+	// a retained source. The same handle must still have DELETE access.
+	var info windows.ByHandleFileInformation
+	if windows.GetFileInformationByHandle(h, &info) != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 {
+		return err
+	}
+	flags := uint32(windows.FILE_DISPOSITION_DELETE | windows.FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE)
+	retry := windows.SetFileInformationByHandle(h, windows.FileDispositionInfoEx, (*byte)(unsafe.Pointer(&flags)), uint32(unsafe.Sizeof(flags)))
+	switch retry {
+	case windows.ERROR_INVALID_PARAMETER, windows.ERROR_INVALID_FUNCTION, windows.ERROR_NOT_SUPPORTED, windows.ERROR_CALL_NOT_IMPLEMENTED:
+		// Older systems and some file systems lack the extended disposition.
+		return err
+	default:
+		return retry
+	}
 }

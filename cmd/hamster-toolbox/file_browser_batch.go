@@ -50,7 +50,6 @@ func (b *fileBrowser) copyFileBatch(w http.ResponseWriter, r *http.Request) {
 		seen[target] = true
 		jobs = append(jobs, job{ref, toolbox.BrowserTransferChange{Source: it.Path, Target: target}})
 	}
-	defer b.invalidateDirectoryListings()
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("X-Accel-Buffering", "no")
 	encoder := json.NewEncoder(w)
@@ -60,7 +59,13 @@ func (b *fileBrowser) copyFileBatch(w http.ResponseWriter, r *http.Request) {
 			f.Flush()
 		}
 	}
-	ctx, release := b.beginTransfer(r.Context(), emit)
+	paths := make([]string, 0, len(jobs)*2)
+	for _, j := range jobs {
+		paths = append(paths, j.change.Source, j.change.Target)
+	}
+	ctx, finish := b.operations.AllowEdits(r.Context(), paths...)
+	defer finish()
+	ctx, release := b.beginTransfer(ctx, emit)
 	defer release()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -106,6 +111,7 @@ func (b *fileBrowser) copyFileBatch(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	group.Wait()
+	b.invalidateFileParents(req.Target)
 	result := map[string]any{"Finished": true, "Copied": len(published)}
 	recordTransferHistory(b, r.Context(), result, false, published)
 	if err := context.Cause(ctx); err != nil {

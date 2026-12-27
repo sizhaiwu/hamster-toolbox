@@ -25,7 +25,22 @@ func NativeCommands(ctx context.Context, c Config, it Item) ([]VideoCommand, err
 	if e := validateItemPaths(c, it); e != nil {
 		return nil, e
 	}
-	if c.Tool == "exif" && !has(it.Source, metadataVideos) {
+	if c.Tool == "exif" && has(it.Source, metadataVideos) {
+		// A single ExifTool command cannot copy multiple CoverArt entries.
+		// Check before choosing the shell so both platforms use the same rules.
+		if !has(it.Source, metadataExifVideos) {
+			return nil, errors.New("此容器需要多步轨道校验，请使用页面顶部的工具箱 CLI 命令")
+		}
+		if !c.RemoveVideoCover {
+			media, err := probeMetadataMedia(ctx, c.FFprobe, it.Source)
+			if err != nil {
+				return nil, err
+			}
+			if media.coverCount() > 1 {
+				return nil, errors.New("此容器需要多步轨道校验，请使用页面顶部的工具箱 CLI 命令")
+			}
+		}
+	} else if c.Tool == "exif" {
 		ext, err := metadataImageExtension(it.Source)
 		if err != nil {
 			return nil, err
@@ -55,10 +70,7 @@ func NativeCommands(ctx context.Context, c Config, it Item) ([]VideoCommand, err
 		command = run(c.FFprobe, []string{"-v", "error", "-show_entries", "format=duration,size:stream=width,height", "-of", "json", it.Source})
 		label = "FFprobe · 读取媒体信息（不改名）"
 	case "exif":
-		if has(it.Source, metadataVideos) && !has(it.Source, metadataExifVideos) {
-			return nil, errors.New("此容器需要多步轨道校验，请使用页面顶部的工具箱 CLI 命令")
-		}
-		command = guard + run(c.Exiftool, []string{"-charset", "filename=UTF8", "-all=", "-o", it.Target, it.Source})
+		command = guard + run(c.Exiftool, nativeMetadataArgs(c, it))
 		label = "ExifTool · 清理副本元数据"
 	case "archive":
 		if c.ArchiveMode == "extras" || c.ArchiveMarker {

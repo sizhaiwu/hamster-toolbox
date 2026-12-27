@@ -1,3 +1,110 @@
 .desktop-options{display:grid;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--ui-line,#dce3e8)}.desktop-options label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}.desktop-options select{width:auto;max-width:210px}.desktop-options input[type=checkbox]{width:17px;height:17px;flex:none}.desktop-options small{color:var(--ui-muted,#75838e)}.desktop-find{position:fixed;top:10px;right:18px;z-index:2147483600;display:flex;align-items:center;gap:6px;padding:10px;background:var(--ui-panel,#fff);color:var(--ui-text,#263943);border:1px solid var(--ui-line,#dce3e8);border-radius:9px;box-shadow:0 4px 22px #0003;max-width:calc(100vw - 20px)}.desktop-find input{min-width:100px;width:210px;font:14px var(--ui-font,sans-serif);padding:7px}.desktop-find button{padding:7px 10px;white-space:nowrap}.desktop-find small{white-space:nowrap}.desktop-find[hidden]{display:none}.desktop-help{max-width:560px;width:calc(100vw - 32px);padding:22px;border:1px solid var(--ui-line,#dce3e8);border-radius:12px;color:var(--ui-text,#263943);background:var(--ui-panel,#fff)}.desktop-help::backdrop{background:#0006}.desktop-help table{width:100%;border-collapse:collapse;font-size:14px}.desktop-help td{padding:9px;border-bottom:1px solid var(--ui-line,#ddd)}.desktop-help td:last-child{text-align:right}.desktop-drop-target{outline:3px dashed var(--ui-accent,#28765f)!important;outline-offset:-3px}
 #generalSettingsDialog section.desktop-options>label:not(.check){display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;font-size:14px}#generalSettingsDialog .desktop-options select{width:180px;max-width:50%;min-height:36px;margin:0;padding:7px 9px;font-size:14px}#generalSettingsDialog .desktop-options input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--ui-accent)}
 #generalSettingsDialog section.desktop-options>label{flex-direction:row;text-align:left}
+
+/* Windows desktop only. The native caption buttons sit above the web page. */
+.desktop-caption{display:none}
+html[data-desktop-caption] .desktop-find{top:calc(var(--caption-height) + 6px)}
+html[data-desktop-caption=tabs] #app :is(.tabs-row,#sidebar>.brand){
+  height:max(36px,calc(var(--caption-height) / var(--explorer-zoom,1)));
+}
+html[data-desktop-caption=tabs] #app .tabs-row{
+  padding-right:calc(var(--caption-buttons) / var(--explorer-zoom,1) + 36px);
+}
+/* Intrinsic sizing must include each tab's minimum width. Otherwise short
+   titles can shrink the slot enough that showing the arrows makes them fit. */
+@container explorer-top (min-width:640px){
+  html[data-desktop-caption=tabs] .file-tabs-window{flex:0 1 auto}
+  html[data-desktop-caption=tabs] .browser-tab{min-width:var(--tab-min)}
+}
+/* A split strip spans the window, even if its first column is narrow.
+   Keep empty space outside the interactive tab list for native dragging. */
+html[data-desktop-caption=tabs] .explorer-split .file-tabs-window{flex:0 1 auto}
+html[data-desktop-caption=tabs] .explorer-split .browser-tab{min-width:var(--tab-min)}
+html[data-desktop-caption=tabs] .explorer-split #paneToggle{margin-inline-end:clamp(48px,5vw,88px)}
+html[data-desktop-caption=header] body>main>header{
+  padding-right:calc(var(--caption-buttons) + 38px);
+  min-height:calc(var(--caption-height) + 8px);
+}
+html[data-desktop-caption=tabs] #app :is(.tabs-row,#sidebar>.brand),
+html[data-desktop-caption=header] :is(body>main>header,#toolboxSidebar>.brand),
+html[data-desktop-caption=bar] .desktop-caption{
+  app-region:drag;user-select:none
+}
+html[data-desktop-caption] :is(.tabs-row,header,.brand) :is(button,a,input,select,textarea,summary,[role=button],#fileTabs,.browser-tab,.header-actions),
+html[data-desktop-caption] body:is(:has(dialog[open]),.nav-open,.explorer-resource-dragging,.explorer-marquee-active) :is(.desktop-caption,.tabs-row,header,.brand){
+  app-region:no-drag!important
+}
+/* #fileTabs already reserves its visible rectangle. Electron also subtracts
+   no-drag rectangles of off-screen children beyond the strip's scroll clip. */
+html[data-desktop-caption=tabs] #app #fileTabs *{app-region:initial!important}
+
+/* Narrow or hidden-tab layouts and workspaces without a suitable tab strip. */
+html[data-desktop-caption=bar] .desktop-caption{
+  display:block;position:fixed;inset:0 0 auto;z-index:100;
+  height:var(--caption-height);box-sizing:border-box;
+  padding:0 calc(var(--caption-buttons) + 10px) 0 34px;
+  background:var(--ui-surface) url('/favicon-32.png') no-repeat 11px center / 16px 16px;
+  color:var(--ui-text);font:500 min(13px,calc(var(--caption-height) * .58))/var(--caption-height) var(--ui-font);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+html[data-desktop-caption=bar] body{padding-top:var(--caption-height)}
+html[data-desktop-caption=bar] body :is(#toolboxSidebar,.workspace-schedule-sidebar),
+html[data-desktop-caption=bar] body:is(.workspace-schedules,.workspace-notes)>header,
+html[data-desktop-caption=bar] #toolboxSidebar~main>header,
+html[data-desktop-caption=bar] .workspace-notes>header>.brand{top:var(--caption-height)}
+html[data-desktop-caption=bar] #toolboxSidebar~main{min-height:calc(100dvh - var(--caption-height))}
+html[data-desktop-caption=bar] .workspace-notes #notesGateSidebar{top:calc(56px + var(--caption-height))}
+@media(min-width:761px){
+  html[data-desktop-caption=bar] .workspace-notes #workspace{height:calc(100dvh - 56px - var(--caption-height))}
+  html[data-desktop-caption=bar] .workspace-notes.notes-fullscreen #workspace{height:calc(100dvh - var(--caption-height))}
+}
+@media(max-width:760px){
+  html[data-desktop-caption=bar] body :is(#serverSidebar,#dockerSidebar,#toolboxSidebar){
+    top:var(--caption-height);height:calc(100dvh - var(--caption-height))
+  }
+}
+html[data-desktop-caption=bar] #app{--caption-inset:calc(var(--caption-height) / var(--explorer-zoom,1))}
+html[data-desktop-caption=bar] #app :is(#sidebar,.sticky-navigation){top:var(--caption-inset)}
+html[data-desktop-caption=bar] #app #listHeadingBar{top:calc(var(--caption-inset) + var(--explorer-top-height,0px))}
+@media(max-height:540px){
+  html[data-desktop-caption=bar] #app .sticky-navigation{top:0}
+  html[data-desktop-caption=bar] #app #listHeadingBar{top:var(--caption-inset)}
+}
+/* Modal close buttons must remain reachable, including expanded editors. */
+html[data-desktop-caption] dialog:modal:not(#viewer){
+  inset-block-start:var(--caption-height);
+  max-height:calc(100dvh - var(--caption-height) - 12px)!important
+}
+html[data-desktop-caption] #viewer:modal{
+  top:var(--caption-height);height:calc(100dvh - var(--caption-height))
+}
+/* The exposed title strip is the dialog backdrop. Hide the inert tab row
+   underneath it and blend into the viewer, including when its tools fade. */
+html[data-desktop-caption] #viewer:modal::backdrop{background:#11161e}
+@media(hover:hover) and (pointer:fine){
+  html[data-desktop-caption] #viewer:is([data-kind=image],[data-kind=video]):modal::backdrop{background:#0a0e14}
+  html[data-desktop-caption] #viewer:is([data-kind=image],[data-kind=video]):modal .viewer-header{
+    background:linear-gradient(#0a0e14,#101720c9)
+  }
+  /* An invisible native drag region swallows the first pointer movement.
+     Keep the caption strip draggable, but let the overlay wake up first. */
+  html[data-desktop-caption] #viewer:is([data-kind=image],[data-kind=video]):modal .viewer-header:not(.desktop-pointer-inside){
+    app-region:no-drag!important
+  }
+}
+/* Modal backdrops make the original tab strip inert. Reserve its exposed
+   strip for moving the window even on pages without their own title bar. */
+html[data-desktop-caption]:not([data-desktop-caption=bar]) body:has(dialog:modal)>.desktop-caption{
+  display:block;position:fixed;inset:0 var(--caption-buttons) auto 0;
+  height:var(--caption-height);overflow:hidden;color:transparent;z-index:101;
+}
+html[data-desktop-caption] body:has(dialog:modal)>.desktop-caption,
+html[data-desktop-caption] #viewer:modal:not(:has(:fullscreen)) .viewer-header{
+  app-region:drag!important;user-select:none
+}
+html[data-desktop-caption] #viewer:modal .viewer-header :is(button,a,input,select,textarea,summary,details,label,[role=button],.viewer-tools,.viewer-quality),
+html[data-desktop-caption] #viewer:modal .viewer-header :is(button,a,input,select,textarea,summary,details,label,[role=button]) *{
+  app-region:no-drag!important
+}
+.desktop-help{max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}

@@ -1,6 +1,84 @@
 (()=>{
  'use strict';
  const bridge=window.hamsterDesktop;if(!bridge)return;
+ // Overlay geometry is in viewport CSS pixels. Explorer's own zoom is
+ // additional to the desktop zoom, so convert to row units only in CSS.
+ const windowControls=window.navigator.windowControlsOverlay;
+ const preview=document.getElementById('viewer');
+ const previewHeader=preview?.querySelector('.viewer-header');
+ let nativeFullscreen=false,captionDark;
+ // Switching to a native drag region can itself end DOM hover. Keep the
+ // toolbar visible until the mouse actually moves onto other content.
+ function releasePreviewHeader(){
+  previewHeader?.classList.remove('desktop-pointer-inside');
+  document.removeEventListener('pointermove',trackPreviewPointer,true);
+ }
+ function trackPreviewPointer(event){
+  if(event.pointerType==='mouse'&&!previewHeader.contains(event.target))releasePreviewHeader();
+ }
+ function enterPreviewHeader(event){
+  if(event.pointerType!=='mouse'||event.buttons||!preview.open||!document.documentElement.dataset.desktopCaption)return;
+  if(!preview.matches('[data-kind=image],[data-kind=video]')||!window.matchMedia('(hover:hover) and (pointer:fine)').matches)return;
+  previewHeader.classList.add('desktop-pointer-inside');
+  document.addEventListener('pointermove',trackPreviewPointer,true);
+ }
+ function syncTheme(){
+  if(!windowControls?.visible||nativeFullscreen||document.fullscreenElement){
+   captionDark=undefined;
+   return;
+  }
+  const dark=Boolean(preview?.open&&!preview.classList.contains('pane-preview'))||document.documentElement.dataset.uiTheme==='dark';
+  if(captionDark===dark)return;
+  captionDark=dark;
+  bridge.captionTheme?.(dark).catch(()=>{captionDark=undefined});
+ }
+ function layoutCaption(){
+  const root=document.documentElement;
+  syncTheme();
+  if(!windowControls?.visible||nativeFullscreen||document.fullscreenElement){
+   releasePreviewHeader();
+   delete root.dataset.desktopCaption;
+   return;
+  }
+  const rect=windowControls.getTitlebarAreaRect();
+  const reserved=Math.max(0,Math.ceil(innerWidth-rect.right));
+  const navigation=document.querySelector('#app .sticky-navigation');
+  const tabs=navigation?.querySelector('.tabs-row:not([hidden])');
+  let layout='bar';
+  if(tabs&&getComputedStyle(navigation).position==='sticky'){
+   const zoom=Number(getComputedStyle(navigation.closest('main')).zoom)||1;
+   const strip=document.body.classList.contains('explorer-split')?tabs:navigation;
+   if(strip.getBoundingClientRect().width-reserved>=320*zoom)layout='tabs';
+  }else if(document.querySelector('#toolboxSidebar')&&innerWidth-reserved>=940){
+   layout='header';
+  }
+  root.style.setProperty('--caption-height',Math.ceil(rect.height)+'px');
+  root.style.setProperty('--caption-buttons',reserved+'px');
+  if(root.dataset.desktopCaption!==layout)root.dataset.desktopCaption=layout;
+ }
+ if(windowControls){
+  const caption=document.createElement('div');
+  caption.className='desktop-caption';caption.setAttribute('aria-hidden','true');
+  document.body.append(caption);
+  const syncTitle=()=>{caption.textContent=document.title};
+  const title=document.querySelector('title'),tabs=document.querySelector('#app .tabs-row');
+  if(title)new MutationObserver(syncTitle).observe(title,{childList:true,characterData:true,subtree:true});
+  new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-ui-theme']});
+  if(preview)new MutationObserver(syncTheme).observe(preview,{attributes:true,attributeFilter:['open']});
+  if(previewHeader){
+   previewHeader.addEventListener('pointerenter',enterPreviewHeader);
+   preview.addEventListener('close',releasePreviewHeader);
+   window.addEventListener('blur',releasePreviewHeader);
+  }
+  if(tabs){
+   new ResizeObserver(layoutCaption).observe(tabs.parentElement);
+   new MutationObserver(layoutCaption).observe(tabs,{attributes:true,attributeFilter:['hidden']});
+  }
+  windowControls.addEventListener('geometrychange',layoutCaption);
+  window.addEventListener('resize',layoutCaption);
+  document.addEventListener('fullscreenchange',layoutCaption);
+  syncTitle();layoutCaption();
+ }
  bridge.terminalFocus?.(false).catch(()=>{});
  let settings={},saving=false,lastWorkspace='',workspaceTimer,findOpen=false,foreground=true;
  function copy(node,source,values={}){
@@ -26,23 +104,34 @@
  function sync(value){settings=value;for(const [key,input]of Object.entries(controls)){if(input.type==='checkbox')input.checked=Boolean(value[key]);else input.value=String(value[key]);input.disabled=saving}window.toolboxDesktopBackgroundSaving=settings.backgroundSaving&&(!foreground||document.hidden)}
  async function save(change){if(saving)return;const before=settings;saving=true;sync(before);copy(settingsMessage,'正在保存…');try{sync(await bridge.saveSettings(change));copy(settingsMessage,'已自动保存')}catch(error){sync(before);copy(settingsMessage,'保存失败：{error}',{error:error.message})}finally{saving=false;sync(settings)}}
  let helper;
- const shortcuts=[
+ const explorer=!!document.getElementById('fileTabs')&&!window.toolboxDesktopMedia?.standalone;
+ const defaultExplorerKeys=[
+   ['搜索当前目录','Ctrl + F'],['刷新标签页','F5 / Ctrl + R'],
+   ['新建标签页','Ctrl + T'],['关闭标签页','Ctrl + W / Ctrl + F4'],['重新打开关闭的标签页','Ctrl + Shift + T'],
+   ['按顺序切换标签页','Ctrl + Tab / Ctrl + Shift + Tab'],['按位置切换标签页','Ctrl + 1–8'],['最后一个标签页','Ctrl + 9'],
+   ['新建文件夹','Ctrl + Shift + N'],['重命名','F2'],['切换标签页分栏','Ctrl + Shift + S']
+ ];
+ const shortcuts=()=>[
   ['放大界面','Ctrl + +'],['缩小界面','Ctrl + -'],['恢复默认缩放','Ctrl + 0'],
-  ['查找当前页面','Ctrl + F'],['刷新页面','F5 / Ctrl + R'],['全屏 / 退出全屏','F11'],['快捷键说明','F1'],
-  ['视频：暂停 / 快进退','空格 / ← →'],['视频：音量 / 静音 / 全屏','↑ ↓ / M / F'],
+  ...(explorer?window.explorerShortcuts?.help?.()||defaultExplorerKeys:[['查找当前页面','Ctrl + F'],['刷新页面','F5 / Ctrl + R']]),
+  ['全屏 / 退出全屏','F11'],['快捷键说明','F1'],
+  ['图片和视频：上一项 / 下一项','← ↑ / → ↓'],
+  ['视频：暂停 / 快进退','空格 / J L'],['视频：前后跳转 1 秒','Shift + ← →'],
+  ['视频：音量 / 静音 / 全屏','Shift + ↑ ↓ / M / F'],
   ['图片：旋转 / 适应窗口','R / Shift+R / 0'],['关闭查找栏 / 弹窗','Esc']
  ];
  function showHelp(){
   if(!helper){
    helper=node('dialog',undefined,'desktop-help');helper.append(node('h2','桌面快捷键'));
    const table=node('table');
-   for(const [label,key]of shortcuts){
+   for(const [label,key]of shortcuts()){
     const row=node('tr');row.append(node('td',label),node('td',key));table.append(row);
    }
    helper.append(table,button('关闭',()=>helper.close()));document.body.append(helper);
   }
   if(!helper.open)helper.showModal();
  }
+ window.addEventListener('hamster-explorer-shortcuts',()=>{if(helper&&!helper.open){helper.remove();helper=null}});
  const find=node('div',undefined,'desktop-find');find.hidden=true;find.setAttribute('role','search');const term=node('input');term.type='text';term.autocomplete='off';term.spellcheck=false;
  copyAttribute(term,'placeholder','查找当前页面，Enter 查找');copyAttribute(term,'aria-label','查找当前页面');
  const count=node('small','Enter 查找');
@@ -70,8 +159,9 @@
  window.addEventListener('blur',()=>{findWantedFocus=false});
  function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]')].at(-1);if(!modal&&!window.dispatchEvent(new Event('hamster-explorer-find',{cancelable:true}))){if(findOpen)closeFind();return}(modal||document.body).append(find);const selectText=!findOpen||document.activeElement!==term;find.hidden=false;findOpen=true;findWantedFocus=true;term.focus();if(selectText)term.select()}
  bridge.onChange(sync);bridge.onCommand(command=>{
+  if(command.action==='window-fullscreen'){nativeFullscreen=command.full;layoutCaption()}
  if(command.action==='settings')document.getElementById('openGeneralSettings')?.click();
-  if(command.action==='find')showFind();if(command.action==='shortcuts')showHelp();
+  if(command.action==='find'&&!window.explorerShortcuts?.desktopFind?.())showFind();if(command.action==='shortcuts')showHelp();
   if(command.action==='find-result'&&findOpen&&!findComposing&&(command.revision===undefined||command.revision===findRevision)){copy(count,'{match} / {total}',{match:command.activeMatchOrdinal,total:command.matches});retainFindFocus()}
   if(command.action==='background'){foreground=false;window.toolboxDesktopBackgroundSaving=Boolean(command.saving);window.dispatchEvent(new Event('hamster-desktop-background'));captureWorkspace()}
   if(command.action==='foreground'){foreground=true;window.toolboxDesktopBackgroundSaving=false;window.dispatchEvent(new Event('hamster-desktop-foreground'))}

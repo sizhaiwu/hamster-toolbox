@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -53,15 +55,60 @@ func (b *fileBrowser) trimThumbnailIndex(dir string, limit int64) {
 		b.diskThumbBytes -= entry.Size
 	}
 }
-func (b *fileBrowser) thumbnailCacheLimit() int64 {
+
+type browserThumbnailConfig struct {
+	limit                 int64
+	magick, ffmpeg, probe []string
+}
+
+type browserThumbnailSettings struct {
+	mu         sync.Mutex
+	info       os.FileInfo
+	cache      browserThumbnailConfig
+	generation atomic.Uint64
+}
+
+// Settings writes atomically replace settings.json. Check its revision rather
+// than reading and parsing all workspace preferences per thumbnail. Keep only
+// the relevant values and honor a disabled cache even on the very next write.
+func (b *fileBrowser) thumbnailConfig() browserThumbnailConfig {
+	config := &b.mediaState().thumbnailSettings
+	config.mu.Lock()
+	defer config.mu.Unlock()
+	st, err := os.Stat(filepath.Join(b.dataDir, "settings.json"))
+	if os.IsNotExist(err) {
+		config.info = nil
+		return browserThumbnailConfig{limit: 256 << 20}
+	}
+	if err != nil {
+		return browserThumbnailConfig{}
+	}
+	if old := config.info; old != nil && old.Size() == st.Size() && old.ModTime().Equal(st.ModTime()) && os.SameFile(old, st) {
+		return config.cache
+	}
 	p, err := (&server{dataDir: b.dataDir}).loadPreferences()
 	if err != nil {
-		return 0
+		return browserThumbnailConfig{}
 	}
-	if p.ThumbnailCacheMB == nil {
-		return 256 << 20
+	c := browserThumbnailConfig{limit: 256 << 20}
+	if p.ThumbnailCacheMB != nil {
+		c.limit = int64(max(0, min(4096, *p.ThumbnailCacheMB))) << 20
 	}
-	return int64(*p.ThumbnailCacheMB) << 20
+	for _, key := range []string{"image", "pdf", "thumbnail"} {
+		if path := p.Workspaces[key].Magick; path != "" {
+			c.magick = append(c.magick, path)
+		}
+	}
+	for _, key := range []string{"thumbnail", "video", "exif", "describe"} {
+		if path := p.Workspaces[key].FFmpeg; key != "describe" && path != "" {
+			c.ffmpeg = append(c.ffmpeg, path)
+		}
+		if path := p.Workspaces[key].FFprobe; path != "" {
+			c.probe = append(c.probe, path)
+		}
+	}
+	config.info, config.cache = st, c
+	return c
 }
 func (b *fileBrowser) thumbnailCacheDirectory() (string, error) {
 	dir := filepath.Join(b.dataDir, "thumbnails")
@@ -82,7 +129,7 @@ func diskThumbnailName(key string) string {
 	return hex.EncodeToString(sum[:]) + ".jpg"
 }
 func (b *fileBrowser) diskThumbnail(key string) ([]byte, bool) {
-	if b.thumbnailCacheLimit() == 0 {
+	if b.thumbnailConfig().limit == 0 {
 		return nil, false
 	}
 	b.diskCacheMu.Lock()
@@ -100,19 +147,29 @@ func (b *fileBrowser) diskThumbnail(key string) ([]byte, bool) {
 	if err != nil || len(data) < 3 || data[0] != 0xff || data[1] != 0xd8 {
 		return nil, false
 	}
-	os.Chtimes(path, time.Now(), time.Now())
+	now := time.Now()
+	if now.Sub(st.ModTime()) > 5*time.Minute {
+		os.Chtimes(path, now, now)
+	}
 	b.loadThumbnailIndex(dir)
 	name := diskThumbnailName(key)
-	b.diskThumbIndex[name] = diskThumbnailEntry{st.Size(), time.Now()}
+	b.diskThumbIndex[name] = diskThumbnailEntry{st.Size(), now}
 	return data, true
 }
 func (b *fileBrowser) storeDiskThumbnail(key string, data []byte) {
-	limit := b.thumbnailCacheLimit()
-	if limit == 0 || len(data) > 2<<20 {
+	b.writeDiskThumbnail(key, data, b.mediaState().thumbnailSettings.generation.Load())
+}
+func (b *fileBrowser) writeDiskThumbnail(key string, data []byte, generation uint64) {
+	limit := b.thumbnailConfig().limit
+	if limit == 0 || len(data) > 2<<20 || int64(len(data)) > limit {
 		return
 	}
+	settings := &b.mediaState().thumbnailSettings
 	b.diskCacheMu.Lock()
 	defer b.diskCacheMu.Unlock()
+	if settings.generation.Load() != generation {
+		return
+	}
 	dir, err := b.thumbnailCacheDirectory()
 	if err != nil {
 		return
@@ -131,7 +188,6 @@ func (b *fileBrowser) storeDiskThumbnail(key string, data []byte) {
 	if err = os.Rename(f.Name(), filepath.Join(dir, diskThumbnailName(key))); err != nil {
 		return
 	}
-	b.loadThumbnailIndex(dir)
 	name := diskThumbnailName(key)
 	if previous, ok := b.diskThumbIndex[name]; ok {
 		b.diskThumbBytes -= previous.Size
@@ -141,8 +197,10 @@ func (b *fileBrowser) storeDiskThumbnail(key string, data []byte) {
 	b.trimThumbnailIndex(dir, limit)
 }
 func (b *fileBrowser) clearDiskThumbnails() error {
+	state := b.mediaState()
 	b.diskCacheMu.Lock()
 	defer b.diskCacheMu.Unlock()
+	state.thumbnailSettings.generation.Add(1)
 	dir, err := b.thumbnailCacheDirectory()
 	if err != nil {
 		return err
@@ -160,6 +218,6 @@ func (b *fileBrowser) clearDiskThumbnails() error {
 	}
 	b.diskThumbIndex = nil
 	b.diskThumbBytes = 0
-	b.mediaState().thumbnails.clear()
+	state.thumbnails.clear()
 	return nil
 }

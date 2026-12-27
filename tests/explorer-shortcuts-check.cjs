@@ -24,9 +24,23 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial')
  t.$('search').focus();assert(!key(t,' ').defaultPrevented);assert(!t.$('viewer').open);
  image.focus();key(t,'ArrowDown',{shiftKey:true});
  for(const k of [' ','Enter']){key(t,k);assert(!t.$('viewer').open);assert.equal(t.d.querySelectorAll('.entry.selected').length,2)}
- image.click();image.focus();assert(key(t,'F2').defaultPrevented);assert(t.$('nameDialog').open);assert.equal(t.$('newName').value,'演示.jpg');assert.equal(t.$('newName').selectionEnd,2);t.$('nameCancel').click();image.focus();
- key(t,'Delete');assert(t.$('deleteDialog').open);assert.equal(t.$('permanent').checked,false);assert(!t.calls.some(c=>c.route==='mutate'));t.$('deleteCancel').click();opens()[1].focus();key(t,'Delete',{repeat:true});assert(!t.$('deleteDialog').open);
- for(const input of [t.$('location'),t.$('search')]){input.focus();for(const k of ['F2','Delete','Backspace','ArrowUp'])assert(!key(t,k).defaultPrevented);assert(!t.$('deleteDialog').open)}
+ image.click();image.focus();assert(key(t,'F2').defaultPrevented);assert(!t.$('nameDialog').open);assert.equal(t.$('inlineRenameInput').value,'演示.jpg');assert.equal(t.$('inlineRenameInput').selectionEnd,2);key(t,'Escape');assert.equal(t.d.activeElement,image);
+ const writes=()=>t.calls.filter(c=>c.route==='mutate').map(c=>c.body);
+ for(const shiftKey of [false,true]){
+  key(t,'Delete',{shiftKey,repeat:true});assert(!t.$('deleteDialog').open);
+ }
+ assert(key(t,'Delete',{shiftKey:true}).defaultPrevented);assert(t.$('deleteDialog').open);
+ assert(!t.$('permanent'),'permanent deletion is a separate command, not a checkbox');
+ t.$('deleteCancel').click();assert(!t.$('deleteDialog').open);
+ for(const input of [t.$('location'),t.$('search')]){
+  input.focus();
+  for(const k of ['F2','Delete','Backspace','ArrowUp'])assert(!key(t,k).defaultPrevented);
+  assert(!key(t,'Delete',{shiftKey:true}).defaultPrevented);assert(!t.$('deleteDialog').open);
+ }
+ assert.equal(writes().length,0,'repeat, cancelled confirmation and text editing never submit a deletion');
+ opens()[1].focus();assert(key(t,'Delete').defaultPrevented);assert(!t.$('deleteDialog').open);
+ await wait(()=>writes().length&&!t.$('newFolder').disabled,'ordinary Delete completes without confirmation');
+ assert.deepEqual(writes().map(op=>[op.Action,op.Permanent]),[['delete',false]]);
  opens()[1].focus();key(t,'Home');assert(t.$('entries').children[0].classList.contains('selected'));key(t,'ArrowDown');assert(t.$('entries').children[1].classList.contains('selected'));key(t,'ArrowDown',{shiftKey:true});assert.equal(t.d.querySelectorAll('.entry.selected').length,2);assert([...t.d.querySelectorAll('.entry-check')].every(x=>x.hidden));
  key(t,'End');assert(t.$('entries').children[3].classList.contains('selected'));
  [...t.$('entries').children].forEach((c,i)=>c.getBoundingClientRect=()=>({left:i%2*160,right:i%2*160+150,top:Math.floor(i/2)*100,bottom:Math.floor(i/2)*100+90,width:150,height:90}));
@@ -42,6 +56,6 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial')
  assert(!/directory-selection|fixture-version|\"selection\"/.test(t.w.sessionStorage.getItem('hamster.files.tabs.v1.local')),'selection stays in memory');
  t.entries.shift();key(t,'F5');await wait(()=>t.$('entries').children.length===3&&!t.$('newFolder').disabled,'removed entry refresh');assert.equal(t.d.querySelectorAll('.entry.selected').length,0,'removed paths cannot select another item');
  t.dom.window.close();
- const guest=setup(false);await wait(()=>guest.$('entries').children.length,'guest');const file=guest.d.querySelectorAll('.entry-open')[1];file.click();file.focus();key(guest,'F2');key(guest,'Delete');assert(!guest.$('nameDialog').open&&!guest.$('deleteDialog').open);assert(!guest.calls.some(c=>c.route==='mutate'));guest.dom.window.close();
- console.log('PASS: Space/Enter preview, focus and repeat guards, F2 stem selection, delete confirmation, input/modal isolation, list/grid arrows, range selection without checkboxes, history back and read-only permissions');
+ const guest=setup(false);await wait(()=>guest.$('entries').children.length,'guest');const file=guest.d.querySelectorAll('.entry-open')[1];file.click();file.focus();key(guest,'F2');key(guest,'Delete');key(guest,'Delete',{shiftKey:true});assert(!guest.$('nameDialog').open&&!guest.$('deleteDialog').open);assert(!guest.calls.some(c=>c.route==='mutate'));guest.dom.window.close();
+ console.log('PASS: Space/Enter preview, focus and repeat guards, F2 stem selection, direct Delete and confirmed Shift+Delete, input/modal isolation, list/grid arrows, range selection without checkboxes, history back and read-only permissions');
 })().catch(e=>{console.error(e);process.exit(1)});

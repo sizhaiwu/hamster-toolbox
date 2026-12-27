@@ -98,11 +98,14 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
   if(!win||win.isDestroyed()||event.senderFrame!==event.sender.mainFrame||!policy.trustedPage(event.senderFrame?.url,launch().origin))throw Error(t('此页面不能管理桌面功能'));return win;
  };
  if(ipcMain){
-  ipcMain.on('hamster:desktop-bootstrap',event=>{try{const win=senderWindow(event);event.returnValue={settings:{...settings},workspace:settings.restoreWorkspace?workspace.get(win)||{}:{}}}catch{event.returnValue={}}});
+  ipcMain.on('hamster:desktop-bootstrap',event=>{try{const win=senderWindow(event);event.returnValue={settings:{...settings},workspaceWindow:!!win._toolboxWorkspaceWindow,workspace:settings.restoreWorkspace?workspace.get(win)||{}:{}}}catch{event.returnValue={}}});
   ipcMain.handle('hamster:desktop',async(event,action,value)=>{
    const win=senderWindow(event);
    switch(action){
     case 'settings':return{...settings};
+    case 'caption-theme':
+     if(process.platform!=='win32'||typeof value!=='boolean'||win._toolboxMedia||win._toolboxTerminalWindow)return false;
+     win.setTitleBarOverlay?.({symbolColor:value?'#e4edf4':'#25323d'});return true;
     case 'settings-save':return saveSettings(value);
     case 'install-update':if(!onInstallUpdate)throw Error(t('桌面升级不可用'));await onInstallUpdate();return true;
     case 'zoom':{let zoom=typeof value==='number'?value:settings.zoom;if(value==='in')zoom=[75,80,90,100,110,125,150,175,200].find(n=>n>settings.zoom)||200;if(value==='out')zoom=[200,175,150,125,110,100,90,80,75].find(n=>n<settings.zoom)||75;if(value==='reset')zoom=100;return saveSettings({zoom})}
@@ -143,7 +146,14 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  return{
   get settings(){return settings},saveSettings,progress,command,
   attach(win){
-   win.webContents.on('did-finish-load',()=>{win.webContents.setZoomFactor?.(settings.zoom/100);scheduleSave()});
+   const captionState=full=>command(win,{action:'window-fullscreen',full});
+   win.on('enter-full-screen',()=>captionState(true));
+   win.on('leave-full-screen',()=>captionState(false));
+   win.webContents.on('did-finish-load',()=>{
+    win.webContents.setZoomFactor?.(settings.zoom/100);
+    if(win.isFullScreen?.())captionState(true);
+    scheduleSave();
+   });
    win.on('focus',()=>{if(route(win.webContents.getURL(),launch().origin)){lastFocused=win;scheduleSave()}});
    win.on('move',scheduleSave);win.on('resize',scheduleSave);win.on('closed',()=>{if(lastFocused===win)lastFocused=null;if(!frozen)scheduleSave()});
    const background=()=>{command(win,{action:'background',saving:settings.backgroundSaving});try{snapshot()}catch{}};

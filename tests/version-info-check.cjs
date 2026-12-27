@@ -22,7 +22,14 @@ const ok=value=>({ok:true,json:async()=>({...value})});
  failure=true;$('checkVersionUpdate').click();await until(()=>$('versionLatest').textContent==='检查失败','offline');assert.match($('versionCheckStatus').textContent,/暂时无法/);assert(!/已是最新/.test($('versionCheckStatus').textContent));assert(!$('checkVersionUpdate').disabled);failure=false;
  state={Latest:'<img src=x onerror=alert(1)>',State:'current',Available:false,Message:'<script>bad</script>',URL:'javascript:alert(1)'};$('checkVersionUpdate').click();await until(()=>$('versionLatest').textContent===state.Latest,'safe text');assert.equal($('versionInfoDialog').querySelectorAll('img,script').length,0);assert.equal($('versionReleaseLink').href,'https://github.com/sizhaiwu/hamster-toolbox/releases');
  pending={};$('checkVersionUpdate').click();await until(()=>!!pending.finish,'slow check');$('checkVersionUpdate').click();assert($('checkVersionUpdate').disabled);$('closeVersionInfo').click();state={State:'unpublished',Message:'仓库尚未发布正式版本。'};pending.finish();pending=null;await until(()=>$('versionLatest').textContent==='暂无正式版','late response');assert(!$('versionInfoDialog').open);assert.equal(w.document.activeElement,$('openVersionInfo'));dom.window.close();
- const local=setup(true,{globalFeedback:true});await wait(()=>!local.$('openVersionInfo').hidden&&local.$('versionLatest').textContent==='v0.2.1','local explorer version');assert.match(local.$('sidebarVersion').textContent,/开发版/);assert(local.$('openVersionInfo').closest('footer'),'Explorer version entry also moves to page footer');assert(!local.$('openVersionInfo').closest('aside'),'Explorer sidebar no longer contains About');assert(!local.d.querySelector('[data-version-links]').hidden,'owner footer links are visible');local.$('openVersionInfo').click();assert(local.$('versionInfoDialog').open);assert.equal(local.errors.length,0);local.dom.window.close();
- const guest=setup(false,{globalFeedback:true});await wait(()=>guest.$('entries').children.length>0,'guest ready');assert(guest.$('openVersionInfo').hidden);assert(guest.d.querySelector('[data-version-links]').hidden,'guest does not expose owner footer controls');assert(!guest.calls.some(c=>c.route==='version-update'||c.route==='info'));guest.dom.window.close();
+ for(const owner of [true,false]){
+   const explorer=setup(owner,{globalFeedback:true});
+   await wait(()=>explorer.$('entries').children.length>0,'explorer ready');
+   assert(!explorer.$('openVersionInfo')&&!explorer.d.querySelector('[data-version-links]'));
+   assert(explorer.d.querySelector('.explorer-footer #summary')&&explorer.d.querySelector('.explorer-footer .pagination'));
+   assert(!explorer.calls.some(c=>c.route==='version-update'||c.route==='info'));
+   assert.deepEqual(explorer.errors,[]);explorer.dom.window.close();
+ }
+
  console.log('PASS: visible current/development version, background/manual checks, newer release, safe links/text, offline/no-release states, no task interruption or unsolicited modal, close/focus and guest isolation');
 })().catch(error=>{console.error(error);process.exit(1)});

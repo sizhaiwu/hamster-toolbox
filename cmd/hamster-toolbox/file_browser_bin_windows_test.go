@@ -19,19 +19,21 @@ func TestConfirmedBinDelete(t *testing.T) {
 	var flags uintptr
 	var aborted int32
 	var queueError uintptr
-	var received *shortcutCOM
+	// NewCallback outlives the test. Keep the mock alive in the closure
+	// and never retain the pointer passed through the native call.
+	items := new(shortcutCOM)
+	var received bool
 	table := new([23]uintptr)
 	table[5] = syscall.NewCallback(func(_ uintptr, f uintptr) uintptr { calls = append(calls, 5); flags = f; return 0 })
-	table[19] = syscall.NewCallback(func(_ uintptr, items *shortcutCOM) uintptr {
+	table[19] = syscall.NewCallback(func(_ uintptr, got *shortcutCOM) uintptr {
 		calls = append(calls, 19)
-		received = items
+		received = got == items
 		return queueError
 	})
 	table[21] = syscall.NewCallback(func(_ uintptr) uintptr { calls = append(calls, 21); return 0 })
 	table[22] = syscall.NewCallback(func(_ uintptr, out *int32) uintptr { calls = append(calls, 22); *out = aborted; return 0 })
 	op := &binFileOperation{table: table}
-	items := new(shortcutCOM)
-	if err := performBinDelete(op, items); err != nil || received != items || !slices.Equal(calls, []int{5, 19, 21, 22}) {
+	if err := performBinDelete(op, items); err != nil || !received || !slices.Equal(calls, []int{5, 19, 21, 22}) {
 		t.Fatalf("expected exactly one native batch, got %v, %v", calls, err)
 	}
 	if flags&0x0010 == 0 || flags&(0x40|0x80000|0x40000000) != 0 {

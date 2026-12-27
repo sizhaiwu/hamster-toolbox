@@ -7,7 +7,9 @@ header>div{min-width:0;flex:1}header h1{white-space:nowrap;text-overflow:ellipsi
 .viewer[open]{display:flex;flex-direction:column}.viewer[open] .viewer-body{flex:1;min-height:0;height:auto}.viewer-header,.viewer-footer{flex-shrink:0}.viewer-header{flex-wrap:wrap}#textEncoding{max-width:155px;font-size:13px}
 @media(max-width:760px){#textEncoding{order:4;width:100%;max-width:none}.viewer-header small{font-size:11px}#moveDialog .navigation{flex-wrap:wrap}#movePath{min-width:120px}}
 body.viewer-open{overflow:hidden}
-.tabs-row{position:sticky;top:0;z-index:5;display:flex;align-items:stretch;gap:8px;height:58px;padding:6px 0;background:#f3f6f8;border-bottom:1px solid var(--line);margin-bottom:12px}.file-tabs{display:flex;flex:1;min-width:0;gap:6px;overflow-x:auto;scrollbar-width:thin}.browser-tab{display:flex;align-items:center;flex:0 0 auto;min-width:125px;max-width:230px;border:1px solid var(--line);border-radius:9px 9px 3px 3px;background:#eaf0ee}.browser-tab.active{background:white;border-color:#72b79b;border-bottom:3px solid var(--accent)}.tab-label{flex:1;min-width:0;padding:9px 12px;border:0;background:transparent;font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}.tab-close{min-height:32px;width:32px;padding:4px;border:0;background:transparent;font-size:19px;margin-right:4px}.tab-close:hover{background:#dce9e3}.tabs-row #newTab{flex-shrink:0;width:44px;padding:6px;font-size:22px}
+.tabs-row{position:sticky;top:0;z-index:5;display:flex;align-items:stretch;gap:8px;height:58px;padding:6px 0;background:#f3f6f8;border-bottom:1px solid var(--line);margin-bottom:12px}.file-tabs-window{display:flex;flex:1;min-width:0}
+.file-tabs{display:flex;flex:1;min-width:0;gap:6px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.file-tabs::-webkit-scrollbar{display:none}.browser-tab{display:flex;align-items:center;flex:0 0 auto;min-width:125px;max-width:230px;border:1px solid var(--line);border-radius:9px 9px 3px 3px;background:#eaf0ee}.browser-tab.active{background:white;border-color:#72b79b;border-bottom:3px solid var(--accent)}.tab-label{flex:1;min-width:0;padding:9px 12px;border:0;background:transparent;font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}.tab-close{min-height:32px;width:32px;padding:4px;border:0;background:transparent;font-size:19px;margin-right:4px}.tab-close:hover{background:#dce9e3}.tabs-row #newTab{flex-shrink:0;width:44px;padding:6px;font-size:22px}
 @media(max-width:760px){.toolbar{top:58px}.browser-tab{min-width:120px;max-width:185px}.tab-label{padding:9px 10px}.tab-close{min-height:42px;width:36px}#back{display:block}.nav-buttons button{padding:9px 9px}}
 @media(max-width:480px){section.navigation{flex-wrap:wrap}.nav-buttons{flex:1}section.navigation>.address{order:3;flex:0 0 100%}section.navigation>#go{order:2}}
 
@@ -98,4 +100,20 @@ body.viewer-open{overflow:hidden}
 .context-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:10px 14px;min-height:42px;border-radius:6px}
 .context-menu button:hover,.context-menu button:focus-visible{background:#e8f3ef;outline:2px solid #55a786;outline-offset:-2px}
 .context-menu button:disabled{opacity:.4;outline:none;cursor:default}
+#entries .entry.entry-renaming{z-index:5;overflow:visible}
+#entries .entry-renaming .entry-title{visibility:hidden}
+#entries .entry-rename-box{position:absolute;z-index:4;transform:translateY(-50%);text-align:left}
+#entries #inlineRenameInput{
+  display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;margin:0;
+  border:1px solid var(--ui-focus);border-radius:4px;padding:2px 5px;
+  color:var(--ui-text);background:var(--ui-surface);line-height:1.35;
+  font-family:inherit;user-select:text;outline:none;box-shadow:0 0 0 1px var(--ui-focus)
+}
+#entries #inlineRenameInput[aria-invalid]{border-color:var(--ui-danger,#b43a36);box-shadow:none}
+#inlineRenameError:not(:empty){
+  position:absolute;top:calc(100% + 3px);left:0;box-sizing:border-box;
+  width:max-content;max-width:min(100%,32em);padding:4px 7px;line-height:1.4;
+  color:var(--ui-danger,#b43a36);background:var(--ui-surface);
+  border:1px solid currentColor;border-radius:4px;white-space:normal;overflow-wrap:anywhere
+}
 @media(max-width:760px){.sidebar-collapsed #sidebar{visibility:visible}.nav-open.sidebar-collapsed #sidebar{transform:translateX(0)}.toolbar{position:static;top:auto}#toggleNav{display:none}.sticky-navigation .navigation{flex-wrap:wrap}.back-top{right:14px;bottom:18px}.pagination{width:100%;justify-content:center}.pagination label{width:100%;justify-content:center}}
