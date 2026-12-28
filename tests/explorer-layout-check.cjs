@@ -5,22 +5,24 @@ async function ready(t,dir='E:\\demo'){await wait(()=>t.$('entries').children.le
 (async()=>{
  const t=setup(true,{extraEntries});await ready(t);
  const more=t.$('moreActions'),layout=t.$('layoutOptions');
+ Object.defineProperty(t.d.querySelector('.explorer-command-bar'),'clientWidth',{value:480});
+ t.w.dispatchEvent(new t.w.Event('resize'));
  assert(t.$('noticeToast').hidden,'ordinary browsing hints do not occupy a message row');more.querySelector('summary').click();t.$('browserHelp').click();assert(!t.$('noticeToast').hidden,'help is shown on demand');assert.match(t.$('notice').textContent,/双击打开/);t.$('dismissNotice').click();assert(t.$('noticeToast').hidden,'messages can be dismissed');
  assert.equal(more.contains(t.$('uploadFolder')),true,'folder upload remains reachable in More');
  assert.equal(t.$('newFolder').textContent,'新建文件夹');
  assert.equal(t.$('upload').textContent,'上传文件');
  const pickedInputs=[];
  for(const id of ['uploadInput','uploadFolderInput'])t.$(id).click=()=>pickedInputs.push(id);
- t.$('upload').click();more.querySelector('summary').click();t.$('uploadFolder').click();
+ more.querySelector('summary').click();t.$('upload').click();more.querySelector('summary').click();t.$('uploadFolder').click();
  assert.deepEqual(pickedInputs,['uploadInput','uploadFolderInput']);
  assert(t.$('uploadFolderInput').hasAttribute('webkitdirectory'));
  assert(layout.contains(t.$('nativePlayer')),'player settings stay reachable in Layout');
- const layoutIcon=t.$('view').querySelector('svg');
+ const layoutIcon=t.$('view').querySelector('svg:not(.current-layout-icon)');
  assert.equal(layoutIcon.dataset.icon,'forward','layout menu uses a single disclosure icon');
- assert.equal(t.$('view').childElementCount,1);
+ assert.equal(t.$('view').querySelectorAll('.current-layout-icon').length,1,'folded layout menu includes the current view');
  assert(more.contains(t.$('openSelected')),'selected files can be opened from More');
  assert(!t.$('search').closest('.toolbar'),'search uses the address row');
- more.querySelector('summary').click();assert(more.open);t.$('newFolder').dispatchEvent(new t.w.Event('pointerdown',{bubbles:true}));assert(!more.open,'outside press dismisses More');
+ more.querySelector('summary').click();assert(more.open);t.$('up').dispatchEvent(new t.w.Event('pointerdown',{bubbles:true}));assert(!more.open,'outside press dismisses More');
  more.querySelector('summary').click();t.$('view').click();await wait(()=>layout.open&&!more.open,'only one toolbar menu opens');
  layout.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert(!layout.open);assert.equal(t.d.activeElement,t.$('view'),'Escape restores menu trigger focus');
  t.d.querySelectorAll('.entry-open')[1].click();more.querySelector('summary').click();t.$('copy').click();assert(!more.open,'activating an action closes the menu');assert(!t.$('clipboardStatus').hidden,'copy from More retains clipboard feedback');assert(!t.$('paste').disabled,'paste stays directly available');

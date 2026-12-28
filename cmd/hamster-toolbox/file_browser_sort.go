@@ -12,7 +12,7 @@ import (
 
 func validBrowserSort(key string) bool {
 	switch key {
-	case "name", "modified", "type", "size", "created", "extension", "attributes", "image-size":
+	case "name", "modified", "type", "size", "created", "extension", "attributes", "image-size", "count", "total-count":
 		return true
 	}
 	return false
@@ -34,7 +34,7 @@ func browserListOptions(key, order string, size int) (string, string, int, error
 	}
 	if order == "" {
 		order = "asc"
-		if key == "modified" || key == "created" || key == "size" || key == "image-size" {
+		if key == "modified" || key == "created" || key == "size" || key == "image-size" || key == "count" || key == "total-count" {
 			order = "desc"
 		}
 	}
@@ -54,23 +54,26 @@ func sortBrowserEntries(items []browserEntry, key, order string) {
 }
 
 func sortBrowserEntriesWithFolders(items []browserEntry, key, order, folders string) {
-	nameLess := toolbox.NewBrowserNameLess(len(items))
-	sort.Slice(items, func(i, j int) bool {
-		a, b := items[i], items[j]
+	less := browserEntryLess(key, order, folders, toolbox.NewBrowserNameLess(len(items)))
+	sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
+}
+
+func browserEntryLess(key, order, folders string, nameLess func(string, string) bool) func(browserEntry, browserEntry) bool {
+	return func(a, b browserEntry) bool {
 		if a.Dir != b.Dir && folders != "mixed" {
 			if folders == "first" && order == "desc" {
 				return b.Dir
 			}
 			return a.Dir
 		}
-		if key == "size" {
-			_, knownA := browserSortSize(a)
-			_, knownB := browserSortSize(b)
+		if key == "size" || key == "total-count" {
+			_, knownA := browserSortMeasure(a, key)
+			_, knownB := browserSortMeasure(b, key)
 			if knownA != knownB {
 				return knownA
 			}
 		}
-		if key == "created" || key == "image-size" {
+		if key == "created" || key == "image-size" || key == "count" {
 			if (a.SortMetadata == nil) != (b.SortMetadata == nil) {
 				return a.SortMetadata != nil
 			}
@@ -91,7 +94,7 @@ func sortBrowserEntriesWithFolders(items []browserEntry, key, order, folders str
 			return compare > 0
 		}
 		return compare < 0
-	})
+	}
 }
 
 func (item *browserEntry) sortName(key string) string {
@@ -105,9 +108,9 @@ func (item *browserEntry) sortName(key string) string {
 
 func compareBrowserSortMetadata(a, b browserEntry, key string) int {
 	switch key {
-	case "size":
-		x, _ := browserSortSize(a)
-		y, _ := browserSortSize(b)
+	case "size", "total-count":
+		x, _ := browserSortMeasure(a, key)
+		y, _ := browserSortMeasure(b, key)
 		return cmp.Compare(x, y)
 	case "modified":
 		return a.Modified.Compare(b.Modified)
@@ -123,7 +126,7 @@ func compareBrowserSortMetadata(a, b browserEntry, key string) int {
 		}
 	case "extension":
 		return strings.Compare(browserSortExtension(a), browserSortExtension(b))
-	case "created", "attributes", "image-size":
+	case "created", "attributes", "image-size", "count":
 		if a.SortMetadata == nil || b.SortMetadata == nil {
 			return 0
 		}
@@ -133,6 +136,8 @@ func compareBrowserSortMetadata(a, b browserEntry, key string) int {
 			return left.Created.Compare(*right.Created)
 		case "attributes":
 			return cmp.Compare(left.Attributes, right.Attributes)
+		case "count":
+			return cmp.Compare(left.Count.Files, right.Count.Files)
 		case "image-size":
 			areaA, areaB := int64(left.Width)*int64(left.Height), int64(right.Width)*int64(right.Height)
 			return cmp.Or(cmp.Compare(areaA, areaB), cmp.Compare(left.Width, right.Width))
@@ -150,6 +155,16 @@ func browserSortExtension(item browserEntry) string {
 		return ""
 	}
 	return strings.ToLower(ext)
+}
+
+func browserSortMeasure(item browserEntry, key string) (int64, bool) {
+	if key == "total-count" {
+		if stat := item.FolderSize; item.Dir && stat != nil && stat.Complete && stat.Skipped == 0 {
+			return stat.Files, true
+		}
+		return 0, false
+	}
+	return browserSortSize(item)
 }
 
 func browserSortSize(item browserEntry) (int64, bool) {

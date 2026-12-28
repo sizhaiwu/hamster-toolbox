@@ -156,6 +156,21 @@ async function checkIndependentMoves(){
   assert.equal(detail.choose('未完成目录中'),children.join('\n'));
   assert.equal(detail.choose('已移动的目录'),items.slice(1).map(i=>i.Path).join('\n'));
   assert(!detail.retry,'never re-copy published children');detail.box.close();
+  reply=(_,n)=>({Backup:'D:/backup/.toolbox-replaced-'+n,History:'ok'+n});
+  await qa.transferResources(items,dest,'move');
+  assert.match($('notice').textContent,/已备份到 17 个位置/);
+  assert(!$('notice').textContent.includes('.toolbox-'));
+  $('noticeDetails').click();
+  const completed=d.querySelector('.transfer-details');
+  assert.equal(completed.querySelector('textarea').value.split('\n').length,17);
+  completed.close();
+  detail=inspect();assert(detail.field.value.includes('访问被拒绝'));detail.box.close();
+  requests.length=0;
+  reply=()=>({Error:'space',SpaceRequired:1073741824,SpaceFree:0,CanRetry:true});
+  await qa.transferResources(items.slice(0,3),dest,'move');
+  assert.equal(requests.length,1);
+  assert.match($('notice').textContent,/目标空间不足.*1.00 GiB.*0 B/);
+  detail=inspect();assert.equal(detail.choose('可重试'),items.slice(0,3).map(i=>i.Path).join('\n'));detail.box.close();
   // A blocked atomic rename can be retried, but never a partial publication.
   const busy={Error:'in use',FailedPhase:'rename',FailureKind:'busy',CanContinue:true,CanRetry:true};
   requests.length=0;

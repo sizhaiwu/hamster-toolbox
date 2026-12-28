@@ -18,6 +18,9 @@ async function render(page,accent){
   $('searchRecursive').setAttribute('checked','');
   $('entries').querySelector('.entry-open').click();
   $('selectMode').click();
+  $('directorySearch').hidden=false;
+  Object.defineProperty(d.querySelector('.explorer-command-bar'),'clientWidth',{value:1100});
+  w.dispatchEvent(new w.Event('resize'));
   assert.deepEqual(errors,[]);
   const styles=[...d.querySelectorAll('link[rel=stylesheet]')].map(link=>link.getAttribute('href').split('/').pop());
   styles.push('ui-presentation.css');
@@ -70,7 +73,7 @@ async function check(page,theme,accent){
   await page.locator(selector).hover();
   same((await colors(page,selector)).bg,selectedHover,selector+' keeps the selected state on hover');
  }
- for(const selector of ['#favorites .location-button:not(.active)','#roots .computer-drive','#newFolder','#moreActions>summary']){
+ for(const selector of ['#favorites .location-button:not(.active)','#roots .computer-drive','#copy','#moreActions>summary']){
   await page.locator(selector).hover();
   same((await colors(page,selector)).bg,hover,selector+' uses the hover tint');
  }

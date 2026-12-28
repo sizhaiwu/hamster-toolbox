@@ -63,11 +63,13 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 	needle := strings.ToLower(search)
 	ctx := r.Context()
 	program := ""
-	if metadata == "image-size" {
+	if metadata == "image-size" || metadata == "count" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		program = b.imageThumbnailProgram()
+		if metadata == "image-size" {
+			program = b.imageThumbnailProgram()
+		}
 	}
 	var scan func(string, int) error
 	scan = func(dir string, depth int) error {
@@ -158,7 +160,15 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 				if ordinary {
 					entry.listed = st
 				}
-				if metadata != "" {
+				if metadata == "count" && st.IsDir() {
+					if sub, e := toolbox.BrowseOpen(child); e == nil {
+						count := readBrowserCount(ctx, sub, scope, req, false)
+						sub.Close()
+						if count != nil {
+							entry.SortMetadata = &browserSortMetadata{Count: count}
+						}
+					}
+				} else if metadata != "" {
 					entry.SortMetadata = b.listingSortMetadata(ctx, metadata, child, kind, program, st)
 				}
 				items = append(items, entry)
@@ -173,6 +183,9 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 		return nil
 	}
 	err = scan(path, 0)
+	if metadata == "count" && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if metadata == "image-size" && errors.Is(ctx.Err(), context.DeadlineExceeded) && r.Context().Err() == nil {
 		return nil, errors.New("读取图像尺寸超时，请缩小搜索范围或进入更小的目录后重试")
 	}
@@ -233,6 +246,7 @@ func (b *fileBrowser) invalidateListingWrites(paths []string, subtrees bool) {
 	defer b.listingMu.Unlock()
 	// Directory timestamps can remain unchanged after rapid mutations.
 	// Prevent a pre-write listing or size scan from repopulating the cache.
+	b.search.invalidate(paths)
 	b.listingEpoch++
 	b.listings = nil
 	if len(physical) == 0 {

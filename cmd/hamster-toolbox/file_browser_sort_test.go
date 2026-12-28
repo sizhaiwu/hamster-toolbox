@@ -191,6 +191,101 @@ func TestBrowserImageSortBeforePagination(t *testing.T) {
 	}
 }
 
+func TestBrowserDirectFileCount(t *testing.T) {
+	root := t.TempDir()
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	for i := 0; i < 51; i++ {
+		if err := os.Mkdir(filepath.Join(root, fmt.Sprint(i)), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	album := filepath.Join(root, "50")
+	if err := os.Mkdir(filepath.Join(album, "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "nested/g", ".hidden", ".toolbox-temp"} {
+		if err := os.WriteFile(filepath.Join(album, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, order := range []string{"asc", "desc"} {
+		offset := 0
+		if order == "asc" {
+			offset = 50
+		}
+		w := explorerSettingsRequest(b, "list", map[string]any{"Path": root, "Sort": "count", "Order": order, "PageSize": 50, "Offset": offset, "HideHidden": true}, true)
+		var page struct{ Entries []browserEntry }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Entries) == 0 || page.Entries[0].Name != "50" {
+			t.Fatal(order, w.Code, w.Body.String())
+		}
+		count := page.Entries[0].SortMetadata.Count
+		if count.Files != 6 || count.Directories != 1 || len(count.Preview) != 0 {
+			t.Fatal(count)
+		}
+		if offset == 0 && page.Entries[1].SortMetadata.Count.Files != 0 {
+			t.Fatal("empty directory count")
+		}
+	}
+	for _, preview := range []bool{false, true} {
+		body := map[string]any{"Path": album, "IncludeContents": preview}
+		if !preview {
+			body["Columns"] = []string{"count", "created"}
+		}
+		w := explorerSettingsRequest(b, "properties", body, true)
+		var data struct{ Count *browserDirectoryCount }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || data.Count == nil || data.Count.Files != 7 || data.Count.Directories != 1 || (len(data.Count.Preview) == 5) != preview {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestBrowserTotalFileCount(t *testing.T) {
+	root := t.TempDir()
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	for i := 0; i < 51; i++ {
+		if err := os.Mkdir(filepath.Join(root, fmt.Sprint(i)), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "0/nested/deeper"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"regular", "0/a", "0/nested/b", "0/nested/c", "0/nested/deeper/d", "50/a", "50/b", "50/c"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		key, order string
+		offset     int
+		want       string
+	}{{"count", "desc", 0, "50"}, {"total-count", "", 0, "0"}, {"total-count", "asc", 50, "0"}} {
+		w := explorerSettingsRequest(b, "list", map[string]any{"Path": root, "Sort": tc.key, "Order": tc.order, "PageSize": 50, "Offset": tc.offset}, true)
+		var page struct{ Entries []browserEntry }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Entries) == 0 || page.Entries[0].Name != tc.want {
+			t.Fatal(tc, w.Code, w.Body.String())
+		}
+		if tc.key == "total-count" {
+			if stat := page.Entries[0].FolderSize; stat == nil || stat.Files != 4 || !stat.Complete {
+				t.Fatal(tc, stat)
+			}
+		}
+	}
+	for _, order := range []string{"asc", "desc"} {
+		partial, empty := &listingFolderSize{}, &listingFolderSize{}
+		partial.Files, partial.Skipped, empty.Complete = 20, 1, true
+		items := []browserEntry{{Name: "partial", Dir: true, FolderSize: partial}, {Name: "empty", Dir: true, FolderSize: empty}, {Name: "unknown", Dir: true}}
+		sortBrowserEntries(items, "total-count", order)
+		if items[0].Name != "empty" {
+			t.Fatal(order, items)
+		}
+	}
+	w := explorerSettingsRequest(b, "preferences", map[string]any{"sort": "total-count", "listColumns": []string{"count", "total-count"}}, true)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
 func TestBrowserPaginationAndSavedControls(t *testing.T) {
 	dir := t.TempDir()
 	for i := 1; i <= 113; i++ {

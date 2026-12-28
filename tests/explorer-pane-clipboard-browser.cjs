@@ -63,7 +63,7 @@ async function check(page,root){
     await item.click({button:menu?'right':'left'});
     if(menu)await source.locator('#contextMenu button').filter({hasText:/^复制$/}).click();
     else if(toolbar){
-      await source.locator('#moreActions > summary').click();
+      if(!await source.locator('#copy').isVisible())await source.locator('#moreActions > summary').click();
       await source.locator('#copy').click();
     }else await page.keyboard.press(cut?'Control+x':'Control+c');
     await activate();
@@ -123,6 +123,7 @@ async function check(page,root){
   },{toolbar:true});
   // Dispatch a cancelable event without reading or modifying the system clipboard.
   const count=requests.length;
+  await right.locator('#openSearch').click();
   const search=right.locator('#search');
   await search.click();
   assert(await search.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{

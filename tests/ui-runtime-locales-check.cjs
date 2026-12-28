@@ -1429,7 +1429,8 @@ test('Explorer properties and editor dock localize labels in place and keep user
     assert(!$('nameDialog').open);
     $('inlineRenameInput').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     await w.eval('showResourceProperties()');
-    assert.match($('propertiesList').textContent,/Name隐藏TypeFolderLocation/);
+    assert.equal($('propertiesName').textContent,'隐藏');
+    assert.match($('propertiesList').textContent,/TypeFolderLocation/);
     assert.match($('propertiesList').textContent,/Not calculatedCalculate/);
     assert.match($('propertiesList').textContent,/Date accessed/);
     assert($('propertiesList').textContent.includes(path));

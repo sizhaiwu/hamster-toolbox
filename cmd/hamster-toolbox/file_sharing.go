@@ -65,6 +65,7 @@ type loginWindow struct {
 	Count int
 }
 type fileBrowser struct {
+	search                           searchIndex
 	binMedia                         map[string]string // guarded by listingMu
 	workspace                        *remoteWorkspace
 	workspaceMFASetup                *workspaceMFASetup

@@ -368,8 +368,10 @@ func TestNativeMediaRealPlayer(t *testing.T) {
 		defer second.mu.Unlock()
 		return second.view.Connected && second.view.Time >= 4 && second.view.Speed == 1.5 && second.view.Volume == 35
 	})
-	_ = second.send([]any{"quit"})
-	wait("second player exit", func() bool { return len(m.mediaSessions()) == 0 })
+	if err := second.send([]any{"keypress", "Ctrl+w"}); err != nil {
+		t.Fatal(err)
+	}
+	wait("Ctrl+W closes the second player", func() bool { return len(m.mediaSessions()) == 0 })
 	if e = m.cleanMediaHistory(true); e != nil {
 		t.Fatal(e)
 	}

@@ -136,3 +136,37 @@
 [data-ui-theme=dark] :is(#roots .active,#statusBadge,#dockerNav button[aria-pressed=true]){
   background-color:var(--ui-accent-soft);color:var(--ui-link);
 }
+
+/* Use native scrolling and keep the grab area wider than the painted thumb.
+   Dark preview and log panels keep their own contrast in a light workspace. */
+/* Touch WebKit turns its overlay scrollbars into reserved gutters when
+   ::-webkit-scrollbar is styled, shrinking fixed drawers and backdrops. */
+@media (forced-colors:none) and (pointer:fine){
+  :root{--scroll-ink:var(--ui-muted,#75838e)}
+  .terminal-panel,.viewer,.file-editor{--scroll-ink:#a5bbce}
+  @supports selector(::-webkit-scrollbar){
+    /* A non-auto standard value overrides Chromium's scrollbar parts. */
+    :is(#generalSettingsDialog .general-settings-tabs,.general-settings-content,
+        .sharing-settings-body,.history-list,.history-items,.properties-body,
+        .find-dialog,.find-float,.conflict-list,#detailsPane,#sidebar .sidebar-locations,
+        .viewer-thumbnails,.viewer-queue-items,.file-editor-tabs,.crumbs){
+      scrollbar-width:auto;scrollbar-color:auto;
+    }
+    /* A body scrollbar can override the viewport width of a split Explorer. */
+    :where(html,body *)::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+    ::-webkit-scrollbar-button{display:none;width:0;height:0}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+    ::-webkit-scrollbar-thumb{
+      min-width:28px;min-height:28px;border-radius:999px;
+      border:2px solid transparent;background-clip:padding-box;
+      background-color:color-mix(in srgb,var(--scroll-ink) 56%,transparent);
+    }
+    ::-webkit-scrollbar-thumb:hover{
+      border-width:1px;background-color:color-mix(in srgb,var(--scroll-ink) 85%,transparent);
+    }
+    ::-webkit-scrollbar-thumb:active{background-color:var(--scroll-ink)}
+  }
+  @supports not selector(::-webkit-scrollbar){
+    :where(html,body *,dialog){scrollbar-width:thin;scrollbar-color:var(--scroll-ink) transparent}
+  }
+}

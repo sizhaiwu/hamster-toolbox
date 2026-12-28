@@ -11,8 +11,12 @@ import (
 )
 
 func browserHandlePath(f *os.File) (string, error) {
-	b := make([]uint16, 32768)
+	b := make([]uint16, syscall.MAX_PATH)
 	n, _, e := finalPathProc.Call(f.Fd(), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0)
+	if n >= uintptr(len(b)) && n <= 32768 {
+		b = make([]uint16, 32768)
+		n, _, e = finalPathProc.Call(f.Fd(), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0)
+	}
 	if n == 0 {
 		return "", e
 	}

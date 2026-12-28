@@ -28,6 +28,14 @@ func validUIAccent(value string) bool {
 	return false
 }
 
+func validUIFontScale(value int) bool {
+	switch value {
+	case 85, 90, 100, 110, 125:
+		return true
+	}
+	return false
+}
+
 func validUIFont(value string) bool {
 	return value == "default" || value == "sans" || value == "serif" || value == "mono"
 }
@@ -57,7 +65,7 @@ func workspacePresentationHTML(dataDir string, page []byte) []byte {
 	if !validUIFont(prefs.UIFont) {
 		prefs.UIFont = "default"
 	}
-	if prefs.FontScale != 110 && prefs.FontScale != 125 {
+	if !validUIFontScale(prefs.FontScale) {
 		prefs.FontScale = 100
 	}
 	attrs := `<html lang="zh-CN" data-ui-language="` + prefs.UILanguage + `" data-ui-theme-mode="` + prefs.UITheme +

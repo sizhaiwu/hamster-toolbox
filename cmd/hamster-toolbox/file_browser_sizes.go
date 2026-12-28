@@ -103,21 +103,30 @@ func (b *fileBrowser) cacheFolderSizes(path string, samples map[string]toolbox.D
 
 // Sorting precedes pagination. Share one bounded pass across all siblings;
 // large folders continue through the visible-row queue after the list opens.
-func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntry, force, explicit bool) {
+func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntry, force bool, req browserListRequest) {
 	b.listingMu.Lock()
 	epoch := b.listingEpoch
 	b.listingMu.Unlock()
-	limit := 650 * time.Millisecond
-	if explicit {
+	const quickBudget = 650 * time.Millisecond
+	limit := quickBudget
+	paged := !req.ShowAll && len(items) > req.PageSize
+	prioritize := req.Sort == "total-count" && req.MeasureFolders
+	automatic := paged && req.Sort == "size" && !req.MeasureFolders
+	if automatic {
+		// Off-page siblings can change page one. Allow extra time for many
+		// small walks, but keep automatic navigation bounded on slow disks.
+		limit = 2 * time.Second
+	} else if prioritize || paged {
 		limit = 15 * time.Second
 	}
 	budget, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	scan, finish := b.startSizeScan(budget, true)
+	scan, finish := b.startSizeScan(budget, !prioritize)
 	if finish != nil {
 		defer finish()
 	}
 	// Give small siblings a chance even when the first entry is a large tree.
+	started := time.Now()
 	var deferred []*browserEntry
 	measure := func(item *browserEntry, ref *toolbox.BrowserItemRef, walk context.Context) {
 		start := time.Now()
@@ -130,6 +139,9 @@ func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntr
 	for i := range items {
 		if ctx.Err() != nil {
 			return
+		}
+		if automatic && len(deferred) >= 3 && time.Since(started) >= quickBudget {
+			cancel()
 		}
 		item := &items[i]
 		if !item.Dir {

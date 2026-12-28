@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -19,10 +20,15 @@ var directoryWatchSlots = make(chan struct{}, 32)
 
 type directoryWatchResponse struct {
 	Changed     bool
+	Dirty       uint64 `json:"Dirty,omitempty"`
 	Unavailable bool
 }
 
+// Below JS's exact integer limit. The client resolves positions against
+// the original request, never paths supplied by a filesystem event.
 const maxWatchedFolders = 48
+
+var startFolderWatch func(context.Context, string, map[string]uint64) (<-chan uint64, func())
 
 func (b *fileBrowser) watchDirectory(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
@@ -49,12 +55,22 @@ func (b *fileBrowser) watchDirectory(w http.ResponseWriter, r *http.Request, loc
 	var folders []*toolbox.BrowserItemRef
 	if local && len(req.FolderVersions) > 0 && !networkSizePath(p) {
 		for _, version := range req.FolderVersions[:min(len(req.FolderVersions), maxWatchedFolders)] {
-			if ref, err := b.propertyReference(version); err == nil && ref != nil {
-				folders = append(folders, ref)
-			}
+			ref, _ := b.propertyReference(version)
+			folders = append(folders, ref)
 		}
 	}
 	result := waitForDirectoryChange(r, p, req.Stamp, folders...)
+	if result.Dirty != 0 {
+		b.listingMu.Lock()
+		b.listingEpoch++
+		for i, ref := range folders {
+			if ref != nil && result.Dirty&(1<<i) != 0 {
+				b.forgetSizeAndParents(ref.SnapshotPath())
+				b.forgetSizeSubtree(ref.SnapshotPath())
+			}
+		}
+		b.listingMu.Unlock()
+	}
 	if r.Context().Err() == nil {
 		send(w, result)
 	}
@@ -91,38 +107,94 @@ func waitForDirectoryChange(r *http.Request, p, stamp string, folders ...*toolbo
 	if err != nil || strconv.FormatInt(info.ModTime().UnixNano(), 10) != stamp {
 		return changed
 	}
+	children := make(map[string]uint64)
+	for i, ref := range folders {
+		if ref == nil || filepath.Dir(ref.SnapshotPath()) != dir.Name() {
+			continue
+		}
+		child := ref.SnapshotPath()
+		children[strings.ToLower(filepath.Base(child))] |= 1 << i
+		if st, e := os.Lstat(child); e == nil && st.IsDir() && !st.ModTime().Equal(ref.SnapshotModified()) {
+			changed.Dirty |= 1 << i
+		}
+	}
+	if changed.Dirty != 0 {
+		return changed
+	}
+	var tree <-chan uint64
+	if len(children) > 0 && startFolderWatch != nil {
+		var stop func()
+		tree, stop = startFolderWatch(r.Context(), dir.Name(), children)
+		if stop != nil {
+			defer stop()
+		}
+	}
 	expiry := time.NewTimer(24 * time.Second)
 	defer expiry.Stop()
 	// A write inside a child folder need not notify its parent. Check only
 	// visible local children, never enumerate their contents or hold them open.
 	var checkFolders <-chan time.Time
-	if len(folders) > 0 {
+	if len(children) > 0 && tree == nil {
 		tick := time.NewTicker(2500 * time.Millisecond)
 		defer tick.Stop()
 		checkFolders = tick.C
 	}
 	var quiet, limit <-chan time.Time
 	var debounce *time.Timer
+	var result directoryWatchResponse
+	note := func() {
+		if debounce == nil {
+			debounce = time.NewTimer(160 * time.Millisecond)
+			quiet = debounce.C
+			limit = time.After(700 * time.Millisecond)
+		} else {
+			debounce.Reset(160 * time.Millisecond)
+		}
+	}
+	defer func() {
+		if debounce != nil {
+			debounce.Stop()
+		}
+	}()
 	for {
 		select {
 		case <-r.Context().Done():
 			return directoryWatchResponse{}
 		case <-expiry.C:
-			return directoryWatchResponse{Changed: debounce != nil}
+			return result
+		case bits, ok := <-tree:
+			if !ok {
+				if r.Context().Err() != nil {
+					return directoryWatchResponse{}
+				}
+				// Overflow or an unavailable recursive watch. Revalidate once and
+				// let the normal watch re-arm with the next request.
+				for _, bit := range children {
+					result.Dirty |= bit
+				}
+				result.Unavailable = true
+				return result
+			}
+			result.Dirty |= bits
+			note()
 		case <-checkFolders:
-			for _, ref := range folders {
+			for i, ref := range folders {
+				if ref == nil {
+					continue
+				}
 				child := ref.SnapshotPath()
 				if filepath.Dir(child) != dir.Name() {
 					continue
 				}
 				if st, err := os.Lstat(child); err == nil && st.IsDir() && !st.ModTime().Equal(ref.SnapshotModified()) {
+					changed.Dirty |= 1 << i
 					return changed
 				}
 			}
 		case <-quiet:
-			return changed
+			return result
 		case <-limit:
-			return changed
+			return result
 		case err, ok := <-watcher.Errors:
 			if !ok || err != fsnotify.ErrEventOverflow {
 				return unavailable
@@ -135,14 +207,11 @@ func waitForDirectoryChange(r *http.Request, p, stamp string, folders ...*toolbo
 			if strings.HasPrefix(filepath.Base(event.Name), ".toolbox-") {
 				continue
 			}
-			if debounce == nil {
-				debounce = time.NewTimer(160 * time.Millisecond)
-				defer debounce.Stop()
-				quiet = debounce.C
-				limit = time.After(850 * time.Millisecond)
-			} else {
-				debounce.Reset(160 * time.Millisecond)
+			result.Changed = true
+			if bit := children[strings.ToLower(filepath.Base(event.Name))]; bit != 0 {
+				result.Dirty |= bit
 			}
+			note()
 		}
 	}
 }

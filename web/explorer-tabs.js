@@ -1,6 +1,6 @@
 'use strict';
 
-// A workspace belongs to this browser tab, not the server or other devices.
+// Guest and transient workspaces stay within the current browser tab.
 // Store navigation only: never cache credentials, file versions or mutations.
 let fileTabs=[],activeFileTab='',future=[],navigationAbort=null,workspaceStorageOK=true,scrollRestorePending=null;
 const maxFileTabs=20,maxTabHistory=40;
@@ -40,10 +40,11 @@ function restoreMovedSelection(pending){
 }
 
 function restoreExplorerWorkspace(){return local&&window.toolboxSettings?.RestoreTabs&&!window.toolboxDesktopMedia?.standalone}
-// Detached windows have their own desktop snapshot and must not overwrite
-// the main window's saved tabs when they are closed.
-function shareExplorerWorkspace(){return restoreExplorerWorkspace()&&!window.hamsterDesktop?.workspaceWindow}
-function tabStorage(){return shareExplorerWorkspace()?localStorage:sessionStorage}
+// Keep each detached window's history private on reload. Only its navigation
+// snapshot is shared with the next detached window, never with the main one.
+function detachedExplorer(){return window.hamsterDesktop?.workspaceWindow===true}
+function tabStorage(){return restoreExplorerWorkspace()&&!detachedExplorer()?localStorage:sessionStorage}
+function savedWorkspaceKey(){return detachedExplorer()?'detachedWorkspace':'workspace'}
 function activeTab(){return fileTabs.find(tab=>tab.id===activeFileTab)}
 function workspaceKey(){return 'hamster.files.tabs.v1.'+(local?'local':'guest')}
 function forgetTabs(){if(!window.explorerPanes?.child)try{tabStorage().removeItem(workspaceKey())}catch{}fileTabs=[];activeFileTab='';closedFileTabs.length=0;pendingMovedSelection=null;window.explorerPanes?.reset()}
@@ -85,10 +86,14 @@ function persistTabs(flush=false){
     let value=JSON.stringify({version:1,active:activeFileTab,tabs:saved});
     if(value.length>1024*1024)value=JSON.stringify({version:1,active:activeFileTab,tabs:saved.map(tab=>({...tab,back:[],forward:[]}))});
     tabStorage().setItem(workspaceKey(),value);workspaceStorageOK=true;
-    if(shareExplorerWorkspace()){
-      const workspace={version:1,active:activeFileTab,tabs:saved.map(workspaceTab)};clearTimeout(serverWorkspaceTimer);
-      if(flush){fetch(endpoint('api/preferences'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify({workspace}),keepalive:true}).catch(()=>{})}
-      else serverWorkspaceTimer=setTimeout(()=>savePreferences({workspace}),300);
+    clearTimeout(serverWorkspaceTimer);
+    if(restoreExplorerWorkspace()){
+      const workspace={version:1,active:activeFileTab,tabs:saved.map(workspaceTab)};
+      const change={[savedWorkspaceKey()]:workspace};
+      if(flush){fetch(endpoint('api/preferences'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Hamster-Browser':'1'},body:JSON.stringify(change),keepalive:true}).catch(()=>{})}
+      else serverWorkspaceTimer=setTimeout(()=>savePreferences(change),300);
+      // A new window can open before the debounced write reaches the server.
+      if(detachedExplorer())localStorage.setItem(workspaceKey()+'.detached',JSON.stringify(workspace));
     }
 
   }catch{workspaceStorageOK=false}
@@ -99,7 +104,14 @@ function restoreTabs(){
   try{
     const restoreWindow=restoreExplorerWorkspace();
     const initial=restoreWindow&&window.hamsterDesktop?.initialWorkspace?.tabs;
-    const text=initial?.tabs?.length?JSON.stringify(initial):tabStorage().getItem(workspaceKey())||(shareExplorerWorkspace()&&boot.Preferences?.workspace?JSON.stringify(boot.Preferences.workspace):null);
+    const previous=restoreWindow&&boot.Preferences?.[savedWorkspaceKey()];
+    let text=initial?.tabs?.length?JSON.stringify(initial):tabStorage().getItem(workspaceKey());
+    if(!text&&restoreWindow){
+      if(detachedExplorer())text=localStorage.getItem(workspaceKey()+'.detached');
+      if(!text&&previous)text=JSON.stringify(previous);
+      // On first use, start with a copy of the main window's tabs.
+      if(!text&&detachedExplorer())text=localStorage.getItem(workspaceKey())||JSON.stringify(boot.Preferences?.workspace);
+    }
     if(text&&text.length<=1024*1024){
       const saved=JSON.parse(text);
       if(saved.version===1&&Array.isArray(saved.tabs)){
@@ -111,7 +123,7 @@ function restoreTabs(){
           if(typeof item.id==='string'&&/^[a-z0-9_-]{1,80}$/i.test(item.id)&&!ids.has(item.id))tab.id=item.id;
           ids.add(tab.id);
           if(item.bin){tab.bin=true;fileTabs.push(tab);continue}
-          const group=item.group??(initial&&shareExplorerWorkspace()?boot.Preferences?.workspace?.tabs?.find(t=>t.id===tab.id)?.group:null);
+          const group=item.group??(initial?previous?.tabs?.find(t=>t.id===tab.id)?.group:null);
           if(typeof group==='string'&&/^[a-z0-9_-]{1,80}$/i.test(group)&&fileTabs.filter(t=>t.group===group).length<4)tab.group=group;
           tab.back=Array.isArray(item.back)?item.back.filter(allowedLocation).slice(-maxTabHistory).map(restoreHistoryLocation):[];
           tab.forward=Array.isArray(item.forward)?item.forward.filter(allowedLocation).slice(-maxTabHistory).map(restoreHistoryLocation):[];
@@ -391,7 +403,7 @@ const explorerShortcutDefaults={
   ...Object.fromEntries(Array.from({length:9},(_,i)=>['tab'+(i+1),['Ctrl+'+(i+1)]])),
   search:['Ctrl+F'],location:['Ctrl+L','Alt+D'],recent:['F4'],refresh:['F5','Ctrl+R'],
   back:['Alt+ArrowLeft','Backspace'],forward:['Alt+ArrowRight'],up:['Alt+ArrowUp'],hidden:['Ctrl+H'],
-  newFolder:['Ctrl+Shift+N'],rename:['F2'],remove:['Delete'],removePermanent:['Shift+Delete'],selectAll:['Ctrl+A'],
+  newFolder:['Ctrl+Shift+N'],rename:['F2'],properties:['Alt+Enter'],remove:['Delete'],removePermanent:['Shift+Delete'],selectAll:['Ctrl+A'],
   cut:['Ctrl+X'],copy:['Ctrl+C'],paste:['Ctrl+V'],undo:['Ctrl+Z'],redo:['Ctrl+Y','Ctrl+Shift+Z']
 };
 function explorerShortcutKey(event){
@@ -429,6 +441,25 @@ const explorerShortcuts=window.explorerShortcuts={
     if(target&&target.id!==activeFileTab)return switchFileTab(target.id);
   }
 };
+// Capture before the code editor and media controls handle the key. A close
+// in a viewer must never fall through to the directory tab behind it.
+function closeExplorerContentShortcut(event){
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.shiftKey||
+     !(event.ctrlKey||event.metaKey)||event.key?.toLowerCase()!=='w')return;
+  const viewer=$('viewer'),editor=$('fileEditor');
+  const floating=document.activeElement?.closest('.floating-window');
+  if(!viewer.open&&!editor.open&&!floating)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(event.repeat||document.querySelector('dialog[open]:not(#viewer):not(#fileEditor)'))return;
+  if(editor.open){
+    if(fileEdit&&!savingEditor())closeEditorTab(fileEdit);
+  }else if(viewer.open){
+    viewer.close();
+  }else{
+    const win=floatingWindows.get(floating.id);
+    if(win)closeFloating(win);
+  }
+}
 function explorerWorkspaceShortcut(event){
   if($('app').hidden||!activeFileTab||window.toolboxDesktopMedia?.standalone||document.querySelector('dialog[open]'))return;
   const focus=document.activeElement;
@@ -463,6 +494,7 @@ let workspaceScrollTimer,workspaceEventsBound=false;
 function bindWorkspaceEvents(){
   if(workspaceEventsBound)return;workspaceEventsBound=true;
   bindTabScrolling();
+  window.addEventListener('keydown',closeExplorerContentShortcut,true);
   document.addEventListener('keydown',explorerWorkspaceShortcut);
   addEventListener('scroll',()=>{clearTimeout(workspaceScrollTimer);workspaceScrollTimer=setTimeout(()=>{if(!loading&&!mutating){rememberTab();persistTabs()}},150)},{passive:true});
   addEventListener('pagehide',()=>{rememberTab();persistTabs(true)});

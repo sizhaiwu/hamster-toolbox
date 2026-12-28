@@ -8,13 +8,13 @@
     prevTab:'切换到上一个标签页',nextTab:'切换到下一个标签页',tab9:'切换到最后一个标签页',
     search:'搜索当前目录',location:'编辑路径',recent:'最近访问的目录',refresh:'刷新当前目录',
     back:'后退',forward:'前进',up:'上一级',hidden:'显示或隐藏隐藏项目',
-    newFolder:'新建文件夹',rename:'重命名',remove:'移入回收站',removePermanent:'永久删除',selectAll:'全选当前页',cut:'剪切',
+    newFolder:'新建文件夹',rename:'重命名',properties:'属性',remove:'移入回收站',removePermanent:'永久删除',selectAll:'全选当前页',cut:'剪切',
     copy:'复制',paste:'粘贴',undo:'撤销文件操作',redo:'重做文件操作'
   };
   const sections=[
     ['标签与分栏',['newTab','closeTab','reopenTab','split','prevTab','nextTab']],
     ['目录导航',['search','location','recent','refresh','back','forward','up','hidden']],
-    ['文件操作',['newFolder','rename','remove','removePermanent','selectAll','cut','copy','paste','undo','redo']],
+    ['文件操作',['newFolder','rename','properties','remove','removePermanent','selectAll','cut','copy','paste','undo','redo']],
     ['按位置切换标签页',Array.from({length:9},(_,index)=>'tab'+(index+1))]
   ];
   const name=id=>names[id]?explorerText(names[id]):explorerText('切换到第 {number} 个标签页',{number:id.slice(3)});
@@ -25,7 +25,7 @@
   const reserved=/^(?:Alt\+F4|Ctrl\+0|Ctrl\+Shift\+[12346RF]|Ctrl\+Alt\+Delete|Alt\+ArrowDown)$|(?:^|\+)(?:F1|F11|F12)$|^Alt\+Shift\+F4$|(?:Shift|Alt)\+F5$|^Ctrl\+Alt\+.*[FR]$/;
   function validKey(key){
     return typeof key==='string'&&!reserved.test(key)&&
-      /^(?:(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z0-9]|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|Insert|Delete|Backspace|F[2-9]|F10)|Ctrl\+(?:Shift\+)?Tab|Shift\+Delete|Delete|Backspace|Insert|F[2-9]|F10)$/.test(key);
+      /^(?:(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z0-9]|Enter|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|Insert|Delete|Backspace|F[2-9]|F10)|Ctrl\+(?:Shift\+)?Tab|Shift\+Delete|Delete|Backspace|Insert|F[2-9]|F10)$/.test(key);
   }
   function decode(overrides){
     const next={...defaults},seen=new Set();
@@ -158,9 +158,9 @@
   }
   function apply(bindings){
     api.bindings=bindings;
-    for(const [id,element] of Object.entries({newTab:'newTab',newFolder:'newFolder',search:'search',location:'explorerPathEdit',
+    for(const [id,element] of Object.entries({newTab:'newTab',newFolder:'newFolder',search:'openSearch',location:'explorerPathEdit',
         refresh:'refresh',back:'back',forward:'forward',up:'up',hidden:'layoutShowHidden',selectAll:'selectAll',
-        cut:'cut',copy:'copy',paste:'paste',undo:'undoFile',redo:'redoFile',rename:'rename',remove:'remove',removePermanent:'removePermanent'})){
+        cut:'cut',copy:'copy',paste:'paste',undo:'undoFile',redo:'redoFile',rename:'rename',properties:'detailsProperties',remove:'remove',removePermanent:'removePermanent'})){
       const node=$(element);
       if(!node)continue;
       const keys=bindings[id].map(key=>key.replace('Ctrl+','Control+')).join(' ');
@@ -168,7 +168,7 @@
       if(id==='hidden'){
         const tip=node.closest('label').querySelector('kbd');
         tip.textContent=api.label(id);tip.hidden=!keys;
-      }else if(id!=='search'&&id!=='paste')api.hint(node,api.tips?.[element]||node.dataset.uiTitle||names[id],id);
+      }else if(id!=='paste')api.hint(node,api.tips?.[element]||node.dataset.uiTitle||names[id],id);
     }
     window.dispatchEvent(new Event('hamster-explorer-shortcuts'));
   }

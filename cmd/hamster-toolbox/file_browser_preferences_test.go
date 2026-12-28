@@ -212,6 +212,30 @@ func TestExplorerLayoutsPersistWithWorkspace(t *testing.T) {
 	}
 }
 
+func TestExplorerDetachedTabsIndependent(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := newFileBrowser(dir, "owner")
+	save := func(field, id, root string, expected int) {
+		t.Helper()
+		tab := explorerSavedTab{ID: id, Root: root, Path: dir, Sort: "name", Order: "asc", View: "grid"}
+		saved := explorerSavedWorkspace{Version: 1, Active: id, Tabs: []explorerSavedTab{tab}}
+		w := explorerSettingsRequest(b, "preferences", map[string]any{field: saved}, true)
+		if w.Code != expected {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	save("workspace", "main", "", 200)
+	save("detachedWorkspace", "other", "", 200)
+	save("workspace", "main-new", "", 200)
+	save("detachedWorkspace", "invalid", "guest", 400)
+	restarted, _ := newFileBrowser(dir, "new-owner")
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || p.Workspace == nil || p.DetachedTabs == nil ||
+		p.Workspace.Active != "main-new" || p.DetachedTabs.Active != "other" {
+		t.Fatal("lost separate window tabs on restart", p, err)
+	}
+}
+
 func TestExplorerRemembersLayoutsPerFolder(t *testing.T) {
 	dir := t.TempDir()
 	b, _ := newFileBrowser(dir, "owner")

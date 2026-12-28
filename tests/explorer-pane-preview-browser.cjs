@@ -121,13 +121,16 @@ async function check(page,root){
     await page.keyboard.press('ArrowRight');
     await showing(page,'Left-38.png');
     await showing(second,'Right-47.png');
-    await page.keyboard.press('Escape');
+    await page.keyboard.press(size.width===1700?'Control+w':'Escape');
     await page.locator('#viewer[open]').waitFor({state:'detached'});
     await settle();
     await restored(page,startA);
     await showing(second,'Right-47.png');
     await page.mouse.move(right.x+right.width/2,right.y+5);
-    await second.locator('#viewerClose').click();
+    if(size.width===1700){
+      await second.locator('#viewerClose').focus();
+      await page.keyboard.press('Control+w');
+    }else await second.locator('#viewerClose').click();
     await second.locator('#viewer[open]').waitFor({state:'detached'});
     await settle();
     await restored(second,startB);

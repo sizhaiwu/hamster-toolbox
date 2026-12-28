@@ -20,6 +20,11 @@ window.explorerPanes=(()=>{
  const peer={
    dirty,
    drag:()=>explorerResourceDrag,
+   pointerDrag(event,drop){
+     const target=document.elementFromPoint(event.clientX,event.clientY);
+     if(drop)void finishExplorerResourceDrag(target,event);
+     else updateExplorerResourceDrag(target,event);
+   },
    busy:()=>transferBusy(),
    locked:(...args)=>localTransferPathBusy(...args),
    touches:state=>localTransferTouchesListing(state),
@@ -54,6 +59,13 @@ window.explorerPanes=(()=>{
      const drag=record.client?.drag();
      if(drag&&drag.kind!=='touch')return drag;
    }
+ }
+ function pointerDrag(frame,event,drop){
+   const record=[...frames.values()].find(r=>r.frame===frame);
+   if(!record?.client)return false;
+   const box=frame.getBoundingClientRect(),{ctrlKey,metaKey,shiftKey}=event;
+   record.client.pointerDrag({clientX:event.clientX-box.left,clientY:event.clientY-box.top,ctrlKey,metaKey,shiftKey},drop);
+   return true;
  }
  function someOther(source,key,args){
    return clients().some(client=>client!==source&&client[key](...args));
@@ -468,7 +480,7 @@ window.explorerPanes=(()=>{
  }
  return {child,connect,restore,publish,hostAction,open:location=>host.open(location),
    focusedID,navigateSidebar,routeClipboardKey,openPrimaryPreview,pin:(folder,add)=>host.pin(folder,add),pinned:folder=>host.pinned(folder),
-   toggle,render,menu,canLeave,interceptSwitch,other,notify,reset,schedule,currentDrag,
+   toggle,render,menu,canLeave,interceptSwitch,other,notify,reset,schedule,currentDrag,pointerDrag,
    expire(){if(child)host.expire();else reset()},
    refresh(id){const record=frames.get(id);if(!record)return false;record.client?.refresh();return true}};
 })();

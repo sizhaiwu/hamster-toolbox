@@ -8,6 +8,7 @@ if(process.isMainFrame){
  contextBridge.exposeInMainWorld('hamsterDesktop',{
   initialWorkspace:bootstrap.workspace||{},
   workspaceWindow:bootstrap.workspaceWindow===true,
+  showToolbox:()=>call('show-toolbox'),
   mediaSettings:()=>ipcRenderer.invoke('hamster:media','settings'),saveMediaSettings:value=>ipcRenderer.invoke('hamster:media','settings-save',value),
   openMedia:value=>ipcRenderer.invoke('hamster:media','open',value),pinMedia:value=>ipcRenderer.invoke('hamster:media','pin',value),
   mediaReady:()=>ipcRenderer.invoke('hamster:media','ready'),

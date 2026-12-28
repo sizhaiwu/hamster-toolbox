@@ -90,6 +90,11 @@ async function checkOperations(){
   send({Phase:'verify',Done:128,Total:4096,FilesDone:3,FilesTotal:4});
   await wait(()=>$('operationInfo').textContent.includes('3 / 4 个文件'),'verified file count');
   assert.equal($('uploadBar').value,75,'verification bytes must not reset copy progress');
+  assert.match($('operationInfo').textContent,/传输中 75%/,'short checks keep the stable transfer caption');
+  const statusNode=row(name).querySelector('.operation-status');
+  await wait(()=>$('operationInfo').textContent.includes('正在校验'),'sustained check is visible even without another progress frame');
+  assert.equal(row(name).querySelector('.operation-status'),statusNode);
+  assert.match(statusNode.textContent,/正在校验/);
   await complete({History:'undo-copy'});
   assert.match(row(name).textContent,/完成|成功/);
   await click(name,'undo');
@@ -125,6 +130,44 @@ async function checkOperations(){
   assert(row(aborted),'failed transfer retains the earlier cancellation');
   $('clearOperations').click();
   await wait(()=>rows().length===0,'clear terminal records');
+
+  const folders=['图集 NO.191','图集 NO.192','图集 NO.193'].map(Name=>({
+   Name,Path:'E:\\demo\\'+Name,Version:'fixture',Dir:true
+  }));
+  stream=null;
+  const move=qa.transferResources(folders,'P:\\target','move','',{action:'move',items:folders});
+  await openPanel();
+  const copyItems=[{Name:'副本.txt',Path:'E:\\demo\\副本.txt',Version:'fixture',Size:100}];
+  const copy=qa.transferResources(copyItems,'P:\\target','copy','',{action:'copy',items:copyItems});
+  assert.match(row('副本.txt').textContent,/复制/);
+  assert(row('副本.txt').querySelector('[data-icon="copy"]'));
+  let titleNode;
+  for(const [index,folder] of folders.entries()){
+   await wait(()=>stream,'start directory '+index);
+   send({Control:'dir-'+index});
+   send({Phase:'copy',Done:50,Total:100});
+   await wait(()=>!$('pauseTransfer').hidden&&$('operationInfo').textContent.includes(index+'/3 项')&&$('operationTitle').textContent.includes(folder.Name),'current directory '+index);
+   const caption=$('operationTitle').textContent;
+   assert.match(caption,/剪切/);
+   assert($('operationIcon').querySelector('[data-icon="cut"]'));
+   assert.equal($('operationTitle').title,caption);
+   const current=rows().find(item=>item.classList.contains('operation-active'));
+   const title=current.querySelector('.operation-name');
+   assert.equal(title.textContent,caption);
+   assert.equal(title.title,caption);
+   assert.equal(current.querySelector('progress').getAttribute('aria-label'),caption);
+   if(titleNode)assert.equal(title,titleNode,'changing directories should not rebuild the row');
+   titleNode=title;
+   send({Finished:true});stream.close();stream=null;
+  }
+  await move;
+  await wait(()=>stream&&$('operationTitle').textContent.includes('副本.txt'),'queued copy starts');
+  assert.match($('operationTitle').textContent,/复制/);
+  assert($('operationIcon').querySelector('[data-icon="copy"]'));
+  send({Finished:true});stream.close();await copy;
+  await openPanel();
+  assert.match(row(folders[0].Name).textContent,/剪切.*已完成/,'history keeps the batch summary');
+  assert.match(row('副本.txt').textContent,/复制.*已完成/);
 
   const chunks=[];
   w.XMLHttpRequest=class{

@@ -84,6 +84,36 @@ test('detached Explorer keeps separate tab storage, honors tab cap and supports 
  assert(t.w.sessionStorage.getItem('hamster.files.tabs.v1.local'));
  assert.deepEqual(t.errors,[]);
 });
+test('new detached Explorers inherit once, then restore their own tabs without overwriting the main window',async ctx=>{
+ const main={version:1,active:'main',tabs:[{id:'main',root:'',path:'E:\\demo',view:'list',sort:'name',order:'asc'}]};
+ const preferencesStore={value:{version:1,view:'grid',tileSize:180,favorites:[],workspace:main}};
+ const open=(detached,restore=true,initialWorkspace=null)=>{
+   const t=setup(true,{extraScript:qa,preferencesStore,prepare(w){
+     w.toolboxSettings={RestoreTabs:restore};w.hamsterDesktop={workspaceWindow:detached,initialWorkspace};
+   }});
+   ctx.after(()=>t.w.close());return t;
+ };
+ const first=open(true);await ready(first,1,0);
+ assert.equal(first.w.qa.activeTab().path,'E:\\demo');
+ key(first,'t');await ready(first,2,1);
+ first.$('location').value='E:\\videos';first.$('go').click();
+ await wait(()=>!first.w.qa.loading&&first.w.qa.activeTab().path==='E:\\videos','second folder');
+ first.w.dispatchEvent(new first.w.Event('pagehide'));
+ await wait(()=>preferencesStore.value.detachedWorkspace?.tabs[1]?.path==='E:\\videos','detached workspace saved');
+ assert.deepEqual(preferencesStore.value.workspace,main);
+ const stored=preferencesStore.value.detachedWorkspace;
+ assert.equal(stored.active,stored.tabs[1].id);
+ assert(!('back' in stored.tabs[1]));
+ const next=open(true);await ready(next,2,1);
+ assert.equal(next.w.qa.activeTab().path,'E:\\videos');
+ const primary=open(false);await ready(primary,1,0);
+ assert.equal(primary.w.qa.activeTab().id,'main');
+ const disabled=open(true,false);await ready(disabled,1,0);
+ assert.equal(disabled.w.qa.activeTab().path,'');
+ const seeded=open(true,true,{tabs:main});await ready(seeded,1,0);
+ assert.equal(seeded.w.qa.activeTab().id,'main');
+ for(const t of [first,next,primary,disabled,seeded])assert.deepEqual(t.errors,[]);
+});
 test('background move allows browsing, preview, queueing and cancelling without stealing the active tab',async ctx=>{
  const streams=[];
  const t=setup(true,{extraScript:qa,transferHook:({body})=>({ok:true,body:new ReadableStream({start(controller){streams.push({body,controller})}})})});
@@ -102,6 +132,17 @@ test('background move allows browsing, preview, queueing and cancelling without 
  const complete=index=>{write(index,{Finished:true});streams[index].controller.close()};
  const first=transfer('first.txt');
  await wait(()=>streams.length===1,'first started');
+ const back=()=>!$('backToolbox').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+ let opened;
+ w.open=(...args)=>{opened=args};
+ assert(back());
+ assert.deepEqual(opened,['/?session=test','_blank','noopener,noreferrer']);
+ let focused=0;
+ w.hamsterDesktop={showToolbox:async()=>{focused++}};
+ assert(back());
+ assert.equal(focused,1);
+ assert(w.qa.busy);
+ delete w.hamsterDesktop;
  write(0,{Control:'abc'});await wait(()=>!$('pauseTransfer').hidden,'pause enabled');
  $('pauseTransfer').click();await wait(()=>$('notice').textContent==='传输已暂停','paused');
  assert(!$('newTab').disabled);key(t,'t');await ready(t,2,1);

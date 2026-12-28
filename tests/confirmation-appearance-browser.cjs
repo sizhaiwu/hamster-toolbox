@@ -108,6 +108,13 @@ async function verify(page,url,engine,root){
   await peer.evaluate(()=>{window.hamsterConfirm('Test',{danger:true})});
   await page.click('#openGeneralSettings');
   await page.click('#generalTabAppearance');
+  await select('FontScale','85');
+  await page.waitForFunction(()=>document.body.dataset.fontScale==='85');
+  await page.evaluate(()=>{window.hamsterConfirm('Test')});
+  const dialogScale=await page.locator('#toolboxConfirmDialog').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#toolboxConfirmDialog',{state:'detached'});
+  assert(Math.abs(dialogScale-15*.85)<.01,'Explorer confirmation follows the smaller font setting: '+dialogScale);
   for(const [id,val] of Object.entries({UIFont:'mono',UIAccent:'violet',FontScale:'110',UITheme:'dark'}))await select(id,val);
   const global={font:'Consolas',size:1.1,accent:'rgb(108, 71, 160)',dark:true};
   await peer.waitForFunction(()=>document.documentElement.dataset.uiFontScale==='110'&&document.documentElement.dataset.uiTheme==='dark');

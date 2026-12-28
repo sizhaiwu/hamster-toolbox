@@ -112,6 +112,26 @@ func TestBrowserTransferPreviewMergeHistory(t *testing.T) {
 	}
 }
 
+func TestBrowserTransferPreviewReplaceWithoutUndo(t *testing.T) {
+	for _, action := range []string{"move", "copy"} {
+		b, _ := newFileBrowser(t.TempDir(), "owner")
+		root := t.TempDir()
+		src, dst := filepath.Join(root, "a.txt"), filepath.Join(root, "b.txt")
+		previewWrite(t, src, "new")
+		previewWrite(t, dst, "original")
+		item := transferItem{Path: src, Version: shortcutTestReference(t, b, src), Target: dst}
+		plans := previewPlans(t, explorerSettingsRequest(b, "transfer-preview", map[string]any{"Action": action, "Items": []transferItem{item}}, true))
+		req := transferRequest{transferItem: item, Action: action, Conflict: "planned", Plan: plans[0].ID, Policies: []string{"replace"}}
+		res := previewFinished(t, explorerSettingsRequest(b, "transfer", req, true))
+		if res["Replaced"] != float64(1) || res["History"] != nil || res["Backup"] != "" || res["Error"] != nil || len(b.fileHistory) != 0 {
+			t.Fatal(res)
+		}
+		if data, err := os.ReadFile(dst); err != nil || string(data) != "new" {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestBrowserTransferPreviewGuards(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "owner")
 	root := t.TempDir()
@@ -277,6 +297,17 @@ func TestBrowserTransferPreviewGuest(t *testing.T) {
 	result := previewFinished(t, guest("alice", "transfer", req))
 	if result["TargetName"] != "b" || result["History"] != nil {
 		t.Fatal(result)
+	}
+	previewWrite(t, filepath.Join(src, "old.txt"), "new")
+	item.Version = shortcutTestReference(t, b, src)
+	req.transferItem = item
+	req.Plan = preview()[0].ID
+	req.Policies = []string{"replace"}
+	if w := guest("alice", "transfer", req); w.Code != 400 {
+		t.Fatal("guest disabled replacement backups", w.Body.String())
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "old.txt")); err != nil || string(data) != "keep" {
+		t.Fatal(err)
 	}
 }
 

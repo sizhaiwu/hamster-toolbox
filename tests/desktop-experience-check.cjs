@@ -21,7 +21,18 @@ async function main(){
  assert(policy.trustedPage(origin+'/files/',origin));assert(!policy.trustedPage(origin+'/files/raw?path=x.html',origin));assert(!policy.trustedPage('https://evil.example/',origin));
  assert.deepEqual(policy.displayBounds({x:9999,y:-9999,width:900,height:700},[{x:0,y:0,width:1280,height:900}]),{width:900,height:700,x:380,y:0});
  assert.deepEqual(policy.displayBounds({x:-1300,y:90,width:800,height:600},[{x:0,y:0,width:1280,height:900},{x:-1920,y:0,width:1920,height:1080}]),{width:800,height:600,x:-1300,y:90});
+ let focused;
+ options.focus=win=>{focused=win};
  const first=new Window(launch.url),second=new Window(origin+'/files/?session='+token);experience=createExperience(options);experience.attach(first);experience.attach(second);
+ await assert.rejects(call(first,'show-toolbox'));
+ first.url=launch.url+'&tool=archive';
+ await call(second,'show-toolbox');
+ assert.equal(focused,first);
+ assert.equal(opened.length,0);
+ first.url=origin+'/notes/';
+ await call(second,'show-toolbox','https://example.invalid');
+ assert.equal(opened.pop(),launch.url);
+ first.url=launch.url;
  await assert.rejects(call(first,'terminal-window','c'.repeat(48)),/无效/);
  assert.equal(await call(second,'terminal-window','c'.repeat(48)),true);
  assert.equal(opened.pop(),origin+'/servers.html?session='+token+'&terminal='+'c'.repeat(48));
@@ -49,6 +60,8 @@ async function main(){
  assert.deepEqual(savedTabs.tabs,[cleaned.tabs.tabs[0],bin]);
  assert.equal(savedTabs.active,bin.id);
  const cleanTabs=tabs=>cleanWorkspace({tabs:{tabs}}).tabs.tabs;
+ const homeTab={id:'home',root:'',path:'',group:'pair'};
+ assert.deepEqual(cleanTabs([homeTab,{...homeTab,id:'other',path:root}]).map(t=>t.group),['pair','pair']);
  assert.deepEqual(cleanTabs([bin,{...bin,id:'second'}]),[bin]);
  for(const invalid of [{root:'share'},{path:root},{search:'private'},{recursive:true},{offset:1},{scroll:3}]){
   assert.deepEqual(cleanTabs([{...bin,...invalid}]),[],'invalid bin navigation must be rejected');

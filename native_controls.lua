@@ -330,6 +330,7 @@ draw = function()
     if tick then if top_visible or bottom_visible then tick:resume() else tick:kill() end end
 end
 
+mp.add_forced_key_binding('Ctrl+w', 'hamster-close', function() command('quit') end)
 mp.add_forced_key_binding('Ctrl+1', 'hamster-loop-a', function() set_loop_point('a') end)
 mp.add_forced_key_binding('Ctrl+2', 'hamster-loop-b', function() set_loop_point('b') end)
 mp.add_forced_key_binding('Ctrl+3', 'hamster-loop-clear', function() set_loop_point('clear') end)

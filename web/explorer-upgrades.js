@@ -230,14 +230,15 @@ function saveTransferDetails(done,pending,skipped=[],backups=[],move=null){
   lastTransferDetails={done,pending,skipped,backups,move};
   $('lastTransferDetails').hidden=false;
 }
-function showTransferDetails(){
-  if(!lastTransferDetails)return;
-  const details=lastTransferDetails,{done,pending,skipped,backups,move}=details;
+function showTransferDetails(details=lastTransferDetails){
+  if(!details)return;
+  const {done=[],pending=[],skipped=[],backups,move}=details;
   $('moreActions').open=false;
   const dialog=document.createElement('dialog'),heading=document.createElement('h2');
   dialog.className='transfer-details explorer-dialog';
-  setExplorerCopy(heading,'上次中断的传输');
-  explorerCopyAttribute(dialog,'aria-label','上次中断的传输');
+  const title=details.completed?'备份位置（{count}）':'上次中断的传输';
+  setExplorerCopy(heading,title,{count:backups.length});
+  explorerCopyAttribute(dialog,'aria-label',title,{count:backups.length});
   const groups=document.createElement('div'),paths=document.createElement('textarea');
   groups.className='transfer-groups';paths.readOnly=true;paths.spellcheck=false;paths.translate=false;
   const sections=move?[
@@ -261,7 +262,7 @@ function showTransferDetails(){
     },'primary',{count:move.retry.length});
     actions.append(retry);
   }
-  for(const [label,entries,format] of sections){
+  for(const [label,entries,format] of details.completed?[]:sections){
     if(!entries.length)continue;
     const values={count:entries.length};
     const action=explorerAction(label,()=>{
@@ -279,7 +280,11 @@ function showTransferDetails(){
     const destination=document.createElement('p');
     setExplorerCopy(destination,'移动目标：{path}',{path:move.target});dialog.append(destination);
   }
-  dialog.append(groups,paths,actions);
+  if(details.completed){
+    explorerCopyAttribute(paths,'aria-label',title,{count:backups.length});
+    paths.value=backups.join('\n');
+  }else dialog.append(groups);
+  dialog.append(paths,actions);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   document.body.append(dialog);groups.firstElementChild?.click();dialog.showModal();
 }
@@ -577,6 +582,25 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
   list.setAttribute('role','list');list.tabIndex=0;
   const options=[['rename','保留两份','全部保留两份'],['overwrite','替换','全部替换'],['skip','跳过','全部跳过同名项']];
   const mounted=[];
+  const retention=element('div','conflict-retention'),keep=element('input',''),retentionLabel=element('label','');
+  keep.type='checkbox';keep.id='keepReplacedFiles';
+  const cost=element('span',''),warning=explorerMessage('不保留旧文件，本次传输无法撤销。');
+  retentionLabel.append(keep,explorerMessage('保留被替换的旧文件以便撤销'),cost);
+  retention.append(retentionLabel,warning);
+  function updateRetention(){
+   if(!local)return;
+   let count=0,size=0;
+   for(const row of rows)if(row.plan.Policies[row.position]==='overwrite'){
+    count++;size+=row.conflict.ExistingSize||0;
+   }
+   retention.hidden=!count;
+   cost.textContent='('+bytes(size)+')';
+   warning.hidden=keep.checked;
+   const label=count&&!keep.checked?'替换且不备份':'继续';
+   setExplorerCopy(proceed,label);
+   explorerCopyAttribute(proceed,'title',label);
+  }
+  keep.onchange=updateRetention;
   function refreshChoice(row){
    for(const button of row.group.children)button.setAttribute('aria-pressed',String(button.dataset.policy===row.plan.Policies[row.position]));
   }
@@ -584,6 +608,7 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
    const button=explorerAction(label,()=>{
     for(const row of rows)if(row.choices.includes(policy))row.plan.Policies[row.position]=policy;
     for(const row of mounted)refreshChoice(row);
+    updateRetention();
    });
    button.dataset.policy=policy;
    button.disabled=!rows.some(row=>row.choices.includes(policy));
@@ -612,7 +637,7 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
    const group=row.group=element('div','conflict-choices');
    group.setAttribute('role','group');group.setAttribute('aria-label',name);
    for(const [policy,label]of options){
-    const button=explorerAction(label,()=>{plan.Policies[position]=policy;refreshChoice(row)});
+    const button=explorerAction(label,()=>{plan.Policies[position]=policy;refreshChoice(row);updateRetention()});
     button.dataset.policy=policy;button.disabled=!choices.includes(policy);group.append(button);
    }
    refreshChoice(row);
@@ -632,12 +657,20 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
   });
   const hint=element('div','hint conflict-hint');
   if(rows.some(row=>row.plan.Merge))hint.append(explorerMessage('同名文件夹会合并，子文件的冲突已列出。'));
-  if(rows.some(row=>row.choices.includes('overwrite')))hint.append(explorerMessage('替换前会校验副本，原文件保存在目标旁的 .toolbox-replaced-… 目录中。'));
+  if(local)hint.append(retention);
+  else if(rows.some(row=>row.choices.includes('overwrite')))hint.append(explorerMessage('替换前会校验副本，原文件保存在目标旁的 .toolbox-replaced-… 目录中。'));
   if(rows.some(row=>row.choices.length<3))hint.append(explorerMessage('批量操作只影响支持该选项的项目。'));
   let confirmed=false;
   const cancel=()=>dialog.close();
   const actions=element('div','dialog-actions');
-  actions.append(explorerAction('取消',cancel),explorerAction('继续',()=>{confirmed=true;dialog.close()},'primary'));
+  const proceed=explorerAction('继续',()=>{
+   if(local&&!keep.checked){
+    for(const {plan,position} of rows)if(plan.Policies[position]==='overwrite')plan.Policies[position]='replace';
+   }
+   confirmed=true;dialog.close();
+  },'primary');
+  updateRetention();
+  actions.append(explorerAction('取消',cancel),proceed);
   dialog.append(heading,summary,bulk,list,hint,actions);
   dialog.addEventListener('close',()=>{
    signal.removeEventListener('abort',cancel);dialog.remove();resolve(confirmed&&!signal.aborted);
@@ -707,7 +740,12 @@ async function streamTransfer(item,target,action,requestRoot,signal,conflict='',
      // A pause between two requests can race the next control frame.
      if(pausedTransfer){pausedTransfer=false;void toggleTransferPause()}
    }
-   if(data.Finished){finished=true;result=data;return}
+   if(data.Finished){
+     if(data.SpaceRequired>0&&Number.isFinite(data.SpaceFree)){
+       data[batch?'PartialError':'Error']=explorerText('目标空间不足，需 {need}，可用 {free}，当前项目尚未开始',{need:bytes(data.SpaceRequired),free:bytes(data.SpaceFree)});
+     }
+     finished=true;result=data;return
+   }
    if(pausedTransfer||cancelRequested)return;
    explorerOperations.progress(data,batch);
    // Supersede a stale notice, never a newer result from a foreground write.
@@ -741,12 +779,13 @@ function transferResources(items,target,action,requestRoot=root,clipboard=null){
  if(mutating||!items.length)return;
  if(lastTransferDetails?.move?.retry===items)lastTransferDetails.move.retry=[];
  const snapshot=items.map(({Path,Name,Version,Dir,Size,Network})=>({Path,Name,Version,Dir,Size,Network}));
- return enqueueExplorerTransfer(clipboard?'粘贴':action==='copy'?'复制':'移动',snapshot,requestRoot,target,
+ const label=action==='copy'?'复制':clipboard?'剪切':'移动';
+ return enqueueExplorerTransfer(label,snapshot,requestRoot,target,
    task=>executeExplorerTransfer(task,snapshot,target,action,requestRoot,clipboard),clipboard);
 }
 async function executeExplorerTransfer(task,items,target,action,requestRoot,clipboard){
  const {signal}=transferController,policies=new Map(),plans=new Map(),backups=[],tokens=[];
- let index=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false;
+ let index=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false,replaced=0;
  const donePaths=[],pendingPaths=[],skippedPaths=[],skippedItems=[],movedNames=[];
  const move=action==='move'?{target,root:requestRoot,issues:[],folders:[],files:[],partial:[],waiting:[],retry:[]}:null;
  let independent,attempting=false,stopped='';
@@ -759,13 +798,14 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
    if(result.PendingPaths?.length){
      for(const file of result.PendingPaths)pendingPaths.push(file);
    }else pendingPaths.push(result.FailedPath||item.Path);
-   if(!local||cancelled||result.CanContinue!==true)return false;
+   if(!local||cancelled||(!result.CanContinue&&!result.CanRetry))return false;
    independent??=independentMoves(items,target);
    if(!independent)return false;
    if(result.CanRetry===true&&!result.History&&!result.Backup&&!result.CompletedPaths?.length)move.retry.push(item);
-   return true;
+   return result.CanContinue===true;
  }
  function rememberResult(result){
+   replaced+=result.Replaced||0;
    if(result.History)tokens.push(result.History);
    if(result.HistoryUnavailable)historyUnavailable=true;
    if(result.Backup)backups.push(result.Backup);
@@ -776,7 +816,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
   while(index<items.length){
    await waitTransferTurn(signal);
    const item=items[index];
-   explorerOperations.next(index);
+   explorerOperations.next(index,item.Name);
    if(local&&action==='copy'&&index>=batchUntil&&items.length-index>=8){
      const batch=[];
      for(const entry of items.slice(index,index+64)){
@@ -857,7 +897,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
    }
    index++;
   }
-  message='传输完成：{count} 项{skip}{backup}';values={count:index,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；原文件备份：{paths}',{paths:backups.join('；')}):''};
+  message='传输完成：{count} 项{skip}{backup}';values={count:index,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；已备份到 {count} 个位置',{count:backups.length}):''};
  }catch(e){
   stopped=e.name==='AbortError'?'已取消，已完成的副本保留。':e.message;
   if(move){
@@ -899,7 +939,18 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
   }
   const interrupted=bad;
   if(interrupted)saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups,move);
-  if(historyUnavailable||tokens.length>2048){
+  // A successful replacement must not discard an earlier retry snapshot.
+  else if(backups.length)task.backupDetails={completed:true,backups};
+  const details=interrupted||!!task.backupDetails;
+  const backupDetails=task.backupDetails;
+  if(details)$('noticeDetails').onclick=()=>showTransferDetails(backupDetails);
+  if(replaced){
+    // Never offer an undo for just the other items of this same transfer.
+    tokens.length=0;fileRedo.length=0;
+    const original=message,args=values;
+    message='{result} · 已替换 {count} 个文件，未备份';
+    values={result:()=>explorerText(original,args),count:replaced};
+  }else if(historyUnavailable||tokens.length>2048){
     const original=message,args=values;
     message='{result}。本次无法完整撤销，请核对文件。';
     values={result:()=>explorerText(original,args)};bad=true;
@@ -913,7 +964,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
     (mutating||inlineRename||$('deleteDialog').open||$('nameDialog').open||runningTransfer.keepSelection);
   if(move)rememberMovedSelection(requestRoot,target,editingHere?[]:movedNames);
   explorerOperations.finish(task,{failed:bad,cancelled:signal.aborted,done:donePaths.length,skipped,tokens,details:interrupted});
-  await refreshTransferResult(message,values,bad,interrupted);
+  await refreshTransferResult(message,values,bad,details);
  }
 }
 function pasteSelectedResources(target=path){
@@ -1092,7 +1143,7 @@ function beginExplorerResourceDrag(item,kind){
  activeExplorerDrag()?.cancel();
  closeContextMenu();stopVideoHover();
  const drag={
-  kind,root,path,tab:activeFileTab,
+  kind,root,path,tab:activeFileTab,preview:sources.includes(item)?item:sources[0],
   items:sources.map(({Path,Name,Dir,Version,Size,Network})=>({Path,Name,Dir,Version,Size,Network})),
   current:()=>explorerResourceDrag===drag&&!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path&&
     !loading&&!mutating&&!inlineRename&&writable()&&!document.querySelector('dialog[open]'),
@@ -1109,12 +1160,16 @@ function beginExplorerResourceDrag(item,kind){
 function activeExplorerDrag(){
  return explorerResourceDrag||window.explorerPanes?.currentDrag?.();
 }
+let explorerDragScroll=0;
 function clearExplorerDragVisuals(){
+ if(explorerDragScroll)cancelAnimationFrame(explorerDragScroll);
+ explorerDragScroll=0;
  explorerDropHighlight?.classList.remove('explorer-folder-drop-target','explorer-pane-drop-target');explorerDropHighlight=null;
- if(explorerDragBadge)explorerDragBadge.hidden=true;
+ if(explorerDragBadge){explorerDragBadge.hidden=true;explorerDragBadge.replaceChildren()}
 }
 function cancelExplorerResourceDrag(){
  cancelFileMarquee?.();
+ explorerResourceDrag?.stopPointer?.();
  explorerResourceDrag?.clearTarget?.();
  clearTimeout(explorerTouchPress?.timer);explorerTouchPress=null;explorerResourceDrag=null;
  clearExplorerDragVisuals();document.body.classList.remove('explorer-resource-dragging');
@@ -1146,6 +1201,40 @@ function planExplorerResourceDrop(element,event,drag=activeExplorerDrag()){
  const action=copy?'copy':event.shiftKey?'move':crossVolume?'copy':'move';
  return {items,folder,folderRoot,action,target};
 }
+function scrollDuringExplorerDrag(element,event,drag){
+ cancelAnimationFrame(explorerDragScroll);
+ const list=element?.closest('#listingScroll');
+ if(!list)return;
+ const top=Math.max(0,$('listHeadingBar').getBoundingClientRect().bottom,document.querySelector('.sticky-navigation').getBoundingClientRect().bottom);
+ const bottom=Math.min(innerHeight,document.querySelector('.explorer-footer').getBoundingClientRect().top||innerHeight);
+ const {clientX:x,clientY:y}=event;
+ const dy=y<top+28?-12:y>bottom-28?12:0;
+ if(!dy)return;
+ explorerDragScroll=requestAnimationFrame(()=>{
+  if(!drag.current()||drag.kind!=='pointer'||drag.clearTarget!==clearExplorerDragVisuals)return;
+  const previous=scrollY;
+  window.scrollBy({top:dy,behavior:'instant'});
+  if(scrollY!==previous)updateExplorerResourceDrag(document.elementFromPoint(x,y),event);
+ });
+}
+function drawExplorerDragBadge(drag){
+ const icon=document.createElement('div'),name=document.createElement('strong'),info=document.createElement('div');
+ icon.className='drag-art';info.className='drag-operation';
+ name.dir='auto';name.textContent=drag.preview.Name;
+ const image=drag.image;
+ if(image?.naturalWidth&&image.naturalHeight){
+  // Snapshot a loaded thumbnail without fetching the original.
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=88;
+  const side=Math.min(image.naturalWidth,image.naturalHeight);
+  canvas.getContext('2d').drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,88,88);
+  icon.append(canvas);
+ }else icon.append(explorerIcon(explorerIconKind(drag.preview)));
+ if(drag.items.length>1){
+  const count=document.createElement('sup');count.textContent=String(drag.items.length);icon.append(count);
+ }
+ info.append(document.createElement('span'),document.createElement('bdi'));
+ explorerDragBadge.replaceChildren(icon,name,info);
+}
 function updateExplorerResourceDrag(element,event){
  const drag=activeExplorerDrag();
  if(!drag)return null;
@@ -1153,27 +1242,31 @@ function updateExplorerResourceDrag(element,event){
   drag.clearTarget?.();drag.clearTarget=clearExplorerDragVisuals;
  }
  const plan=planExplorerResourceDrop(element,event,drag),target=plan?.target||null;
- if(explorerDropHighlight!==target){
-  clearExplorerDragVisuals();explorerDropHighlight=target;
+ const changed=explorerDropHighlight!==target;
+ if(changed){
+  explorerDropHighlight?.classList.remove('explorer-folder-drop-target','explorer-pane-drop-target');
+  explorerDropHighlight=target;
   target?.classList.add(target.hasAttribute('data-drop-folder')?'explorer-folder-drop-target':'explorer-pane-drop-target');
  }
  if(!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return plan;
+ if(drag.kind==='pointer')scrollDuringExplorerDrag(element,event,drag);
  if(!explorerDragBadge){
   explorerDragBadge=document.createElement('div');explorerDragBadge.className='explorer-drag-badge';
   explorerDragBadge.setAttribute('aria-hidden','true');explorerDragBadge.hidden=true;
-  explorerDragBadge.append(document.createElement('span'),document.createElement('bdi'));
   document.body.append(explorerDragBadge);
  }
- if(explorerDragBadge.hidden||explorerDragBadge.dataset.action!==(plan?.action||'')||explorerDragBadge.dataset.count!==String(plan?.items.length||0)){
-  const [action,destination]=explorerDragBadge.children;
+ if(changed||explorerDragBadge.hidden||explorerDragBadge.dataset.action!==(plan?.action||'')||explorerDragBadge.dataset.count!==String(plan?.items.length||0)){
+  if(explorerDragBadge.hidden)drawExplorerDragBadge(drag);
+  const [action,destination]=explorerDragBadge.lastElementChild.children;
   setExplorerCopy(action,plan?(plan.action==='copy'?'复制 {count} 项':'移动 {count} 项'):'拖到目标文件夹',{count:plan?.items.length});
   destination.textContent=plan?locationDetails({root:plan.folderRoot,path:plan.folder}).name:'';
   explorerDragBadge.dataset.action=plan?.action||'';
   explorerDragBadge.dataset.count=String(plan?.items.length||0);
   explorerDragBadge.hidden=false;
  }
- explorerDragBadge.style.left=Math.max(0,Math.min(event.clientX+14,innerWidth-explorerDragBadge.offsetWidth-6))+'px';
- explorerDragBadge.style.top=Math.max(0,Math.min(event.clientY+18,innerHeight-explorerDragBadge.offsetHeight-6))+'px';
+ const place=(point,size,limit)=>Math.max(4,point+size+20<limit?point+14:point-size-14)+'px';
+ explorerDragBadge.style.left=place(event.clientX,explorerDragBadge.offsetWidth,innerWidth);
+ explorerDragBadge.style.top=place(event.clientY,explorerDragBadge.offsetHeight,innerHeight);
  return plan;
 }
 async function finishExplorerResourceDrag(element,event){
@@ -1202,6 +1295,50 @@ async function finishExplorerResourceDrag(element,event){
   if(across&&plan.action==='move')drag.recheck();
  }catch(error){say(error.message,true)}finally{drag.cancel()}
 }
+// Electron includes the first absolute path in its OS drag image. Keep the
+// pointer inside the desktop window until a native drag is actually needed.
+function trackExplorerDesktopDrag(entries,id,drag,startNative){
+ if(id==null||!entries.setPointerCapture)return false;
+ try{entries.setPointerCapture(id)}catch{return false}
+ if(!entries.hasPointerCapture(id))return false;
+ drag.kind='pointer';
+ let last;
+ const controller=new AbortController(),options={signal:controller.signal};
+ drag.stopPointer=()=>{
+  controller.abort();
+  if(entries.hasPointerCapture(id))entries.releasePointerCapture(id);
+  drag.stopPointer=null;
+ };
+ const route=(event,drop)=>{
+  last=event;
+  if(!drag.current()){drag.cancel();return}
+  const {clientX:x,clientY:y}=event;
+  if(x<0||y<0||x>=innerWidth||y>=innerHeight){
+   if(drop){drag.cancel();return}
+   drag.stopPointer();drag.clearTarget?.();drag.kind='native';startNative();return;
+  }
+  const target=document.elementFromPoint(x,y);
+  if(target?.matches('iframe.explorer-pane')&&window.explorerPanes?.pointerDrag(target,event,drop))return;
+  if(drop)void finishExplorerResourceDrag(target,event);
+  else updateExplorerResourceDrag(target,event);
+ };
+ for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{
+  if(last&&!e.repeat&&['Control','Meta','Shift'].includes(e.key)){
+   const {clientX,clientY}=last,{ctrlKey,shiftKey,metaKey}=e;
+   route({clientX,clientY,ctrlKey,shiftKey,metaKey},false);
+  }
+ },options);
+ entries.addEventListener('pointermove',e=>{
+  if(e.pointerId===id){if(e.buttons&1)route(e,false);else drag.cancel()}
+ },options);
+ entries.addEventListener('pointerup',e=>{
+  if(e.pointerId===id&&e.button===0){drag.stopPointer();route(e,true)}
+ },options);
+ for(const type of ['pointercancel','lostpointercapture'])entries.addEventListener(type,e=>{
+  if(e.pointerId===id)drag.cancel();
+ },options);
+ return true;
+}
 function initializeExplorerResourceDrag(){
  const entries=$('entries');
  entries.tabIndex=-1;
@@ -1222,21 +1359,37 @@ function initializeExplorerResourceDrag(){
  });
  const internal=event=>event.dataTransfer?.types?.includes(explorerResourceDragType);
  const native=event=>activeExplorerDrag()?.kind==='native'&&event.dataTransfer?.types?.includes('Files');
+ let mousePointer,suppressDragClick=false;
+ entries.addEventListener('pointerdown',event=>{
+  suppressDragClick=false;
+  mousePointer=event.pointerType==='mouse'&&event.button===0?event.pointerId:null;
+ });
+ // Releasing capture, including after Escape, can synthesize a click on the listing.
+ for(const type of ['click','dblclick'])entries.addEventListener(type,event=>{
+  if(suppressDragClick&&event.detail){event.preventDefault();event.stopImmediatePropagation()}
+ },true);
  entries.addEventListener('dragstart',event=>{
   const item=event.target.closest('.entry-open')?.closest('.entry')?.explorerEntry;
   const useNative=canUseNativePrograms()&&window.hamsterDesktop?.startFileDrag;
   if(!event.dataTransfer||!beginExplorerResourceDrag(item,useNative?'native':'mouse')){event.preventDefault();return}
+  const drag=explorerResourceDrag;
+  if(drag.preview===item)drag.image=event.target.closest('.entry')?.photoImage;
   if(useNative){
    event.preventDefault();
-   const drag=explorerResourceDrag;
-   window.hamsterDesktop.startFileDrag(drag.items.map(({Path,Version})=>({Path,Version}))).catch(error=>{
+   const startNative=()=>window.hamsterDesktop.startFileDrag(drag.items.map(({Path,Version})=>({Path,Version}))).catch(error=>{
     if(explorerResourceDrag===drag)say(error.message,true);
    }).finally(()=>{
     // A drop sent by Windows can arrive just after the native loop returns.
     setTimeout(()=>{if(!drag.dropping)drag.cancel()},120);
    });
+   if(trackExplorerDesktopDrag(entries,mousePointer,drag,startNative)){
+    suppressDragClick=true;updateExplorerResourceDrag(null,event);
+   }
+   else startNative();
    return;
   }
+  const blank=document.createElement('canvas');blank.width=blank.height=1;
+  event.dataTransfer.setDragImage?.(blank,0,0);
   event.dataTransfer.setData(explorerResourceDragType,'1');event.dataTransfer.effectAllowed='copyMove';
   updateExplorerResourceDrag(null,event);
  });
@@ -1319,14 +1472,14 @@ async function executeExplorerUpload(task,files,directories,folder,itemRoot){
  const uploadError=e=>/Failed to fetch|NetworkError|Load failed/i.test(e.message)?'网络中断，请重新选择相同文件续传':e.message;
  try{for(const directory of directories){
    await waitTransferTurn(signal);
+   if(!files.length)explorerOperations.next(foldersDone,directory);
    await api('upload-init',{Path:folder,RelativePath:directory,Directory:true,Size:0,Sample:''},itemRoot,signal);
    releaseTransferItem(directory);
    foldersDone++;
-   if(!files.length)explorerOperations.next(foldersDone);
  }for(const file of files){
   await waitTransferTurn(signal);
   const relative=uploadRelativeName(file);
-  explorerOperations.next(completed+failed.length);
+  explorerOperations.next(completed+failed.length,file.name);
   try{const session=await api('upload-init',{Path:folder,RelativePath:relative,Size:file.size,Modified:file.lastModified||0,Sample:await sampleUploadFile(file)},itemRoot,transferController.signal);let offset=session.Offset;if(typeof session.ID!=='string'||!Number.isInteger(offset)||offset<0||offset>file.size)throw Error('上传响应无效，请重新选择文件续传');
    explorerOperations.resumeAt(offset);
    while(offset<file.size){
@@ -1362,6 +1515,15 @@ async function executeExplorerUpload(task,files,directories,folder,itemRoot){
  }
 }
 function initializeExplorerUpgrades(){
+ $('backToolbox').onclick=event=>{
+  if(!local||!boot?.ToolboxURL||!(transferBusy()||window.explorerPanes?.other('busy')))return;
+  event.preventDefault();
+  // Leaving this document would disconnect the current stream and discard
+  // queued items. Keep beforeunload guards for actual closes and reloads.
+  if(window.hamsterDesktop?.showToolbox){
+   window.hamsterDesktop.showToolbox().catch(error=>say(error.message,true));
+  }else window.open(boot.ToolboxURL,'_blank','noopener,noreferrer');
+ };
  explorerOperations.init();
  initializeQuickExtraction();
  initializeExplorerResourceDrag();
@@ -1373,7 +1535,7 @@ function initializeExplorerUpgrades(){
  $('undoFile').onclick=()=>replayFiles(false);
  $('redoFile').onclick=()=>replayFiles(true);
  $('cancelUpload').onclick=cancelTransfer;
- $('lastTransferDetails').onclick=$('noticeDetails').onclick=showTransferDetails;
+ $('lastTransferDetails').onclick=$('noticeDetails').onclick=()=>showTransferDetails();
  $('uploadInput').onchange=()=>uploadResumableFiles([...$('uploadInput').files]);$('uploadFolder').onclick=()=>$('uploadFolderInput').click();$('uploadFolderInput').onchange=()=>uploadResumableFiles([...$('uploadFolderInput').files]);
  $('entries').addEventListener('dragover',event=>{if(writable()&&path&&!mutating)event.preventDefault()});$('entries').addEventListener('drop',async event=>{
   if(!writable()||!path||mutating)return;event.preventDefault();const originalPath=path,originalRoot=root,files=[],directories=[];

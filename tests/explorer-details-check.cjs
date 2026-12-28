@@ -13,6 +13,20 @@ async function ready(t,local){
  t.$('detailsToggle').click();
 }
 (async()=>{
+ const manual=setup(true,{
+   directorySizeHook:()=>response({Files:1234,Directories:20,Skipped:1,Size:8000,Complete:false})
+ });
+ try{
+   await ready(manual,true);
+   click(manual,0);
+   const count=()=>manual.$('detailsFileTotal');
+   assert.equal(count().querySelector('button').textContent,'计算');
+   assert(!manual.calls.some(c=>c.route==='properties-size'),'manual scan stays opt-in');
+   count().querySelector('button').click();
+   await wait(()=>count().textContent.includes('至少 1,234 个文件'),'incomplete recursive total');
+   assert.equal(count().querySelector('button').textContent,'重试');
+   click(manual,1);assert(!count(),'folder counts are cleared on file selection');
+ }finally{manual.w.close()}
  let release,firstSignal,secondSignal;
  const t=setup(true,{
   extraEntries:[{Name:'sample.mp4',Path:'E:\\demo\\sample.mp4',Kind:'video',Size:2000},{Name:'share.jpg',Path:'E:\\demo\\share.jpg',Kind:'image',Network:true,Size:1320}],

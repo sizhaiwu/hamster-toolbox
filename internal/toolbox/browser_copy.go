@@ -27,7 +27,7 @@ func BrowserCopy(ctx context.Context, source, target string, move bool, progress
 	if progress == nil {
 		progress = func(int64, int64) {}
 	}
-	err := browserCopy(ctx, source, target, move, progress, nil)
+	err := browserCopy(ctx, source, target, move, progress, nil, browserSpaceCheck(ctx))
 	if move && err != nil {
 		// Only the owner writes the report, after copy workers have joined.
 		recordCopyFailure(ctx, source, err)
@@ -60,8 +60,24 @@ func copyEntryInfo(path string, d fs.DirEntry) (fs.FileInfo, error) {
 	return d.Info()
 }
 
+type browserSpaceKey struct{}
+
+// BrowserSpaceCheck receives the bytes to write and the largest staged write.
+type BrowserSpaceCheck func(required, largest int64) error
+
+// WithBrowserSpaceCheck runs the host's capacity check after the source walk
+// and before publishing anything. Only merges can free source space per file.
+func WithBrowserSpaceCheck(ctx context.Context, check BrowserSpaceCheck) context.Context {
+	return context.WithValue(ctx, browserSpaceKey{}, check)
+}
+
+func browserSpaceCheck(ctx context.Context) BrowserSpaceCheck {
+	check, _ := ctx.Value(browserSpaceKey{}).(BrowserSpaceCheck)
+	return check
+}
+
 // A merge stages one file at a time. Keep its proof across the final rename.
-func browserCopy(ctx context.Context, source, target string, move bool, progress func(int64, int64), staged *moveProof) error {
+func browserCopy(ctx context.Context, source, target string, move bool, progress func(int64, int64), staged *moveProof, check BrowserSpaceCheck) error {
 	src, err := safePath(source)
 	if err != nil {
 		return err
@@ -119,6 +135,11 @@ func browserCopy(ctx context.Context, source, target string, move bool, progress
 	if err != nil {
 		return err
 	}
+	if check != nil {
+		if err := check(total, total); err != nil {
+			return err
+		}
+	}
 	parent, err := browserStageDir(ctx, filepath.Dir(dst), ".toolbox-copy-")
 	if err != nil {
 		return err
@@ -146,7 +167,9 @@ func browserCopy(ctx context.Context, source, target string, move bool, progress
 			return e
 		}
 		id, e := snapshotFileIdentity(path)
-		if e != nil || rel != it.rel || !sameFileIdentity(id, it.identity) || !st.ModTime().Equal(it.info.ModTime()) || st.Size() != it.info.Size() {
+		if e != nil || rel != it.rel || !sameFileIdentity(id, it.identity) ||
+			st.Mode().Type() != it.info.Mode().Type() || !st.ModTime().Equal(it.info.ModTime()) ||
+			(!st.IsDir() && st.Size() != it.info.Size()) {
 			return errors.New("源目录内容已变化")
 		}
 		return transferCheckpoint(ctx)

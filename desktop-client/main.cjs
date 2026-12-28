@@ -12,6 +12,13 @@ try{launch=policy.launchArguments(process.argv);locale.select(launch.language);i
 if(launch){
  app.setName?.(t('仓鼠工具箱'));app.setAppUserModelId?.('HamsterToolbox');
  app.enableSandbox();
+ // Avoid separate GPU tile and compositor pools for Windows file lists.
+ // Leave the hardware video decoder available.
+ if(process.platform==='win32'){
+  app.commandLine?.appendSwitch('disable-gpu-rasterization');
+  app.commandLine?.appendSwitch('disable-gpu-compositing');
+  app.commandLine?.appendSwitch('js-flags','--optimize-for-size');
+ }
  if(!app.requestSingleInstanceLock())app.quit();else{
  const originFor=contents=>scopes.get(contents)||launch.origin;
  const focus=win=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus()}};

@@ -55,6 +55,21 @@ func TestBrowserSizedThumbnails(t *testing.T) {
 			t.Fatalf("size %q returned %d", invalid, got)
 		}
 	}
+	// A cold search cover must not allocate a full-size PNG. A direct
+	// thumbnail request still works and its result can be reused by covers.
+	large := filepath.Join(dir, "large.png")
+	var original bytes.Buffer
+	if err := png.Encode(&original, image.NewGray(image.Rect(0, 0, 2100, 1050))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(large, original.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(large, "&size=96&cover=1"); w.Code != http.StatusNotFound {
+		t.Fatalf("unexpected cold cover response %d", w.Code)
+	}
+	check(large, "&size=192", 192, 96)
+	check(large, "&size=96&cover=1", 96, 48)
 	var data bytes.Buffer
 	if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 400, 800))); err != nil {
 		t.Fatal(err)

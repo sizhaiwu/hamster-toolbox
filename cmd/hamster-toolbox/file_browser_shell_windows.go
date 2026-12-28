@@ -76,6 +76,11 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 	}
 	defer shortcutUninitialize.Call()
 	switch input.Action {
+	case "properties", "permissions":
+		if len(input.Paths) != 1 {
+			return result, errShellRead
+		}
+		err = openExplorerPropertySheet(input.Paths[0], input.Action == "permissions", onInvoked)
 	case "video-cover":
 		if len(input.Paths) != 1 {
 			return result, errShellRead
@@ -98,6 +103,63 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 		err = errShellRead
 	}
 	return result, err
+}
+
+// SHObjectProperties matches the localized caption, not the English verb.
+// Follow Windows' display language independently of the toolbox language.
+func securityPageName(lang uint16) string {
+	switch lang {
+	case 0x0404, 0x0c04, 0x1404:
+		return "安全性"
+	}
+	switch lang & 0x3ff {
+	case 0x04:
+		return "安全"
+	case 0x11:
+		return "セキュリティ"
+	case 0x12:
+		return "보안"
+	case 0x07:
+		return "Sicherheit"
+	case 0x0c:
+		return "Sécurité"
+	case 0x0a:
+		return "Seguridad"
+	case 0x10:
+		return "Sicurezza"
+	case 0x16:
+		return "Segurança"
+	case 0x19:
+		return "Безопасность"
+	default:
+		return "Security"
+	}
+}
+
+func openExplorerPropertySheet(path string, security bool, onInvoked func()) error {
+	object, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return errShellRead
+	}
+	var page *uint16
+	if security {
+		lang, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
+		page, _ = windows.UTF16PtrFromString(securityPageName(uint16(lang)))
+	}
+	const shopFilePath = 2
+	show := shell32Explorer.NewProc("SHObjectProperties")
+	if show.Find() != nil {
+		return errShellRead
+	}
+	ok, _, _ := show.Call(0, shopFilePath, uintptr(unsafe.Pointer(object)), uintptr(unsafe.Pointer(page)))
+	if ok == 0 {
+		return errors.New("无法打开 Windows 属性")
+	}
+	if onInvoked != nil {
+		onInvoked()
+	}
+	pumpShellMessages(onInvoked != nil)
+	return nil
 }
 
 // Bind the selected siblings to their actual parent shell folder. Relative

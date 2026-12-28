@@ -15,7 +15,7 @@ html.explorer-embedded,html.explorer-embedded body{overscroll-behavior-y:contain
   :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-track{background:transparent}
   :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-thumb{
     background:color-mix(in srgb,var(--ui-muted,#728395) 56%,transparent);
-    border-radius:8px;min-height:28px;min-width:28px
+    border:0;border-radius:8px;min-height:28px;min-width:28px
   }
   :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar-thumb:hover{background:var(--ui-muted,#728395)}
 }
@@ -46,8 +46,14 @@ body.explorer-split.viewer-open #primaryPaneScroll{visibility:hidden}
 #fileTabs .browser-tab[data-pane-group]:not(.pane-focused) .tab-label::before{
   background:var(--ui-line);color:var(--ui-text)
 }
-#app>main.pane-focused .explorer-path-bar{
+:is(.explorer-split,.explorer-embedded) #app>main.pane-focused .explorer-path-bar{
   border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--explorer-edge)
+}
+/* Marquee selection moves focus to the listing. Only split panes need a
+   pane-level focus ring. Individual rows keep their keyboard indicators. */
+#app :is(#entries,#listingScroll):focus{outline:none}
+:is(.explorer-split,.explorer-embedded) #app>main.pane-focused #listingScroll{
+  outline:1px solid var(--ui-focus);outline-offset:-1px
 }
 /* Keep selections visible in inactive panes without suggesting keyboard focus. */
 :is(.explorer-split,.explorer-embedded) #app>main:not(.pane-focused)
@@ -108,7 +114,6 @@ body:has(.pane-separator.resizing){cursor:col-resize;user-select:none}
 .explorer-embedded #listHeader .sort-mark:empty{display:none}
 .explorer-embedded #app .explorer-footer .pagination{margin-inline: auto 0}
 .explorer-embedded #app .explorer-footer{justify-content:space-between}
-:is(.explorer-split,.explorer-embedded) #app .toolbar :is(.file-actions,.view-actions){min-height:36px}
 @media(hover:hover) and (pointer:fine){
   .explorer-embedded #app .entry:not(:hover,:focus-within) .entry-more{opacity:0}
 }

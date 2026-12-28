@@ -22,7 +22,7 @@ function showImagePreviewHint(compatible=false,neighborsFailed=false){
 // Encoded bytes only, scoped to this page/session. Never persist private media.
 const viewerImageCache=new Map(),viewerImagePending=new Map();
 let viewerImageCacheBytes=0,viewerImageSourceCleanup=null,viewerImagePrefetch=null;
-const viewerImageCacheLimit=24*1024*1024,viewerImageItemLimit=8*1024*1024;
+const viewerImageCacheLimit=16*1024*1024,viewerImageItemLimit=8*1024*1024;
 function viewerImageKey(item,itemRoot){return JSON.stringify([itemRoot,item.Path,item.Version,item.Size,item.Modified])}
 function retireViewerImage(entry){if(!entry)return;entry.retired=true;entry.decodedImage?.removeAttribute('src');entry.decodedImage=null;entry.decodedBytes=0;if(entry.url&&!entry.references){URL.revokeObjectURL(entry.url);entry.url=null}}
 function desktopViewerImageURL(entry){if(!entry.url)entry.url=URL.createObjectURL(entry.blob);return entry.url}
@@ -32,7 +32,7 @@ async function predecodeDesktopImage(key,blob,signal){
   try{
     const data=new DataView(await blob.slice(0,524288).arrayBuffer());if(data.byteLength<4||data.getUint16(0)!==0xffd8)return;
     let pixels=0;for(let p=2;p+4<data.byteLength;){if(data.getUint8(p)!==0xff){p++;continue}const marker=data.getUint8(p+1);if(marker===0xff){p++;continue}if(marker===0xda||marker===0xd9)break;if(marker===0x01||marker>=0xd0&&marker<=0xd7){p+=2;continue}const length=data.getUint16(p+2);if(length<2||p+2+length>data.byteLength)break;if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&length>=7){pixels=data.getUint16(p+5)*data.getUint16(p+7);break}p+=2+length}
-    const bytes=pixels*4,budget=48*1024*1024;if(!pixels||bytes>budget||signal.aborted||viewerImageCache.get(key)!==entry)return;
+    const bytes=pixels*4,budget=32*1024*1024;if(!pixels||bytes>budget||signal.aborted||viewerImageCache.get(key)!==entry)return;
     const decoded=[...viewerImageCache.values()].filter(e=>e.decodedImage);let total=decoded.reduce((n,e)=>n+(e.decodedBytes||0),0);
     for(const previous of decoded){if(total+bytes<=budget&&decoded.filter(e=>e.decodedImage).length<2)break;previous.decodedImage.removeAttribute('src');previous.decodedImage=null;total-=previous.decodedBytes||0;previous.decodedBytes=0}
     const img=new Image();img.decoding='async';entry.decodedImage=img;entry.decodedBytes=bytes;img.src=desktopViewerImageURL(entry);await img.decode?.();if(signal.aborted||entry.retired){img.removeAttribute('src');entry.decodedImage=null;entry.decodedBytes=0}
@@ -243,9 +243,11 @@ document.addEventListener('visibilitychange',pumpFolderPreviews);
 async function loadFolderPreview({stack,item,itemRoot},signal){
   const paths=await api('folder-previews',{Path:item.Path,Version:item.Version},itemRoot,signal);
   if(!Array.isArray(paths))return;
+  const searchCover=!!displayedSearch;
   for(const path of paths){
     if(signal.aborted||!stack.isConnected||stack.childElementCount>=2)return;
-    if(stack.firstElementChild?.getAttribute('src')===endpoint('thumb',{path},itemRoot))continue;
+    const url=endpoint('thumb',searchCover?{path,size:96,cover:1}:{path},itemRoot);
+    if(stack.firstElementChild?.getAttribute('src')===url)continue;
     // Use only small, cached thumbnails. Never fetch an original as fallback.
     const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.fetchPriority='low';
     const ok=await new Promise(resolve=>{
@@ -257,7 +259,7 @@ async function loadFolderPreview({stack,item,itemRoot},signal){
       const abort=()=>{img.removeAttribute('src');finish(false)};
       signal.addEventListener('abort',abort,{once:true});
       img.onload=()=>finish(true);img.onerror=()=>finish(false);
-      img.src=endpoint('thumb',{path},itemRoot);
+      img.src=url;
     });
     if(!ok||signal.aborted||!stack.isConnected)continue;
     stack.append(img);stack.parentElement.classList.add('has-folder-preview');
@@ -638,9 +640,9 @@ function loadMediaThumbnail(img,item,itemRoot,onFailure,size=thumbnailLevel(96))
 // Retain detached, decoded tiles only. Never retain an album through a
 // thumbnail's parent or its event handlers. Server-side bytes are cached separately.
 const photoCache=new Map(),photoFlights=new Map();
-let photoCacheBytes=0,photoWork=[];
+let photoCacheBytes=0,photoWork=[],photoTrimTimer;
 function clearPhotoCache(){
-  photoCache.clear();photoCacheBytes=0;photoAspects.clear();
+  clearTimeout(photoTrimTimer);photoCache.clear();photoCacheBytes=0;photoAspects.clear();
   for(const {card} of selectionCards)card.photoLoadedKey=null;
 }
 window.addEventListener('toolbox-thumbnail-cache-cleared',()=>{
@@ -652,6 +654,26 @@ function takePhoto(key){
   if(hit){photoCacheBytes-=hit.bytes;photoCache.delete(key)}
   return hit;
 }
+function trimPhotoCache(bytes,count){
+  while(photoCacheBytes>bytes||photoCache.size>count){
+    const entry=takePhoto(photoCache.keys().next().value);
+    if(!entry.img.isConnected)entry.img.removeAttribute('src');
+  }
+}
+// A minimized window or a hidden pane should not hold offscreen decoded
+// images indefinitely. Don't touch the displayed image or an active editor.
+let imageIdleTimer;
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(imageIdleTimer);
+  if(document.hidden)imageIdleTimer=setTimeout(()=>{
+    if(!document.hidden)return;
+    trimPhotoCache(0,0);
+    for(const [key,entry] of viewerImageCache){
+      if(entry.references)continue;
+      viewerImageCache.delete(key);viewerImageCacheBytes-=entry.blob.size;retireViewerImage(entry);
+    }
+  },15000);
+});
 function cancelPhotoThumbnail(card){
   const task=photoFlights.get(card);
   if(task){
@@ -667,7 +689,10 @@ function releasePhotoThumbnail(card){
     const bytes=img.naturalWidth*img.naturalHeight*4;
     img.remove();takePhoto(key);
     photoCache.set(key,{img,bytes});photoCacheBytes+=bytes;
-    while(photoCacheBytes>24*1024*1024||photoCache.size>256)takePhoto(photoCache.keys().next().value);
+    // Keep a return viewport during active scrolling, then shed old tiles.
+    trimPhotoCache(24*1024*1024,256);
+    clearTimeout(photoTrimTimer);
+    photoTrimTimer=setTimeout(()=>trimPhotoCache(12*1024*1024,128),10000);
   }
   card.photoLoadedKey=null;card.photoLoadedSize=0;
 }

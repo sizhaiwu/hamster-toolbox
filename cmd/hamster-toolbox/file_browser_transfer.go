@@ -114,6 +114,16 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 		ctx = toolbox.WithBrowserMoveReport(ctx, &report)
 	}
 	ctx = toolbox.WithBrowserTransferPhase(ctx, reportProgress)
+	ctx = toolbox.WithBrowserSpaceCheck(ctx, func(required, largest int64) error {
+		if required <= 0 {
+			return nil
+		}
+		parent := filepath.Dir(dst)
+		if req.Action == "move" && largest < required && transferSameVolume(src, parent) {
+			required = largest
+		}
+		return checkTransferSpace(transferDiskUsage(parent), required)
+	})
 	var result toolbox.BrowserTransferResult
 	if req.Conflict == "planned" {
 		result, err = toolbox.BrowserMergePlanned(ctx, src, dst, req.Action == "move", decisions, progress)
@@ -146,8 +156,10 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	b.invalidateDirectoryListings(changed...)
 	response := map[string]any{"Finished": true, "Copied": result.Copied, "Skipped": result.Skipped}
 	if err != nil {
-		message := err.Error()
+		message := transferFailureMessage(response, err)
 		if !local {
+			delete(response, "SpaceRequired")
+			delete(response, "SpaceFree")
 			message = "传输未完成，请检查权限、目标冲突、源文件变化或剩余空间；已发布的副本请核对"
 		}
 		if errors.Is(err, context.Canceled) {
@@ -199,10 +211,19 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 			response["PendingPaths"] = report.Pending
 			if req.Action == "move" && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
 				describeMoveFailure(response, err, report, src, dst, req.Conflict != "", reference)
+				var shortage *transferShortage
+				if errors.As(err, &shortage) && len(result.Changes) == 0 && result.Backup == "" {
+					response["CanRetry"] = true
+				}
 			}
 		}
 		response["SkippedPaths"] = report.Skipped
-		recordTransferHistory(b, r.Context(), response, req.Action == "move", result.Changes)
+		if result.Replaced != 0 {
+			// A partial undo would delete the new version without restoring the old one.
+			response["Replaced"] = result.Replaced
+		} else {
+			recordTransferHistory(b, r.Context(), response, req.Action == "move", result.Changes)
+		}
 	}
 	emit(response)
 }

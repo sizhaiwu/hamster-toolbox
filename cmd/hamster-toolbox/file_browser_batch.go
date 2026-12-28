@@ -67,6 +67,12 @@ func (b *fileBrowser) copyFileBatch(w http.ResponseWriter, r *http.Request) {
 	defer finish()
 	ctx, release := b.beginTransfer(ctx, emit)
 	defer release()
+	if err := checkTransferSpace(transferDiskUsage(req.Target), total); err != nil {
+		result := map[string]any{"Finished": true, "Copied": 0}
+		result["PartialError"] = transferFailureMessage(result, err)
+		emit(result)
+		return
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var group sync.WaitGroup
@@ -122,7 +128,7 @@ func (b *fileBrowser) copyFileBatch(w http.ResponseWriter, r *http.Request) {
 			completed = append(completed, step.Source)
 		}
 		result["CompletedPaths"] = completed
-		result["PartialError"] = err.Error()
+		result["PartialError"] = transferFailureMessage(result, err)
 		result["Cancelled"] = err == context.Canceled
 	}
 	emit(result)

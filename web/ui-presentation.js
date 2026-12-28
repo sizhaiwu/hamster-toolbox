@@ -3,7 +3,7 @@
   const root = document.documentElement;
   const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)');
   const languages = ['zh-CN','zh-TW','en','ja','ko','de','fr','es','system'];
-  const choices = {language:languages, theme:['light','dark','system'], accent:['green','blue','violet','orange','rose','slate'], font:['default','sans','serif','mono'], fontScale:[100,110,125]};
+  const choices = {language:languages, theme:['light','dark','system'], accent:['green','blue','violet','orange','rose','slate'], font:['default','sans','serif','mono'], fontScale:[85,90,100,110,125]};
   const catalog = new Map(`
 通用设置|Settings
 工作空间|Workspaces
@@ -75,6 +75,8 @@
 深色|Dark
 文字|Text
 界面字号|Text size
+小|Small
+较小|Smaller
 标准|Standard
 较大|Larger
 大|Large
@@ -290,6 +292,16 @@ mpv 原生播放器（本机）|mpv native player (local)
 修改时间|Modified
 创建时间|Created
 扩展名|Extension
+数量|Count
+文件总数（含子目录）|Total files (including subfolders)
+{count} 个文件|Files: {count}
+至少 {count} 个文件|At least {count} files
+总数量|Total files
+项目数|Items
+目录内容|Folder contents
+仅统计当前目录下的文件，不含子目录|Only files directly in this folder, excluding subfolders
+正在统计文件数量并排序…|Counting files and sorting…
+{total} 项 · {files} 个文件 · {dirs} 个文件夹|Items: {total} · Files: {files} · Folders: {dirs}
 图像尺寸|Image dimensions
 升序|Ascending
 降序|Descending

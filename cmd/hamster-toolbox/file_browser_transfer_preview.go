@@ -288,7 +288,10 @@ func (b *fileBrowser) consumeTransferPlan(r *http.Request, local bool, req trans
 	decisions := make([]toolbox.BrowserMergeDecision, len(p.conflicts))
 	for i, c := range p.conflicts {
 		policy := req.Policies[i]
-		if policy != "rename" && policy != "skip" && (policy != "overwrite" || c.Same || c.Dir != c.ExistingDir) {
+		// Only the local comparison dialog may explicitly forgo the undo
+		// backup. Existing clients and shared folders keep overwrite semantics.
+		replace := policy == "overwrite" || (local && policy == "replace")
+		if policy != "rename" && policy != "skip" && (!replace || c.Same || c.Dir || c.ExistingDir) {
 			return nil, errors.New("同名项目处理方式无效")
 		}
 		if c.Rel == "." && policy == "rename" {

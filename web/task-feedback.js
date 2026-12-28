@@ -122,10 +122,36 @@
     previousFocus = document.activeElement;
     el('taskResultDialog').showModal();
   }
+  // A toolbox that has connected to the task feed takes precedence over
+  // Explorer. The browser releases its lock even if the window crashes.
+  const presence='hamster.toolbox.task-feed.v1',checking=new Set();
+  let leaveFeed;
+  function joinFeed(){
+    if(leaveFeed||!navigator.locks?.request)return;
+    const lifetime=new Promise(resolve=>{leaveFeed=resolve});
+    navigator.locks.request(presence,{mode:'shared'},()=>lifetime).catch(()=>{});
+  }
+  window.addEventListener('pagehide',()=>{leaveFeed?.();leaveFeed=null});
+  window.addEventListener('pageshow',()=>{if(observedSnapshot&&el('nav'))joinFeed()});
   function observeOne(state) {
     if (!initialized || !state.PlanID || !['finished','cancelled','error'].includes(state.Status)) return;
     const id = state.PlanID;const entry = record(id);
     if (entry.acknowledged || currentID === id || pending.has(id)) return;
+    if(el('entries')&&navigator.locks?.query){
+      if(checking.has(id))return;
+      checking.add(id);
+      navigator.locks.query().then(({held})=>{
+        if(held.some(lock=>lock.name===presence)){
+          entry.acknowledged=true;
+          persist();
+        }else notify(state,entry);
+      },()=>notify(state,entry)).finally(()=>checking.delete(id));
+      return;
+    }
+    notify(state,entry);
+  }
+  function notify(state,entry){
+    const id=state.PlanID;
     const notice = {state, soundBlocked:false};
     if (prefs.TaskSound && !entry.sounded && !(window.hamsterDesktop&&document.hidden)) {
       entry.sounded = true;
@@ -149,6 +175,7 @@
       }
       persist();
       observedSnapshot=true;
+      if(el('nav'))joinFeed();
     }
     // Track active plans so a reload can still report a task that finishes
     // while this page is reconnecting, without replaying old results in new tabs.

@@ -105,6 +105,23 @@ type explorerShellResult struct {
 	Error  string                `json:",omitempty"`
 }
 
+// Property sheets can modify the selected item. Accept only one locally
+// verified snapshot, never a page title or shell verb supplied by the client.
+func (b *fileBrowser) propertySheetPath(req explorerShellRequest) (string, error) {
+	if len(req.Items) != 1 || req.Key != "" || req.Group != "" || req.Keys != nil || req.Confirmed {
+		return "", errors.New("操作参数无效")
+	}
+	item := req.Items[0]
+	if !filepath.IsAbs(item.Path) || networkSizePath(item.Path) {
+		return "", errors.New("请选择同一目录下的本机项目")
+	}
+	ref, err := b.propertyReference(item.Version)
+	if err != nil || ref == nil || ref.CheckReadMetadata(item.Path) != nil || !toolbox.BrowserReadableChild(item.Path) {
+		return "", historyChanged
+	}
+	return ref.SnapshotPath(), nil
+}
+
 // No registry commands, executable paths or command lines are accepted from
 // the web UI. The worker resolves a selected key against a fresh Shell menu.
 func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, local bool) {
@@ -154,6 +171,13 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 			send(w, explorerShellResult{Drives: []explorerDriveStatus{{Path: path, State: explorerDriveAvailability(path)}}})
 			return
 		}
+	case "properties", "permissions":
+		path, err := b.propertySheetPath(req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		input.Paths = []string{path}
 	case "menu", "invoke":
 		paths, err := b.shellSelectionPaths(r.Context(), req.Items)
 		if err != nil {
@@ -260,7 +284,7 @@ func runExplorerShell(ctx context.Context, input explorerShellInput) (explorerSh
 	}
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.WaitDelay = 2 * time.Second
-	if input.Action == "invoke" {
+	if input.Action == "invoke" || input.Action == "properties" || input.Action == "permissions" {
 		// The worker replies once InvokeCommand succeeds, but can keep hosting
 		// a native dialog. Don't hold the operation lock or a worker slot for
 		// as long as the user leaves that window open.

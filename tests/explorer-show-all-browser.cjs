@@ -94,6 +94,7 @@ async function check(page,root){
   assert.equal(await selected.count(),0);
   console.log('PASS disabling pagination on page 2 retrieves all 1005 files and preserves Ctrl+A after refresh');
 
+  await page.click('#openSearch');
   await page.fill('#search','item-');
   await listing(matches,names[0]);
   assert.equal(queries.at(-1).Search,'item-');

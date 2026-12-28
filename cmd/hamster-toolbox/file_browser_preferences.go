@@ -31,6 +31,7 @@ type explorerPreferences struct {
 	ShellPinHints    explorerShellPinHints   `json:"shellPinHints,omitempty"`
 	Display          map[string]string       `json:"display,omitempty"`
 	Workspace        *explorerSavedWorkspace `json:"workspace,omitempty"`
+	DetachedTabs     *explorerSavedWorkspace `json:"detachedWorkspace,omitempty"`
 	FolderLayouts    []explorerFolderLayout  `json:"folderLayouts,omitempty"`
 	RememberLayouts  *bool                   `json:"rememberLayouts,omitempty"`
 	AutoPhotoFolders bool                    `json:"autoPhotoFolders,omitempty"`
@@ -68,6 +69,7 @@ type explorerPreferenceChange struct {
 	Display          map[string]string       `json:"display"`
 	ForgetLayouts    bool                    `json:"forgetLayouts"`
 	Workspace        *explorerSavedWorkspace `json:"workspace"`
+	DetachedTabs     *explorerSavedWorkspace `json:"detachedWorkspace"`
 	FolderLayout     *explorerFolderLayout   `json:"folderLayout"`
 	RememberLayouts  *bool                   `json:"rememberLayouts"`
 	AutoPhotoFolders *bool                   `json:"autoPhotoFolders"`
@@ -229,7 +231,7 @@ type explorerLayoutSnapshot struct {
 // Store overrides only. The UI owns the command catalog and default bindings.
 // An empty array deliberately disables a command; an empty map resets all.
 var explorerActionID = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,31}$`)
-var explorerKeyChord = regexp.MustCompile(`^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F[1-9]|F1[0-2]|Arrow(Up|Down|Left|Right)|PageUp|PageDown|Tab|Home|End|Insert|Delete|Backspace)$`)
+var explorerKeyChord = regexp.MustCompile(`^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F[1-9]|F1[0-2]|Arrow(Up|Down|Left|Right)|PageUp|PageDown|Tab|Home|End|Insert|Delete|Backspace|Enter)$`)
 
 func validExplorerShortcuts(overrides map[string][]string) bool {
 	if len(overrides) > 64 {
@@ -318,7 +320,7 @@ func validExplorerListDensity(density string) bool {
 
 func validExplorerColumn(column string) bool {
 	switch column {
-	case "duration", "size", "modified", "created", "type", "extension", "attributes", "target", "image-size":
+	case "duration", "size", "modified", "created", "type", "extension", "attributes", "target", "image-size", "count", "total-count", "location":
 		return true
 	}
 	return false
@@ -421,6 +423,12 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 			return nil, err
 		}
 		p.Workspace = change.Workspace
+	}
+	if change.DetachedTabs != nil {
+		if err = validateSavedWorkspace(change.DetachedTabs); err != nil {
+			return nil, err
+		}
+		p.DetachedTabs = change.DetachedTabs
 	}
 	if layout := change.BinLayout; layout != nil {
 		if !explorerLocationsAllowed(r, true) || layout.View != "icons" && layout.View != "details" || layout.Size < 1 || layout.Size > 4 || layout.Order != "asc" && layout.Order != "desc" {

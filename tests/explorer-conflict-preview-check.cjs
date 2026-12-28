@@ -65,7 +65,13 @@ test('one preflight combines top-level and nested names and preserves per-plan c
  assert(rows()[0].querySelectorAll('.conflict-meta')[0].querySelector('.conflict-newer'));
  assert(rows()[2].querySelectorAll('.conflict-meta')[1].querySelector('.conflict-newer'));
  assert(rows().every(row=>row.querySelector('[data-policy=rename][aria-pressed=true]')),'default keeps both');
+ assert(box.querySelector('.conflict-retention').hidden);
  bulk('overwrite');
+ assert.equal(box.querySelector('.dialog-actions .primary').textContent,'替换且不备份');
+ assert(!box.querySelector('.conflict-retention').hidden);
+ assert(!box.querySelector('#keepReplacedFiles').checked);
+ box.querySelector('#keepReplacedFiles').click();
+ assert.equal(box.querySelector('.dialog-actions .primary').textContent,'继续');
  rows()[1].querySelector('[data-policy=skip]').click();
  rows()[2].querySelector('[data-policy=rename]').click();
  assert.equal(writes().length,0);
@@ -90,7 +96,7 @@ test('bulk actions never overwrite the same file or a different entry type',asyn
  assert(rows()[0].querySelector('[data-policy=rename]').disabled);
  for(const row of rows().slice(0,2))assert(row.querySelector('[data-policy=overwrite]').disabled);
  bulk('overwrite');await confirm();
- assert.deepEqual(writes().map(body=>body.Policies),[['skip'],['rename'],['overwrite']]);
+ assert.deepEqual(writes().map(body=>body.Policies),[['skip'],['rename'],['replace']]);
 });
 
 for(const policy of ['rename','overwrite','skip']){
@@ -101,7 +107,7 @@ for(const policy of ['rename','overwrite','skip']){
   assert.deepEqual(previews().map(batch=>batch.Items.length),[64,3]);
   assert(rows().length<items.length,'large dialogs initially mount only a subset');
   bulk('skip');bulk(policy);await confirm();
-  assert.deepEqual(writes().map(({Path,Plan,Policies})=>[Path,Plan,Policies]),items.map(item=>[item.Path,'plan-'+item.Version,[policy]]));
+  assert.deepEqual(writes().map(({Path,Plan,Policies})=>[Path,Plan,Policies]),items.map(item=>[item.Path,'plan-'+item.Version,[policy==='overwrite'?'replace':policy]]));
  });
 }
 

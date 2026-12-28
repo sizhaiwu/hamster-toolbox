@@ -102,14 +102,17 @@ body.viewer-open{overflow:hidden}
 .context-menu button:disabled{opacity:.4;outline:none;cursor:default}
 #entries .entry.entry-renaming{z-index:5;overflow:visible}
 #entries .entry-renaming .entry-title{visibility:hidden}
-#entries .entry-rename-box{position:absolute;z-index:4;transform:translateY(-50%);text-align:left}
-#entries #inlineRenameInput{
-  display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;margin:0;
-  border:1px solid var(--ui-focus);border-radius:4px;padding:2px 5px;
-  color:var(--ui-text);background:var(--ui-surface);line-height:1.35;
-  font-family:inherit;user-select:text;outline:none;box-shadow:0 0 0 1px var(--ui-focus)
+#entries .entry-rename-box{position:absolute;z-index:4;text-align:left}
+#entries .entry-rename-box::before{
+  content:"";position:absolute;inset:-3px 0;pointer-events:none;
+  background:var(--ui-surface);border-radius:4px;border:1px solid var(--ui-focus)
 }
-#entries #inlineRenameInput[aria-invalid]{border-color:var(--ui-danger,#b43a36);box-shadow:none}
+#entries .entry-rename-box:has([aria-invalid])::before{border-color:var(--ui-danger,#b43a36)}
+#entries #inlineRenameInput{
+  position:relative;display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;margin:0;
+  resize:none;overflow:hidden;white-space:pre;border:0;padding:0 6px;
+  color:var(--ui-text);background:transparent;user-select:text;outline:none;box-shadow:none
+}
 #inlineRenameError:not(:empty){
   position:absolute;top:calc(100% + 3px);left:0;box-sizing:border-box;
   width:max-content;max-width:min(100%,32em);padding:4px 7px;line-height:1.4;

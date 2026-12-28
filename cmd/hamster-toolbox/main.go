@@ -316,7 +316,7 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if change.FontScale != nil && *change.FontScale != 100 && *change.FontScale != 110 && *change.FontScale != 125 {
+		if change.FontScale != nil && !validUIFontScale(*change.FontScale) {
 			fail(w, fmt.Errorf("字号无效"))
 			return
 		}

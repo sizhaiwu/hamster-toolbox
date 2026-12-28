@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,7 +34,14 @@ func TestWorkspacePresentationSettings(t *testing.T) {
 		t.Fatal("unsupported theme was saved")
 	}
 	assertPage("en", "dark", "125")
-	for _, change := range []map[string]any{{"UIAccent": "arbitrary"}, {"UIFont": "arbitrary"}, {"UILanguage": "arbitrary"}} {
+	for _, scale := range []int{85, 90, 100, 110, 125} {
+		w := requestAPI(t, s, "/api/ui-settings", map[string]any{"FontScale": scale})
+		if w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		assertPage("en", "dark", strconv.Itoa(scale))
+	}
+	for _, change := range []map[string]any{{"FontScale": 0}, {"FontScale": 84}, {"FontScale": 126}, {"UIAccent": "arbitrary"}, {"UIFont": "arbitrary"}, {"UILanguage": "arbitrary"}} {
 		if w := requestAPI(t, s, "/api/ui-settings", change); w.Code == http.StatusOK {
 			t.Errorf("accepted unsupported setting: %v", change)
 		}

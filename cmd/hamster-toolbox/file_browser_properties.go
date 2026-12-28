@@ -144,8 +144,9 @@ func (b *fileBrowser) resourceDirectorySize(w http.ResponseWriter, r *http.Reque
 
 func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
-		Path, Version string
-		Columns       []string
+		Path, Version                                         string
+		Columns                                               []string
+		IncludeContents, HideHidden, HideSystem, ShowDotfiles bool
 	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -153,7 +154,7 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 		browserFail(w, local, errors.New("属性请求无效"))
 		return
 	}
-	p, _, err := b.resolve(r, local, false, req.Path)
+	p, scope, err := b.resolve(r, local, false, req.Path)
 	if err != nil {
 		browserFail(w, local, err)
 		return
@@ -192,8 +193,9 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 		name = "共享根目录"
 	}
 	kind := browserFileKind(f, st)
+	countOptions := browserListRequest{HideHidden: req.HideHidden, HideSystem: req.HideSystem, ShowDotfiles: req.ShowDotfiles}
 	if len(req.Columns) != 0 {
-		if len(req.Columns) > 3 {
+		if len(req.Columns) > 4 {
 			browserFail(w, local, errors.New("列信息请求无效"))
 			return
 		}
@@ -202,6 +204,11 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 		metadata := map[string]any{}
 		for _, column := range req.Columns {
 			switch column {
+			case "count":
+				if st.IsDir() && metadata["Count"] == nil {
+					metadata["Count"] = readBrowserCount(ctx, f, scope, countOptions, false)
+				}
+				continue
 			case "created", "attributes", "image-size":
 			default:
 				browserFail(w, local, errors.New("列信息请求无效"))
@@ -229,6 +236,22 @@ func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request,
 	}
 	result := map[string]any{"Name": name, "Path": display, "Kind": kind, "Dir": st.IsDir(), "Size": st.Size(), "Modified": st.ModTime(), "Permissions": st.Mode().String()}
 	addNativeFileProperties(f, result)
+	// The current directory and drive roots do not come from a listing row.
+	// Give them the same identity check as ordinary files before opening a sheet.
+	if req.Version == "" && st.IsDir() && explorerLocationsAllowed(r, local) && !networkSizePath(p) {
+		if snapshot, e := toolbox.CaptureBrowserItem(p); e == nil {
+			if current, e := os.Stat(snapshot.SnapshotPath()); e == nil && os.SameFile(st, current) {
+				version := randomID()
+				b.publishBrowserReferences([]pendingBrowserReference{{version, snapshot}})
+				result["NativeVersion"] = version
+			}
+		}
+	}
+	if req.IncludeContents && st.IsDir() {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		result["Count"] = readBrowserCount(ctx, f, scope, countOptions, true)
+	}
 	if st.Mode().IsRegular() {
 		switch kind {
 		case "image":

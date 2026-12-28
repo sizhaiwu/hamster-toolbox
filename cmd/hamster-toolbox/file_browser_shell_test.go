@@ -53,6 +53,34 @@ func TestShellSelectionPaths(t *testing.T) {
 	reject(items)
 }
 
+func TestPropertySheetRequiresCurrentLocalSnapshot(t *testing.T) {
+	b, err := newFileBrowser(t.TempDir(), "sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.txt")
+	previewWrite(t, path, "temporary")
+	item := explorerShellTarget{Path: path, Version: shortcutTestReference(t, b, path)}
+	req := explorerShellRequest{Action: "permissions", Items: []explorerShellTarget{item}}
+	if p, err := b.propertySheetPath(req); err != nil || p != b.references[item.Version].Ref.SnapshotPath() {
+		t.Fatal(p, err)
+	}
+	for _, bad := range []explorerShellRequest{
+		{}, {Items: []explorerShellTarget{item, item}}, {Items: []explorerShellTarget{{Path: path}}},
+		{Items: []explorerShellTarget{{Path: dir, Version: item.Version}}},
+		{Items: req.Items, Key: "security"}, {Items: req.Items, Group: "test"}, {Items: req.Items, Keys: []string{"x"}}, {Items: req.Items, Confirmed: true},
+	} {
+		if _, err := b.propertySheetPath(bad); err == nil {
+			t.Error("accepted invalid sheet request", bad)
+		}
+	}
+	previewWrite(t, path, "changed content")
+	if _, err := b.propertySheetPath(req); err == nil {
+		t.Fatal("stale reference accepted")
+	}
+}
+
 func TestExplorerShellLocalOnly(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "shell")
 	for _, tc := range []struct{ local, remote, loop bool }{{false, false, true}, {true, true, true}, {true, false, false}} {

@@ -79,7 +79,7 @@ func (ref *BrowserItemRef) Check(path string) error {
 }
 
 // CheckReadMetadata allows entries to change inside the same directory.
-// Writes and regular files still require an exact metadata snapshot.
+// Writes still require the original modification time and identity.
 func (ref *BrowserItemRef) CheckReadMetadata(path string) error {
 	return ref.check(path, true)
 }
@@ -93,19 +93,27 @@ func (ref *BrowserItemRef) check(path string, allowDirChanges bool) error {
 	if e != nil {
 		return e
 	}
-	changed := st.Size() != ref.size || !st.ModTime().Equal(ref.modified)
-	if changed && !(allowDirChanges && st.IsDir()) {
+	// A directory's reported byte length describes its index, not the
+	// contents. NTFS can report zero or allocated bytes for the same folder.
+	if st.IsDir() {
+		if !allowDirChanges && !st.ModTime().Equal(ref.modified) {
+			return errors.New("目录修改时间已变化，请刷新后重新选择")
+		}
+	} else if st.Size() != ref.size || !st.ModTime().Equal(ref.modified) {
 		return errors.New("文件已变化，请刷新后重新选择")
 	}
 	if ref.listed != nil {
 		if !os.SameFile(ref.listed, st) {
-			return errors.New("文件已变化，请刷新后重新选择")
+			return errors.New("无法确认是原来的文件或目录，请刷新后重新选择")
 		}
 		return nil
 	}
 	id, e := snapshotFileIdentity(p)
-	if e != nil || !sameFileIdentity(id, ref.id) {
-		return errors.New("文件已变化，请刷新后重新选择")
+	if e != nil {
+		return e
+	}
+	if !sameFileIdentity(id, ref.id) {
+		return errors.New("无法确认是原来的文件或目录，请刷新后重新选择")
 	}
 	return nil
 }

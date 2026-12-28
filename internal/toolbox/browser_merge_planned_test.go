@@ -16,6 +16,73 @@ func checkMergeContents(t *testing.T, path, want string) {
 	}
 }
 
+func TestBrowserMergeReplaceReclaimsSpace(t *testing.T) {
+	for _, move := range []bool{false, true} {
+		root := t.TempDir()
+		src, dst := filepath.Join(root, "source"), filepath.Join(root, "target")
+		names := []string{"a", "sub/b", "verified"}
+		for _, name := range names {
+			file(t, filepath.Join(src, name), []byte("incoming"))
+			file(t, filepath.Join(dst, name), []byte("original"))
+		}
+		legacy := filepath.Join(root, ".toolbox-replaced-123", "previous")
+		file(t, legacy, []byte("unrelated"))
+		rows, err := BrowserMergeConflicts(t.Context(), src, dst, 10)
+		if err != nil || len(rows) != len(names) {
+			t.Fatal(rows, err)
+		}
+		var choices []BrowserMergeDecision
+		for _, row := range rows {
+			choices = append(choices, BrowserMergeDecision{row, "replace"})
+		}
+		var peak int64
+		ctx := WithBrowserSpaceCheck(t.Context(), func(n, _ int64) error { peak = n; return nil })
+		result, err := BrowserMergePlanned(ctx, src, dst, move, choices, nil)
+		if err != nil || peak != 8 || result.Replaced != 3 || result.Backup != "" || result.Copied != 3 {
+			t.Fatal(result, peak, err)
+		}
+		for _, name := range names {
+			checkMergeContents(t, filepath.Join(dst, name), "incoming")
+		}
+		if _, err := os.Stat(src); os.IsNotExist(err) != move {
+			t.Fatal("unexpected source state", err)
+		}
+		for _, dir := range []string{dst, filepath.Join(dst, "sub"), root} {
+			left, _ := filepath.Glob(filepath.Join(dir, ".toolbox-*"))
+			if len(left) > 0 && (dir != root || len(left) != 1 || left[0] != filepath.Dir(legacy)) {
+				t.Fatal("stage left over", left)
+			}
+		}
+		checkMergeContents(t, legacy, "unrelated")
+	}
+}
+
+func TestBrowserMergeReplaceInterruptedRetainsOriginal(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "source"), filepath.Join(root, "target")
+	file(t, src, []byte("incoming"))
+	file(t, dst, []byte("previous"))
+	rows, err := BrowserMergeConflicts(t.Context(), src, dst, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result, err := BrowserMergePlanned(ctx, src, dst, true, []BrowserMergeDecision{{rows[0], "replace"}}, func(done, total int64) {
+		if done == total && done > 0 {
+			if got, _ := os.ReadFile(dst); string(got) == "incoming" {
+				cancel()
+			}
+		}
+	})
+	if err == nil || result.Backup == "" || result.Replaced != 0 {
+		t.Fatal(result, err)
+	}
+	checkMergeContents(t, filepath.Join(result.Backup, filepath.Base(dst)), "previous")
+	checkMergeContents(t, src, "incoming")
+	checkMergeContents(t, dst, "incoming")
+}
+
 func TestBrowserMergePlannedNestedChoices(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		t.Run(map[bool]string{true: "move", false: "copy"}[move], func(t *testing.T) {

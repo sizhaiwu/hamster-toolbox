@@ -51,6 +51,10 @@ async function checkMask(page,toggle,selector,touch){
   assert.match(idle,/^rgba\(.+,\s*0\.\d+\)$/);
   await page.mouse.move(x,y);
   await page.waitForTimeout(240);
+  if(touch){
+    assert(await mask.evaluate((el,y)=>document.elementFromPoint(innerWidth-1,y)===el,y),
+      selector+' must receive taps at the right edge without a scrollbar gutter');
+  }
   assert.equal(await color(),idle,selector+' hovered');
   await page.mouse.down();
   await page.waitForTimeout(160);

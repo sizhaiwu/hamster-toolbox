@@ -10,10 +10,11 @@ import (
 )
 
 type browserSortMetadata struct {
-	Created    *time.Time `json:",omitempty"`
-	Attributes uint8      `json:",omitempty"`
-	Width      int        `json:",omitempty"`
-	Height     int        `json:",omitempty"`
+	Count      *browserDirectoryCount `json:",omitempty"`
+	Created    *time.Time             `json:",omitempty"`
+	Attributes uint8                  `json:",omitempty"`
+	Width      int                    `json:",omitempty"`
+	Height     int                    `json:",omitempty"`
 }
 
 const (
@@ -26,7 +27,7 @@ const (
 
 func browserMetadataSort(key string) string {
 	switch key {
-	case "created", "attributes", "image-size":
+	case "created", "attributes", "image-size", "count":
 		return key
 	}
 	return ""

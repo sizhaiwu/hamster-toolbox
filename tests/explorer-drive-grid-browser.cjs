@@ -100,6 +100,7 @@ async function check(page){
   await verify(other);
   await page.click('#paneToggle');
   await page.locator(panes).first().waitFor({state:'hidden'});
+  await page.click('#moreActions > summary');
   await page.click('#selectMode');
   await page.evaluate(()=>{
     window.hamsterPresentation.apply({theme:'dark',fontScale:125,accent:'blue'},false);
@@ -116,6 +117,7 @@ async function check(page){
   assert.notEqual((await fills())[1],colors[1],'the capacity meter follows the changed theme');
   console.log('PASS wide window, split panes and narrow screens with larger type, dark theme and selection');
   await page.setViewportSize({width:1280,height:860});
+  await page.click('#moreActions > summary');
   await page.click('#selectMode');
   await layout('list');
   assert.equal(await page.locator('#entries.drive-grid').count(),0);

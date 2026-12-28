@@ -8,7 +8,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func browserDriveUsage(path string) *browserDiskUsage {
+func transferSameVolume(src, dst string) bool {
+	var a, b unix.Stat_t
+	return unix.Stat(src, &a) == nil && unix.Stat(dst, &b) == nil && a.Dev == b.Dev
+}
+
+func browserDriveUsage(path string) *browserDiskUsage { return transferDiskUsage(path) }
+
+func transferDiskUsage(path string) *browserDiskUsage {
 	var stat unix.Statfs_t
 	if unix.Statfs(path, &stat) != nil || stat.Bsize <= 0 {
 		return nil

@@ -437,7 +437,7 @@ async function checkEmptyBin(){
   assert.equal(binRow.getAttribute('aria-selected'),'true');
   assert.equal(bin.$('recycleIcons').getAttribute('aria-pressed'),'true');
   const rightClick=()=>binRow.dispatchEvent(new bin.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
-  rightClick();item(bin,'属性').click();assert(bin.$('propertiesList').textContent.includes('video 2.mp4'));bin.$('propertiesClose').click();
+  rightClick();item(bin,'属性').click();assert(bin.$('propertiesName').textContent==='video 2.mp4'&&bin.$('propertiesNative').hidden);bin.$('propertiesClose').click();
   rightClick();item(bin,'永久删除').click();assert.match(bin.$('restoreHeading').textContent,/无法撤销/);bin.$('restoreCancel').click();
   rightClick();item(bin,'还原').click();assert.equal(bin.$('restoreHeading').textContent,'还原到原位置？');bin.$('restoreCancel').click();
   assert(!bin.calls.some(c=>['bin-delete','restore'].includes(c.body?.Action)));

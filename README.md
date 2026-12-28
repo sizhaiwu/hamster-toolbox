@@ -18,13 +18,13 @@
 - **共享与自动化**：多个目录或磁盘根目录共享，适配电脑、手机和平板；提供 CLI 和页面复制命令。去重可打开另行安装的 Video Duplicate Finder。
 - **完整远程工作台**：独立管理员登录，从手机使用工具箱、资源管理器、私密笔记、计划任务、终端和 Docker 管理。[开启方法](docs/remote-workspace.md)。
 
-当前正式版 [v0.3.4](docs/releases/0.3.4.md) 新增标签分栏、文件操作面板和自定义快捷键。升级前请注意，普通目录中的「删除」会直接移入回收站，永久删除仍需确认。后续变化见[发布预告](docs/releases/next.md)。
+当前正式版 [v0.3.5](docs/releases/0.3.5.md) 支持拼音和文档内容搜索、按文件总数排序和批量修改属性。**本机选择「替换且不备份」后，旧文件不进回收站，整个批次无法撤销。** 需要撤销时，请在冲突窗口勾选保留旧文件。
 
 [全部功能](docs/features.md) · [输入输出示例](docs/examples.md) · [文档目录](docs/README.md)
 
 ## 开始使用
 
-1. 在 [v0.3.4 发布页](https://github.com/sizhaiwu/hamster-toolbox/releases/tag/v0.3.4) 下载 **Windows x64 安装包 `*-setup.exe`**；喜欢便携版可选择完整便携包。源码包和 `*-update.zip` 不能单独使用，旧版可能不含本文全部功能。
+1. 在 [v0.3.5 发布页](https://github.com/sizhaiwu/hamster-toolbox/releases/tag/v0.3.5) 下载 **Windows x64 安装包 `*-setup.exe`**；喜欢便携版可选择完整便携包。源码包和 `*-update.zip` 不能单独使用，旧版可能不含本文全部功能。
 2. 安装后使用桌面或开始菜单快捷方式；便携版完整解压后运行 `hamster-toolbox-desktop.exe`。完整包默认在独立桌面窗口打开，可切换浏览器；托盘可再次打开或退出。见[安装说明](docs/installation.md)。
 3. 批处理先“扫描并预览”，核对后执行；浏览文件则进入左侧“资源管理器”。
 

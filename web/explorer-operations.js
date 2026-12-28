@@ -1,23 +1,40 @@
 // File operations live in this Explorer window, across its folder tabs.
 // Keep summaries only. The existing history stacks own the actual undo handles.
 const explorerOperations=(()=>{
- const icons={复制:'copy',粘贴:'paste',移动:'cut',上传:'upload',重命名:'edit',新建文件夹:'folderOpen',新建文件:'file',
+ const icons={复制:'copy',剪切:'cut',移动:'cut',上传:'upload',重命名:'edit',新建文件夹:'folderOpen',新建文件:'file',
    移入回收站:'trash',永久删除:'trash',还原:'restoreAll',清空回收站:'emptyBin',解压:'archive'};
  let records=[],active=null,initialized=false,timer=0;
  const time=()=>performance.now();
- const text=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+ const text=(node,value)=>{
+   if(node.textContent===value)return;
+   if(node.firstChild?.nodeType===3)node.firstChild.data=value;else node.textContent=value;
+ };
+ // Small files cycle through copy, verification and cleanup several times
+ // per second. Only expose a subphase if it actually lasts long enough.
+ const phaseDelay=550;
+ function setPhase(op,label){
+   if(op.phase===label)return;
+   op.phase=label;op.phaseSince=time();op.stage=null;
+ }
+ function transientPhase(op){
+   return (op.phase==='正在校验'||op.phase==='正在清理源文件')&&time()-op.phaseSince<phaseDelay;
+ }
  const clock=seconds=>{
    const n=Math.max(0,Math.ceil(seconds)),pad=x=>String(x).padStart(2,'0');
    return (n>=3600?Math.floor(n/3600)+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  };
  function title(op){
-   return [explorerText(op.label),op.name,op.total>1?explorerText('{count} 项',{count:op.total}):''].filter(Boolean).join(' · ');
+   // The queue and history identify the batch by its first item. Only the
+   // running task follows the current source, without retaining file objects.
+   const name=op===active?op.currentName??op.name:op.name;
+   return [explorerText(op.label),name,op.total>1?explorerText('{count} 项',{count:op.total}):''].filter(Boolean).join(' · ');
  }
  function metric(op){
    const speed=op.speed>0?bytes(Math.round(op.speed))+'/s':'';
-   const status=cancelRequested?'正在取消':pausedTransfer?'已暂停':op.phase;
-   const phasePercent=status===op.phase&&Number.isFinite(op.stage)?' '+op.stage+'%':'';
-   const count=op.files?explorerText('已处理 {done} / {total} 个文件',op.files):explorerText('已处理 {done}/{total} 项',{done:op.done,total:op.total});
+   const status=cancelRequested?'正在取消':pausedTransfer?'已暂停':transientPhase(op)?'传输中':op.phase;
+   const stage=status==='传输中'?op.percent:status===op.phase?op.stage:null;
+   const phasePercent=Number.isFinite(stage)?' '+stage+'%':'';
+   const count=op.files&&op.total===1?explorerText('已处理 {done} / {total} 个文件',op.files):explorerText('已处理 {done}/{total} 项',{done:op.done,total:op.total});
    const parts=[status?explorerText(status)+phasePercent:'',count];
    const rate=!status||status==='传输中'?speed:'';
    const estimate=rate&&op.remaining>0?explorerText(op.bytesTotal||op.total===1?'剩余约 {time}':'预计本阶段剩余约 {time}',{time:clock(op.remaining/op.speed)}):'';
@@ -94,6 +111,7 @@ const explorerOperations=(()=>{
    // Only the most recent interrupted transfer owns a retry snapshot.
    if(details){for(const previous of records)previous.details=false;op.details=true}
    if(op===active){
+     delete op.currentName;
      active=null;clearTimeout(timer);timer=0;
      $('uploadProgress').hidden=true;
      $('operationsButton').classList.remove('is-transferring');
@@ -106,27 +124,37 @@ const explorerOperations=(()=>{
    const op=active;
    if(!op)return;
    const {rate,summary}=metric(op);
+   if(transientPhase(op)&&!pausedTransfer&&!cancelRequested)schedule();
    const caption=title(op);
-   text($('operationTitle'),caption);$('operationTitle').title=caption;
+   const heading=$('operationTitle');
+   if(heading.title!==caption){text(heading,caption);heading.title=caption}
    text($('operationInfo'),summary);
-   $('uploadBar').value=op.percent;
+   if($('uploadBar').value!==op.percent)$('uploadBar').value=op.percent;
    text($('operationRate'),rate||op.percent+'%');
    $('operationsButton').classList.add('is-transferring');
    $('operationRate').hidden=$('operationRing').hidden=false;
    $('operationRing').style.setProperty('--progress',op.percent+'%');
    if(!$('operationsPanel').hidden&&op.row){
+     const name=op.row.querySelector('.operation-name'),bar=op.row.querySelector('progress');
+     if(name.title!==caption){
+       text(name,caption);name.title=caption;
+       bar.setAttribute('aria-label',caption);
+     }
      const status=op.row.querySelector('.operation-status');
      text(status,summary);status.title=summary;
-     op.row.querySelector('progress').value=op.percent;
+     bar.value=op.percent;
    }
  }
  function schedule(){
-   if(!timer)timer=setTimeout(draw,100);
+   if(!timer)timer=setTimeout(draw,180);
  }
- function next(index){
+ function next(index,name){
    const op=active;
-   op.base+=op.current;op.current=0;op.done=index;op.index=index;op.phase='正在准备';op.stage=null;op.files=null;
-   op.percent=Math.min(99,Math.floor(100*(op.bytesTotal?op.base/op.bytesTotal:index/op.total)));
+   op.currentName=name;
+   op.base+=op.current;op.current=0;op.done=index;op.index=index;op.stage=null;op.files=null;
+   setPhase(op,index?'传输中':'正在准备');
+   op.remaining=op.bytesTotal?Math.max(0,op.bytesTotal-op.base):0;
+   op.percent=Math.max(op.percent,Math.min(99,Math.floor(100*(op.bytesTotal?op.base/op.bytesTotal:index/op.total))));
    schedule();
  }
  // The copy, verify and cleanup counters can each span the same bytes.
@@ -138,28 +166,27 @@ const explorerOperations=(()=>{
    if(data.Phase==='files'){
      // A tree of empty files has no byte counter. Use verified file count.
      if(data.Total>0){
-       op.phase='传输中';
-       op.percent=Math.min(99,Math.floor(100*(op.index+data.Done/data.Total)/op.total));
+       setPhase(op,'传输中');
+       op.percent=Math.max(op.percent,Math.min(99,Math.floor(100*(op.index+data.Done/data.Total)/op.total)));
      }
      schedule();return;
    }
    if(batch&&Number.isInteger(data.Copied))op.done=op.index+data.Copied;
    if(data.Phase==='verify'||data.Phase==='cleanup'){
-     op.phase=data.Phase==='verify'?'正在校验':'正在清理源文件';
+     setPhase(op,data.Phase==='verify'?'正在校验':'正在清理源文件');
      op.stage=data.Total>0?Math.min(100,Math.floor(data.Done/data.Total*100)):null;
    }else if(data.Total>0&&Number.isFinite(data.Done)){
-     op.phase='传输中';op.stage=null;
+     setPhase(op,'传输中');
      const current=Math.min(data.Total,Math.max(0,data.Done));
      const count=batch?.files.length||1;
      op.loaded+=Math.max(0,current-op.current);
      op.current=Math.max(current,op.current);
      const fraction=op.bytesTotal?(op.base+current)/op.bytesTotal:(op.index+count*current/data.Total)/op.total;
      op.percent=Math.max(op.percent,Math.min(99,Math.floor(100*fraction)));
-     op.stage=op.percent;
      const now=time(),ms=now-op.sampleTime;
-     if(ms>=350){
+     if(ms>=900){
        const rate=(op.loaded-op.sampleBytes)*1000/ms;
-       op.speed=op.speed?op.speed*.5+rate*.5:rate;
+       op.speed=op.speed?op.speed*.75+rate*.25:rate;
        op.sampleTime=now;op.sampleBytes=op.loaded;
      }
      op.remaining=op.bytesTotal?op.bytesTotal-op.base-current:data.Total-current;
@@ -183,6 +210,7 @@ const explorerOperations=(()=>{
    setExplorerCopy($('pauseQueue'),pausedTransfer?'继续队列':'暂停队列');
    const rows=records.map(op=>{
      const row=document.createElement('div');row.className='operation-item';op.row=row;
+     if(op===active)row.classList.add('operation-active');
      const body=document.createElement('div');body.className='operation-description';
      const name=document.createElement('div'),status=document.createElement('div');
      name.className='operation-name';name.dir='auto';name.title=name.textContent=title(op);
@@ -203,6 +231,7 @@ const explorerOperations=(()=>{
        }else if(op.cancelPending)command('cancel','取消',op.cancelPending);
      }else{
        if(op.details&&lastTransferDetails)command('details','查看明细',()=>{open(false);showTransferDetails()});
+       if(op.backupDetails)command('details','查看明细',()=>{open(false);showTransferDetails(op.backupDetails)});
        if(op.tokens?.length&&(fileUndo.includes(op.tokens)||fileRedo.includes(op.tokens))){
          const redo=fileRedo.includes(op.tokens);
          command(redo?'redo':'undo',redo?'重做':'撤销',()=>replayFiles(redo,op.tokens),mutating||transferBusy()||loading||viewingRecycleBin());
@@ -243,7 +272,7 @@ const explorerOperations=(()=>{
  }
  return {init,begin,finish,update,queueTransfer,beginTransfer,progress,next,controls,render,placeEntry,
    reset(){records=[];open(false);$('operationsList').replaceChildren()},
-   phase(label){if(active){active.phase=label;schedule()}},
+   phase(label){if(active){setPhase(active,label);schedule()}},
    resumeAt(offset){if(active)active.current=offset}
  };
 })();

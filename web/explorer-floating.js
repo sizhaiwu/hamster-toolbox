@@ -23,10 +23,12 @@ function floatingAction(label,action,tooltip,cls){
   return control;
 }
 function closeFloating(win){
+  const focused=win.node.contains(document.activeElement);
   if(win.closed)return;win.closed=true;win.dispose?.();
   if(win.media){if(document.pictureInPictureElement===win.media)document.exitPictureInPicture?.().catch(()=>{});win.media.pause();win.media.removeAttribute('src');win.media.removeAttribute('poster');win.media.load()}
   if(win.image){win.image.onerror=null;win.image.removeAttribute('src')}
   win.node.remove();floatingWindows.delete(win.id);floatingOrder=floatingOrder.filter(id=>id!==win.id);updateFloatingDock();
+  if(focused)floatingWindows.get(floatingOrder.at(-1))?.node.focus({preventScroll:true});
 }
 function closeFloatingMedia(){for(const win of [...floatingWindows.values()])closeFloating(win)}
 function arrangeFloating(){
@@ -59,7 +61,7 @@ function installFloatingGesture(win,handle,resizing=false){
   const finish=event=>{if(!gesture||event.pointerId!==gesture.id)return;gesture=null;win.node.classList.remove('floating-dragging');if(handle.hasPointerCapture?.(event.pointerId))handle.releasePointerCapture(event.pointerId)};
   handle.addEventListener('pointerdown',event=>{
     if(event.button!==0||event.target.closest('button,summary,input,select,details')&&event.target!==handle)return;
-    event.preventDefault();focusFloating(win);gesture={id:event.pointerId,x:event.clientX,y:event.clientY,rect:{...win.rect}};handle.setPointerCapture?.(event.pointerId);win.node.classList.add('floating-dragging');
+    event.preventDefault();win.node.focus({preventScroll:true});gesture={id:event.pointerId,x:event.clientX,y:event.clientY,rect:{...win.rect}};handle.setPointerCapture?.(event.pointerId);win.node.classList.add('floating-dragging');
   });
   handle.addEventListener('pointermove',event=>{if(!gesture||event.pointerId!==gesture.id)return;const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y,rect=gesture.rect;floatingRect(win,resizing?{...rect,w:rect.w+dx,h:rect.h+dy}:{...rect,x:rect.x+dx,y:rect.y+dy})});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,finish);
@@ -116,5 +118,6 @@ function openFloatingMedia(item,itemRoot=root){
   const viewport=floatingViewport(),step=((floatingWindows.size-1)%10)*30;
   floatingRect(win,{x:Math.max(16,Math.min(260,viewport.w*.2))+step,y:180+step,w:item.Kind==='video'?480:360,h:item.Kind==='video'?380:440});focusFloating(win);updateFloatingDock();
   if(item.Kind==='image')installFloatingImage(win,body);else installFloatingVideo(win,body);
+  node.focus({preventScroll:true});
   return win;
 }

@@ -7,11 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 type BrowserTransferResult struct {
 	Copied, Skipped int
+	Replaced        int // committed replacements without an undo backup
 	Backup          string
 	Target          string
 	Changes         []BrowserTransferChange
@@ -137,6 +139,7 @@ func BrowserMergePlanned(ctx context.Context, source, target string, move bool, 
 	}
 	plan := make(map[string]BrowserMergeDecision, len(decisions))
 	policy := "overwrite"
+	retention := ""
 	var expected *BrowserItemRef
 	for _, decision := range decisions {
 		c := decision.Conflict
@@ -145,7 +148,12 @@ func BrowserMergePlanned(ctx context.Context, source, target string, move bool, 
 		}
 		switch decision.Policy {
 		case "skip", "rename":
-		case "overwrite":
+		case "overwrite", "replace":
+			// One plan has a single rollback location and retention policy.
+			if retention != "" && retention != decision.Policy {
+				return BrowserTransferResult{}, errMergeChanged
+			}
+			retention = decision.Policy
 			if sameFileIdentity(c.source.id, c.existing.id) {
 				return BrowserTransferResult{}, errors.New("目标不能是源目录或位于源目录内部")
 			}
@@ -160,6 +168,9 @@ func BrowserMergePlanned(ctx context.Context, source, target string, move bool, 
 				return BrowserTransferResult{}, errMergeChanged
 			}
 			policy, expected = decision.Policy, c.existing
+			if policy == "replace" {
+				policy = "overwrite" // retention is decided only by the checked leaf below
+			}
 			if policy == "skip" {
 				if report := moveReport(ctx); report != nil {
 					report.Skipped = append(report.Skipped, c.source.path)
@@ -222,8 +233,9 @@ func mergeAlternateName(ctx context.Context, dst string, dir bool, siblings stri
 
 type mergeEntry struct {
 	copySnapshot
-	out      string
-	existing *BrowserItemRef
+	out             string
+	existing        *BrowserItemRef
+	discardOriginal bool
 }
 
 // Resolve every decision during the source walk, before the first write.
@@ -262,8 +274,9 @@ func (item *mergeEntry) prepare(ctx context.Context, in string, plan map[string]
 		return true, nil
 	case "rename":
 		item.out, err = mergeAlternateName(ctx, item.out, item.info.IsDir(), filepath.Dir(in), nil)
-	case "overwrite":
+	case "overwrite", "replace":
 		item.existing = c.existing
+		item.discardOriginal = decision.Policy == "replace"
 	}
 	return false, err
 }
@@ -370,7 +383,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 	if plan != nil {
 		outputs = make(map[string]string)
 	}
-	var total int64
+	var total, required, largest, occupied int64
 	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -411,8 +424,11 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		}
 		// A type collision skips that subtree only. Never enumerate children
 		// through a destination that is a link or a regular file.
+		alreadyPresent := false
 		if policy == "skip" && rel != "." {
-			if st, e := os.Lstat(out); e == nil && st.IsDir() != info.IsDir() {
+			st, e := os.Lstat(out)
+			alreadyPresent = e == nil
+			if alreadyPresent && st.IsDir() != info.IsDir() {
 				skip(rel)
 				if info.IsDir() {
 					return filepath.SkipDir
@@ -448,11 +464,24 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		items = append(items, entry)
 		if info.Mode().IsRegular() {
 			total += info.Size()
+			// Stage the entire incoming file before crediting any space
+			// reclaimed by this replacement. Retained originals never count.
+			if !alreadyPresent {
+				occupied += info.Size()
+				required = max(required, occupied)
+				largest = max(largest, info.Size())
+				if entry.discardOriginal {
+					occupied = max(0, occupied-entry.existing.size)
+				}
+			}
 		}
 		return nil
 	})
 	if err == nil && len(plan) != 0 {
 		err = errMergeChanged
+	}
+	if check := browserSpaceCheck(ctx); err == nil && check != nil {
+		err = check(required, largest)
 	}
 	if err != nil {
 		if move {
@@ -591,10 +620,13 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			return result, e
 		}
 		staged := filepath.Join(stage, "verified")
-		if move {
+		if strings.EqualFold(filepath.Base(out), "verified") {
+			staged += "-incoming"
+		}
+		if move || item.discardOriginal {
 			item.proof = new(moveProof)
 		}
-		err = browserCopy(ctx, in, staged, false, func(n, _ int64) { progress(done+n, total) }, item.proof)
+		err = browserCopy(ctx, in, staged, false, func(n, _ int64) { progress(done+n, total) }, item.proof, nil)
 		if err != nil {
 			os.RemoveAll(stage)
 			return result, err
@@ -604,14 +636,17 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			return result, err
 		}
 		backup := ""
+		saved := false
 		if existing != nil {
 			if err = existing.Check(out); err == nil {
 				err = checkParents(out)
 			}
-			if err == nil && result.Backup == "" {
+			if err == nil && !item.discardOriginal && result.Backup == "" {
 				result.Backup, err = browserStageDir(ctx, filepath.Dir(dst), ".toolbox-replaced-")
 			}
-			if err == nil {
+			if item.discardOriginal {
+				backup = filepath.Join(stage, filepath.Base(out))
+			} else if err == nil {
 				backup = filepath.Join(result.Backup, item.rel)
 				if item.rel == "." {
 					backup = filepath.Join(result.Backup, filepath.Base(dst))
@@ -620,6 +655,7 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 			}
 			if err == nil {
 				err = browserMoveNoReplace(out, backup)
+				saved = err == nil
 			}
 		}
 		if err == nil {
@@ -631,16 +667,25 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		if err == nil {
 			err = browserMoveNoReplace(staged, out)
 		}
-		if err != nil && backup != "" {
-			if _, backupErr := os.Lstat(backup); backupErr == nil {
-				if restoreErr := browserMoveNoReplace(backup, out); restoreErr != nil {
-					err = fmt.Errorf("替换失败，原文件保留在备份目录：%w", err)
+		if err != nil && saved {
+			if restoreErr := browserMoveNoReplace(backup, out); restoreErr != nil {
+				err = fmt.Errorf("替换失败，原文件保留在备份目录：%w", err)
+				if item.discardOriginal {
+					result.Backup = stage
 				}
 			}
 		}
-		os.RemoveAll(stage)
 		if err != nil {
+			os.Remove(staged)
+			os.Remove(stage) // never recursively remove a possible rollback file
 			return result, err
+		}
+		if item.discardOriginal {
+			// Until both publication and source cleanup succeed the rollback
+			// file must remain accessible, including on cancellation.
+			result.Backup = stage
+		} else {
+			os.Remove(stage)
 		}
 		done += item.info.Size()
 		progress(done, total)
@@ -657,6 +702,14 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 				result.Changes = kept
 				return result, fmt.Errorf("副本已保存，源文件未全部移除，请核对：%w", err)
 			}
+		}
+		if item.discardOriginal {
+			if err = releaseReplacedFile(ctx, backup, out, existing, item); err != nil {
+				return result, fmt.Errorf("新文件已写入，旧文件已保留，请核对备份位置：%w", err)
+			}
+			os.Remove(stage)
+			result.Backup, backup = "", ""
+			result.Replaced++
 		}
 		result.Copied++
 		result.Changes = append(result.Changes, BrowserTransferChange{Source: in, Target: out, Backup: backup})
@@ -681,6 +734,33 @@ func browserMerge(ctx context.Context, source, target string, move bool, policy 
 		}
 	}
 	return result, nil
+}
+
+// Remove only the original named in this plan, with both the published
+// replacement and the old file pinned. Never sweep a directory by prefix.
+func releaseReplacedFile(ctx context.Context, backup, out string, old *BrowserItemRef, item mergeEntry) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	target, err := openMoveItem(out, item.proof.targetID, false, false)
+	if err != nil {
+		return err
+	}
+	defer target.Close()
+	st, err := target.Stat()
+	if err != nil || st.Size() != item.info.Size() || !st.ModTime().Equal(item.info.ModTime()) {
+		return errMergeChanged
+	}
+	previous, err := openMoveItem(backup, old.id, false, true)
+	if err != nil {
+		return err
+	}
+	defer previous.Close()
+	st, err = previous.Stat()
+	if err != nil || st.Size() != old.size || !st.ModTime().Equal(old.modified) {
+		return errMergeChanged
+	}
+	return removeMoveItem(ctx, previous, target, false)
 }
 
 // Only remove a directory this operation created, and only while empty.

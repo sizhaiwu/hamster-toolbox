@@ -23,8 +23,10 @@ function cleanWorkspace(value){
     // The virtual bin has no folder, query or persisted items. Keep only one per window.
     if(hasBin||t.path!==''||(t.search??'')!==''||(t.recursive??false)!==false||(t.offset??0)!==0||(t.scroll??0)!==0)continue;
     hasBin=true;
-   }else if(!validPath(t.path))continue;
+   }else if(t.path!==''&&!validPath(t.path))continue;
+   const group=!bin&&typeof t.group==='string'&&/^[a-z0-9_-]{1,80}$/i.test(t.group)&&tabs.filter(tab=>tab.group===t.group).length<4?t.group:'';
    tabs.push({
+    ...(group?{group}:{}),
     id:typeof t.id==='string'?t.id.slice(0,80):'',...(bin?{bin:true}:{}),root:'',path:t.path,
     search:typeof t.search==='string'?t.search.slice(0,256):'',recursive:t.recursive===true,
     sort:policy.validExplorerSort(t.sort)?t.sort:'name',order:t.order==='desc'?'desc':'asc',
@@ -65,16 +67,18 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
   for(const item of downloading){done+=item.received||0;total+=item.total||0;unknown||=!item.total}
   const task=win._toolboxTaskProgress;
   if(task!==undefined&&task!==-1){if(task===2)unknown=true;else{done+=task*100;total+=100}}
-  win.setProgressBar?.(unknown?2:total?Math.min(1,done/total):-1);
+  const value=unknown?2:total?Math.min(1,done/total):-1;
+  if(win._toolboxShownProgress!==value){win._toolboxShownProgress=value;win.setProgressBar?.(value)}
  }
  async function poll(){
-  if(stopped||polling)return;clearTimeout(pollTimer);polling=true;
+  if(stopped||polling)return;clearTimeout(pollTimer);polling=true;let idle=false;
   try{
    const state=await request('/api/state',{Summary:true,NativeLanguage:true});if(stopped)return;backendStopHandled=false;
    updateLanguage?.(state.UILanguage);
    const tasks=[...new Map([state,...(state.Tasks||[]),...(state.Completed||[])].filter(t=>t.PlanID||t.TaskID).map(t=>[t.TaskID||t.PlanID,t])).values()];
    const running=tasks.filter(t=>['running','scanning'].includes(t.Status));let total=0,done=0,unknown=false;
    for(const task of running){if(task.Total>0){total+=task.Total;const fraction=task.Operation?.PercentKnown?Math.max(0,Math.min(0.99,task.Operation.Percent/100)):0;done+=Math.max(0,Math.min((task.Done||0)+fraction,task.Total))}else unknown=true}
+   idle=!running.length;
    for(const win of windows()){win._toolboxTaskProgress=running.length?(unknown?2:total?done/total:2):-1;progress(win)}
    const ended=tasks.filter(t=>['finished','error','cancelled'].includes(t.Status)&&!completed.has(t.TaskID||t.PlanID));
    for(const task of ended)completed.add(task.TaskID||task.PlanID);
@@ -91,7 +95,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
     for(const event of ['close','failed'])notice.once(event,()=>notes.delete(notice));notice.show();
    }
   }catch(error){for(const win of windows()){win._toolboxTaskProgress=-1;progress(win)}if(error?.code==='ECONNREFUSED'&&!backendStopHandled&&windows().every(win=>!win.isVisible?.())){backendStopHandled=true;Promise.resolve(onBackendStopped?.()).catch(()=>{})}}
-  finally{polling=false;if(!stopped){pollTimer=setTimeout(poll,windows().some(w=>w.isVisible?.()&&!w.isMinimized())?2000:4000);pollTimer.unref?.()}}
+  finally{polling=false;if(!stopped){const visible=windows().some(w=>w.isVisible?.()&&!w.isMinimized());pollTimer=setTimeout(poll,idle?(visible?4000:6000):(visible?2000:4000));pollTimer.unref?.()}}
  }
  const senderWindow=event=>{
   const win=BrowserWindow.fromWebContents(event.sender);
@@ -103,6 +107,25 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
    const win=senderWindow(event);
    switch(action){
     case 'settings':return{...settings};
+    case 'show-toolbox':{
+     if(new URL(event.senderFrame.url).pathname!=='/files/')throw Error(t('此页面不能管理桌面功能'));
+     // Do not navigate the renderer that owns the transfer, or reload an
+     // existing tool's form. Only the host chooses the session and URL.
+     const current=launch(),session=new URL(current.url).searchParams.get('session');
+     const home=windows().find(other=>{
+      const address=other.webContents.getURL();
+      if(!policy.trustedPage(address,current.origin))return false;
+      const url=new URL(address);
+      return ['/', '/index.html'].includes(url.pathname)&&url.searchParams.get('session')===session;
+     });
+     if(home)focus(home);
+     else{
+      const url=new URL('/',current.url);
+      url.searchParams.set('session',session);
+      open(url.href);
+     }
+     return true;
+    }
     case 'caption-theme':
      if(process.platform!=='win32'||typeof value!=='boolean'||win._toolboxMedia||win._toolboxTerminalWindow)return false;
      win.setTitleBarOverlay?.({symbolColor:value?'#e4edf4':'#25323d'});return true;

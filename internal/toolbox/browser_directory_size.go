@@ -30,7 +30,7 @@ type DirectorySizeSample struct {
 
 func (s DirectorySizeSample) Matches(ref *BrowserItemRef) bool {
 	if s.ref == nil || ref == nil || !sameExtractPath(s.ref.path, ref.path) ||
-		!s.ref.modified.Equal(ref.modified) || s.ref.size != ref.size {
+		!s.ref.modified.Equal(ref.modified) {
 		return false
 	}
 	if ref.listed != nil {

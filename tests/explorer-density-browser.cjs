@@ -213,7 +213,9 @@ async function check(page,folder,out){
   await page.waitForSelector('#entries.list.spacious .entry');
   assert.equal(await page.inputValue('#option-density'),'spacious');
   assert.equal(await page.locator('#entries .entry').count(),16);
-  for(const width of [1440,390,320]){
+  // Cross the command bar folding threshold in both directions while the
+  // list has a vertical scrollbar. Observer errors are collected above.
+  for(const width of [1440,390,320,844,390]){
     await page.setViewportSize({width,height:680});
     await settle();
     for(const fraction of [0,.5,1]){

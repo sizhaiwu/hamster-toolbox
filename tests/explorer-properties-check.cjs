@@ -3,6 +3,10 @@ const {setup,wait}=require('./explorer-check.cjs');
 async function ready(t){await wait(()=>t.$('entries').children.length,'start');t.$('location').value='E:\\demo';t.$('go').click();await wait(()=>!t.$('newFolder').disabled,'directory')}
 function menu(t,index=0){t.$('entries').children[index].querySelector('.entry-more').click();for(const b of t.$('contextMenu').querySelectorAll('button')){assert(b.querySelector('svg.control-icon'),b.textContent+' lacks an icon');assert.equal(b.getAttribute('role'),'menuitem')}return [...t.$('contextMenu').children]}
 (async()=>{
+ const remote=setup(true,{windowsShell:true,remoteAdmin:true});await ready(remote);
+ menu(remote).find(b=>b.textContent==='属性').click();await wait(()=>remote.$('propertiesList').children.length,'remote properties');
+ assert(remote.$('propertiesNative').hidden,'remote admins cannot launch native property sheets');
+ assert(remote.$('propertyAttributes').hidden,'remote access cannot edit file attributes');remote.dom.window.close();
  let release,sizeSignal;
  const t=setup(true,{propertiesHook:async({body})=>({ok:true,json:async()=>({Name:'合成目录',Path:body.Path,Dir:true})}),directorySizeHook:({signal})=>new Promise(resolve=>{sizeSignal=signal;release=()=>resolve({ok:true,json:async()=>({Size:3072,Files:2,Directories:1,Skipped:0,Complete:true})})})});await ready(t);
  menu(t).find(b=>b.textContent==='属性').click();await wait(()=>t.d.querySelector('.property-size-button'),'folder size button');assert(!t.calls.some(c=>c.route==='properties-size'),'opening properties never walks directory');

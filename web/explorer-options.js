@@ -41,7 +41,7 @@ function applyExplorerAppearance(){
   app.style.setProperty('--explorer-font',opt.font?JSON.stringify(opt.font)+',system-ui,sans-serif':'');
   const bar=app.querySelector('.sticky-navigation .toolbar'),nav=app.querySelector('.explorer-navigation');
   if(optionOn('toolsFirst')&&bar.nextElementSibling!==nav)nav.before(bar);
-  else if(!optionOn('toolsFirst')&&bar.nextElementSibling===nav)app.querySelector('.explorer-search').after(bar);
+  else if(!optionOn('toolsFirst')&&bar.nextElementSibling===nav)nav.after(bar);
   const accent=opt.accent==='system'?'AccentColor':opt.accent;
   document.body.style.setProperty('--explorer-dialog-accent',accent==='default'?'':accent);
   document.body.style.setProperty('--explorer-dialog-ink',explorerAccentInk(accent));
@@ -271,13 +271,14 @@ function initializeExplorerOptions(){
       sortKey=sort;sortOrder=order;updateExplorerSort();navigate(path,{remember:false});
     }
   }
-  choose(layout,'sort','默认排序依据',{name:'名称',modified:'修改时间',type:'类型',size:'文件大小',created:'创建时间',extension:'扩展名',attributes:'属性','image-size':'图像尺寸'},key=>changeSort(key,defaultOrder));
+  choose(layout,'sort','默认排序依据',{name:'名称',modified:'修改时间',type:'类型',size:'文件大小',count:'数量','total-count':'总数量',created:'创建时间',extension:'扩展名',attributes:'属性','image-size':'图像尺寸'},key=>changeSort(key,defaultOrder));
   choose(layout,'order','默认排序方向',{asc:'升序',desc:'降序'},order=>changeSort(defaultSort,order));
   choose(layout,'folders','文件夹顺序',{always:'始终置顶',first:'降序时置底',mixed:'与文件混排'});
   buttons(layout,'所有目录布局',[['clearLayouts','清除全部记忆',async()=>{
     if(!await window.hamsterConfirm(explorerText('清除所有目录的布局记忆？此操作无法撤销。'),{confirmText:'清除',danger:true}))return;
     writeLayoutSetting({forgetLayouts:true},()=>{folderLayouts.clear();restoreCurrentExplorerLayout();syncExplorerOptions()},'已清除所有目录的布局记忆。');
   }]]);
+  if(local&&!boot?.Remote&&window.explorerSearch)buttons(layout,'搜索',[['searchOptions','搜索设置',()=>window.explorerSearch.settings()]]);
   const details=group('generalBrowse','详细列表');
   choose(details,'dates','日期和时间',{short:'精确到分',full:'精确到秒'});
   choose(details,'units','大小单位',{binary:'KiB / MiB (1024)',decimal:'KB / MB (1000)'});

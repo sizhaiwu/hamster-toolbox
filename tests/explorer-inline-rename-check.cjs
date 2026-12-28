@@ -35,6 +35,9 @@ const key=(w,input,key,extra={})=>input.dispatchEvent(new w.KeyboardEvent('keydo
      assert.equal(input,$('inlineRenameInput'));
      key(w,input,'Escape');assert(!$('inlineRenameInput'));
    }
+   const pasted=edit(1);
+   pasted.value='one\ntwo.jpg';pasted.dispatchEvent(new w.Event('input'));
+   assert.equal(pasted.value,'onetwo.jpg');key(w,pasted,'Escape');
    edit(1).blur();assert(!$('inlineRenameInput'));assert.equal(writes().length,0);
    const input=edit(4);
    input.value='existing.txt';key(w,input,'Enter');

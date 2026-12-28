@@ -15,6 +15,8 @@ async function ready(t){await wait(()=>t.$('entries').children.length,'initial')
  image.focus();
  for(const k of [' ','Enter'])for(const extra of [{repeat:true},{ctrlKey:true},{metaKey:true},{altKey:true},{shiftKey:true},{isComposing:true},{keyCode:229}]){
   key(t,k,extra);assert(!t.$('viewer').open,'repeat, modifiers and composition must not preview');
+  assert.equal(t.$('propertiesDialog').open,k==='Enter'&&Boolean(extra.altKey));
+  if(t.$('propertiesDialog').open)t.$('propertiesDialog').close();
  }
  for(const control of [card.querySelector('.entry-more'),card.querySelector('input[type=checkbox]')]){
   control.focus();assert.equal(t.d.activeElement,control);

@@ -48,6 +48,11 @@ async function check(page,root){
   await fs.writeFile(path.join(b2,'move.txt'),'cross-pane cut');
   await page.waitForSelector('#entries .entry');
   await navigate(page,a,'one.txt');
+  const ring=scope=>scope.locator('#listingScroll').evaluate(el=>getComputedStyle(el).outlineStyle);
+  await page.keyboard.press('Tab');
+  await page.focus('#entries');
+  assert.equal(await page.locator('#entries').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+  assert.equal(await ring(page),'none');
   for(const [dir,oldMarker,newMarker] of [[b,'one.txt','two.txt'],[c,'two.txt','three.txt']]){
     await page.click('#newTab');
     await entry(page,oldMarker).waitFor();
@@ -72,8 +77,12 @@ async function check(page,root){
   await entry(second,'Bravo-child').dblclick();
   await entry(second,'target.txt').waitFor();
   await checkSplit(page,'one.txt',[b2,c]);
+  assert.equal(await ring(second),'solid');
+  assert.equal(await ring(page),'none');
   await entry(page,'Alpha-child').dblclick();
   await checkSplit(page,'source.txt',[b2,c]);
+  assert.equal(await ring(second),'none');
+  assert.equal(await ring(page),'solid');
   console.log('PASS group two tabs, add a third and navigate independently');
 
   // Exercise the real clipboard and local copy API with a disposable source and destination.

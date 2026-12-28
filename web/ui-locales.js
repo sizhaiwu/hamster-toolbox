@@ -42,6 +42,8 @@
 衬线|襯線|セリフ|세리프|Mit Serifen|Avec empattement|Con serifas
 等宽|等寬|等幅|고정폭|Nichtproportional|Monospace|Monoespaciada
 标准|標準|標準|표준|Normal|Standard|Estándar
+小|小|小さい|작게|Klein|Petit|Pequeño
+较小|較小|やや小さい|약간 작게|Kleiner|Plus petit|Menor
 较大|較大|やや大きい|크게|Größer|Plus grand|Mayor
 大|大|大きい|매우 크게|Groß|Grand|Grande
 缩略图缓存|縮圖快取|サムネイルキャッシュ|미리 보기 캐시|Vorschaubild-Cache|Cache des miniatures|Caché de miniaturas
@@ -2182,6 +2184,74 @@ HTTPS 代理|HTTPS proxy|HTTPS 代理伺服器|HTTPS プロキシ|HTTPS 프록�
 已开启。|Enabled.|已啟用。|有効にしました。|켜졌습니다.|Aktiviert.|Activé.|Activado.
 已关闭。|Disabled.|已關閉。|無効にしました。|꺼졌습니다.|Deaktiviert.|Désactivé.|Desactivado.
 保存失败：{error}|Unable to save: {error}|儲存失敗：{error}|保存できません：{error}|저장하지 못했습니다: {error}|Speichern fehlgeschlagen: {error}|Échec de l’enregistrement : {error}|No se pudo guardar: {error}
+驱动器|Drive|磁碟機|ドライブ|드라이브|Laufwerk|Lecteur|Unidad
+仅修改所选项目，不包含文件夹内的其他内容。|Only selected items are changed. Other folder contents are excluded.|僅修改所選項目，不包含資料夾內的其他內容。|選択した項目だけを変更します。フォルダー内のほかの項目は変更しません。|선택한 항목만 변경합니다. 폴더 안의 다른 항목은 제외됩니다.|Nur ausgewählte Elemente werden geändert. Andere Ordnerinhalte bleiben unverändert.|Seuls les éléments sélectionnés sont modifiés. Les autres contenus des dossiers sont exclus.|Solo se cambian los elementos seleccionados. Se excluye el resto del contenido de las carpetas.
+正在修改属性… {done} / {total}|Updating attributes… {done} / {total}|正在修改屬性… {done} / {total}|属性を変更中… {done} / {total}|특성 변경 중… {done} / {total}|Attribute werden geändert… {done} / {total}|Modification des attributs… {done} / {total}|Cambiando atributos… {done} / {total}
+失败 {count} 项|Failed items: {count}|失敗 {count} 項|失敗：{count} 件|실패 {count}개|Fehlgeschlagen: {count}|Échecs : {count}|Fallidos: {count}
+已修改 {count} 项|Items updated: {count}|已修改 {count} 項|{count} 件を変更しました|{count}개 항목 변경됨|Geändert: {count}|Éléments modifiés : {count}|Elementos modificados: {count}
+Windows 属性|Windows properties|Windows 內容|Windows のプロパティ|Windows 속성|Windows-Eigenschaften|Propriétés Windows|Propiedades de Windows
+修改权限|Edit permissions|修改權限|アクセス許可の変更|권한 변경|Berechtigungen ändern|Modifier les autorisations|Modificar permisos
+在 Windows 属性的“安全”页查看或修改权限|View or edit permissions on the Security tab in Windows properties|在 Windows 內容的「安全性」頁籤檢視或修改權限|Windows のプロパティの「セキュリティ」でアクセス許可を表示または変更|Windows 속성의 보안 탭에서 권한 보기 또는 변경|Berechtigungen auf der Registerkarte „Sicherheit“ der Windows-Eigenschaften anzeigen oder ändern|Afficher ou modifier les autorisations dans l’onglet Sécurité des propriétés Windows|Ver o cambiar permisos en la pestaña Seguridad de las propiedades de Windows
+无法打开 Windows 属性|Could not open Windows properties|無法開啟 Windows 內容|Windows のプロパティを開けません|Windows 속성을 열 수 없습니다|Windows-Eigenschaften konnten nicht geöffnet werden|Impossible d’ouvrir les propriétés Windows|No se pudieron abrir las propiedades de Windows
+搜索筛选|Search filters|搜尋篩選|検索フィルター|검색 필터|Suchfilter|Filtres de recherche|Filtros de búsqueda
+搜索范围|Search in|搜尋範圍|検索範囲|검색 범위|Suchbereich|Rechercher dans|Buscar en
+文件类型|File type|檔案類型|ファイルの種類|파일 유형|Dateityp|Type de fichier|Tipo de archivo
+修改日期|Date modified|修改日期|更新日|수정 날짜|Änderungsdatum|Date de modification|Fecha de modificación
+当前目录|This folder|目前資料夾|このフォルダー|현재 폴더|Dieser Ordner|Ce dossier|Esta carpeta
+更多条件|More filters|更多條件|その他の条件|추가 조건|Weitere Filter|Autres filtres|Más filtros
+按文件名搜索，支持拼音首字母、空格分词和 * ? 通配符。以单引号开头可关闭模糊匹配。|Search names with pinyin initials, separate words or * and ? wildcards. Start with ' for literal matches.|依檔名搜尋，支援拼音首字母、空格分詞和 * ? 萬用字元。開頭加單引號可關閉模糊比對。|ピンインの頭文字、空白区切り、* と ? を使用可能。先頭の ' であいまい検索を無効化。|병음 첫 글자, 공백 구분, * 및 ? 지원. 맨 앞에 '를 입력하면 유사 검색을 끕니다.|Pinyin-Initialen, einzelne Wörter oder * und ? verwenden. Mit ' am Anfang ohne unscharfe Treffer.|Initiales pinyin, mots séparés, * et ? acceptés. Commencez par ' pour exclure les résultats approchants.|Use iniciales pinyin, palabras separadas o * y ?. Empiece por ' para excluir las coincidencias aproximadas.
+示例：ext:rar;zip　size:>1gb　dm:7d　tag:工作|Example  ext:rar;zip size:>1gb dm:7d tag:work|範例：ext:rar;zip　size:>1gb　dm:7d　tag:工作|例  ext:rar;zip size:>1gb dm:7d tag:仕事|예  ext:rar;zip size:>1gb dm:7d tag:업무|Beispiel  ext:rar;zip size:>1gb dm:7d tag:Arbeit|Exemple  ext:rar;zip size:>1gb dm:7d tag:travail|Ejemplo  ext:rar;zip size:>1gb dm:7d tag:trabajo
+正文、媒体参数和文件夹统计仅限本机目录，读取文件可能需要较长时间。|Contents, media properties and folder statistics are local only. Reading files can take time.|內文、媒體參數和資料夾統計僅限本機目錄，讀取檔案可能需要較長時間。|本文、メディア情報、フォルダー統計はローカルのみ。読み取りに時間がかかる場合があります。|본문, 미디어 정보, 폴더 통계는 로컬 전용이며 시간이 걸릴 수 있습니다.|Inhalte, Medien und Ordnerstatistiken nur lokal. Das Lesen kann dauern.|Contenu, médias et statistiques de dossier en local uniquement. La lecture peut prendre du temps.|Contenido, datos multimedia y estadísticas de carpeta solo en local. La lectura puede tardar.
+搜索设置|Search settings|搜尋設定|検索設定|검색 설정|Sucheinstellungen|Paramètres de recherche|Ajustes de búsqueda
+保存搜索|Save search|儲存搜尋|検索を保存|검색 저장|Suche speichern|Enregistrer|Guardar búsqueda
+清除条件|Reset|清除條件|条件をクリア|조건 지우기|Zurücksetzen|Réinitialiser|Restablecer
+默认搜索范围|Default scope|預設搜尋範圍|既定の検索範囲|기본 검색 범위|Standardsuchbereich|Étendue par défaut|Ámbito predeterminado
+优先显示常打开的项目|Prefer frequently opened items|優先顯示常開啟的項目|よく開く項目を優先|자주 연 항목 우선|Häufig geöffnete Elemente bevorzugen|Prioriser les éléments souvent ouverts|Priorizar elementos frecuentes
+清除使用记录|Clear usage history|清除使用記錄|使用履歴を消去|사용 기록 지우기|Verlauf löschen|Effacer l’historique|Borrar historial
+索引位置|Indexed locations|索引位置|インデックスの場所|색인 위치|Indizierte Orte|Emplacements indexés|Ubicaciones indexadas
+每行一个完整路径，可填写盘符、文件夹或网络共享。设置后“此电脑”只搜索这些位置。留空会移除索引，改为按需扫描本机磁盘。|One drive, folder or network share per line. This PC searches only these locations. Leave blank to remove the index and scan local drives on demand.|每行一個磁碟機、資料夾或網路共用路徑。「本機」只搜尋這些位置。留空移除索引，改為按需掃描本機磁碟。|ドライブ、フォルダー、共有のパスを1行に1件入力。PC検索はこれらに限定されます。空欄で索引を削除し、必要時にローカルドライブを検索します。|줄마다 드라이브, 폴더 또는 공유 경로를 입력하세요. 내 PC는 이 위치만 검색합니다. 비워 두면 색인을 제거하고 로컬 드라이브를 필요할 때 검색합니다.|Ein Laufwerk, Ordner oder Netzwerkpfad pro Zeile. Dieser PC durchsucht nur diese Orte. Leer lassen, um den Index zu löschen und lokale Laufwerke bei Bedarf zu scannen.|Un lecteur, dossier ou partage par ligne. Ce PC ne cherchera que dans ces emplacements. Laissez vide pour supprimer l’index et analyser les disques locaux à la demande.|Una unidad, carpeta o recurso por línea. Este equipo buscará solo en estas ubicaciones. Deje en blanco para eliminar el índice y explorar unidades locales bajo demanda.
+排除目录|Excluded folders|排除資料夾|除外フォルダー|제외 폴더|Ausgeschlossene Ordner|Dossiers exclus|Carpetas excluidas
+重建索引|Rebuild index|重建索引|インデックスを再構築|색인 다시 만들기|Index neu erstellen|Reconstruire l’index|Reconstruir índice
+设置标签|Set tags|設定標籤|タグを設定|태그 설정|Tags festlegen|Définir les étiquettes|Asignar etiquetas
+标签|Tags|標籤|タグ|태그|Tags|Étiquettes|Etiquetas
+使用逗号分隔。保存会替换所选路径的标签，留空会清除。标签只保存在本机，文件移动后需重新设置。|Separate tags with commas. Save replaces tags for selected paths. Leave blank to clear. Tags stay local and must be set again after moving a file.|以逗號分隔。儲存將取代所選路徑的標籤，留空清除。僅存於本機，移動檔案後需重新設定。|カンマ区切りで選択パスのタグを置換。空欄で削除。ローカル保存のため移動後は再設定してください。|쉼표로 구분하세요. 저장하면 선택한 경로의 태그가 바뀌며 비우면 삭제됩니다. 로컬에만 저장되며 이동 후 다시 설정해야 합니다.|Kommagetrennt. Speichern ersetzt die Tags der Pfade. Leer lassen zum Löschen. Nur lokal, nach Verschieben neu festlegen.|Séparez par des virgules. Enregistrer remplace les étiquettes des chemins choisis. Laissez vide pour effacer. Stockage local, à rétablir après déplacement.|Separe con comas. Al guardar se sustituyen las etiquetas de las rutas. Deje vacío para borrarlas. Son locales y deben reasignarse después de mover el archivo.
+所在目录|Location|所在資料夾|場所|위치|Ort|Emplacement|Ubicación
+打开所在文件夹|Open containing folder|開啟所在資料夾|保存先フォルダーを開く|포함 폴더 열기|Enthaltenden Ordner öffnen|Ouvrir le dossier parent|Abrir carpeta contenedora
+搜索此电脑|Search this PC|搜尋本機|PCを検索|내 PC 검색|Diesen PC durchsuchen|Rechercher sur ce PC|Buscar en este equipo
+上次选择|Last choice|上次選擇|前回の選択|마지막 선택|Letzte Auswahl|Dernier choix|Última selección
+空文件|Empty files|空檔案|空のファイル|빈 파일|Leere Dateien|Fichiers vides|Archivos vacíos
+空文件夹|Empty folders|空資料夾|空のフォルダー|빈 폴더|Leere Ordner|Dossiers vides|Carpetas vacías
+小于 1 MB|Under 1 MB|小於 1 MB|1 MB 未満|1 MB 미만|Unter 1 MB|Moins de 1 Mo|Menos de 1 MB
+大于 100 MB|Over 100 MB|大於 100 MB|100 MB 超|100 MB 초과|Über 100 MB|Plus de 100 Mo|Más de 100 MB
+大于 1 GB|Over 1 GB|大於 1 GB|1 GB 超|1 GB 초과|Über 1 GB|Plus de 1 Go|Más de 1 GB
+大于 10 GB|Over 10 GB|大於 10 GB|10 GB 超|10 GB 초과|Über 10 GB|Plus de 10 Go|Más de 10 GB
+最近 7 天|Last 7 days|最近 7 天|過去7日間|최근 7일|Letzte 7 Tage|7 derniers jours|Últimos 7 días
+最近 30 天|Last 30 days|最近 30 天|過去30日間|최근 30일|Letzte 30 Tage|30 derniers jours|Últimos 30 días
+本周|This week|本週|今週|이번 주|Diese Woche|Cette semaine|Esta semana
+本月|This month|本月|今月|이번 달|Diesen Monat|Ce mois-ci|Este mes
+文件夹大于 1 GB|Folders over 1 GB|資料夾大於 1 GB|1 GB 超のフォルダー|1 GB 초과 폴더|Ordner über 1 GB|Dossiers de plus de 1 Go|Carpetas de más de 1 GB
+文件总数大于 100|Over 100 files|檔案總數大於 100|ファイル数が100超|파일 100개 초과|Über 100 Dateien|Plus de 100 fichiers|Más de 100 archivos
+宽度至少 1920|Width ≥ 1920|寬度至少 1920|幅 1920 以上|너비 1920 이상|Breite ≥ 1920|Largeur ≥ 1920|Ancho ≥ 1920
+分辨率 1920 × 1080|Resolution 1920 × 1080|解析度 1920 × 1080|解像度 1920 × 1080|해상도 1920 × 1080|Auflösung 1920 × 1080|Résolution 1920 × 1080|Resolución 1920 × 1080
+时长超过 10 分钟|Longer than 10 min|長度超過 10 分鐘|10 分超|10분 초과|Über 10 Min.|Plus de 10 min|Más de 10 min
+分卷压缩包|Split archives|分割壓縮檔|分割アーカイブ|분할 압축 파일|Geteilte Archive|Archives fractionnées|Archivos divididos
+加密压缩包|Encrypted archives|加密壓縮檔|暗号化アーカイブ|암호화된 압축 파일|Verschlüsselte Archive|Archives chiffrées|Archivos cifrados
+文件内容|File contents|檔案內容|ファイルの内容|파일 내용|Dateiinhalt|Contenu du fichier|Contenido de archivo
+正在建立索引|Indexing|正在建立索引|索引作成中|색인 생성 중|Indizierung läuft|Indexation en cours|Indexando
+索引已暂停|Indexing paused|索引已暫停|索引作成を一時停止中|색인 일시 중지됨|Indizierung pausiert|Indexation en pause|Indexación pausada
+已建立索引|Indexed|已建立索引|索引作成済み|색인 생성됨|Indiziert|Indexé|Indexado
+未启用索引|Indexing off|未啟用索引|索引は無効です|색인 꺼짐|Indizierung aus|Indexation désactivée|Indexación desactivada
+暂停索引|Pause indexing|暫停索引|索引を一時停止|색인 일시 중지|Indizierung pausieren|Suspendre|Pausar índice
+继续索引|Resume indexing|繼續索引|索引を再開|색인 계속|Indizierung fortsetzen|Reprendre|Reanudar índice
+正在搜索|Searching|正在搜尋|検索中|검색 중|Suche läuft|Recherche en cours|Buscando
+匹配|Matches|符合|一致|일치|Treffer|Résultats|Coincidencias
+搜索未完成|Search incomplete|搜尋未完成|検索未完了|검색 미완료|Suche unvollständig|Recherche incomplète|Búsqueda incompleta
+相似结果|Similar results|相似結果|類似の結果|유사 결과|Ähnliche Ergebnisse|Résultats similaires|Resultados similares
+隐藏相似结果|Hide similar results|隱藏相似結果|類似結果を隠す|유사 결과 숨기기|Ähnliche ausblenden|Masquer les résultats similaires|Ocultar resultados similares
+代码|Code|程式碼|コード|코드|Code|Code|Código
+应用程序|Apps|應用程式|アプリ|앱|Apps|Applications|Aplicaciones
+不限|Any|不限|指定なし|제한 없음|Alle|Tout|Cualquiera
+关闭搜索|Close search|關閉搜尋|検索を閉じる|검색 닫기|Suche schließen|Fermer la recherche|Cerrar búsqueda
 搜索当前目录|Search this folder|搜尋目前資料夾|このフォルダーを検索|현재 폴더 검색|Diesen Ordner durchsuchen|Rechercher dans ce dossier|Buscar en esta carpeta
 搜索含子目录|Search subfolders too|搜尋包含子資料夾|サブフォルダーも検索|하위 폴더도 검색|Auch Unterordner durchsuchen|Chercher aussi dans les sous-dossiers|Buscar también en subcarpetas
 搜索时包含子目录|Include subfolders in search|搜尋時包含子資料夾|サブフォルダーを検索に含める|검색에 하위 폴더 포함|Unterordner in Suche einbeziehen|Inclure les sous-dossiers dans la recherche|Incluir subcarpetas en la búsqueda
@@ -2349,6 +2419,16 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
 扩展名|Extension|副檔名|拡張子|확장자|Dateiendung|Extension|Extensión
 属性|Properties|屬性|属性|속성|Eigenschaften|Propriétés|Propiedades
 链接目标|Link target|連結目標|リンク先|링크 대상|Linkziel|Cible du lien|Destino del enlace
+数量|Count|數量|ファイル数|파일 수|Anzahl|Nombre|Cantidad
+文件总数（含子目录）|Total files (including subfolders)|檔案總數（含子資料夾）|総ファイル数（サブフォルダーを含む）|전체 파일 수(하위 폴더 포함)|Dateien gesamt (inkl. Unterordner)|Total des fichiers (sous-dossiers inclus)|Total de archivos (incluidas subcarpetas)
+{count} 个文件|Files: {count}|{count} 個檔案|{count} ファイル|파일 {count}개|Dateien: {count}|Fichiers : {count}|Archivos: {count}
+至少 {count} 个文件|At least {count} files|至少 {count} 個檔案|{count} ファイル以上|파일 {count}개 이상|Mindestens {count} Dateien|Au moins {count} fichiers|Al menos {count} archivos
+总数量|Total files|總數量|総ファイル数|전체 파일 수|Dateien gesamt|Total des fichiers|Total de archivos
+项目数|Items|項目數|項目数|항목 수|Elemente|Éléments|Elementos
+目录内容|Folder contents|資料夾內容|フォルダーの内容|폴더 내용|Ordnerinhalt|Contenu du dossier|Contenido de la carpeta
+仅统计当前目录下的文件，不含子目录|Only files directly in this folder, excluding subfolders|僅計算此資料夾內的檔案，不含子資料夾|直下のファイルのみ。サブフォルダーは含みません|하위 폴더를 제외한 현재 폴더의 파일만 계산|Nur Dateien direkt in diesem Ordner, ohne Unterordner|Uniquement les fichiers de ce dossier, sans les sous-dossiers|Solo archivos de esta carpeta, sin subcarpetas
+正在统计文件数量并排序…|Counting files and sorting…|正在統計檔案數量並排序…|ファイル数を集計して並べ替えています…|파일 수 계산 및 정렬 중…|Dateien werden gezählt und sortiert…|Comptage et tri des fichiers…|Contando y ordenando archivos…
+{total} 项 · {files} 个文件 · {dirs} 个文件夹|Items: {total} · Files: {files} · Folders: {dirs}|{total} 個項目 · {files} 個檔案 · {dirs} 個資料夾|合計 {total} 件 · ファイル {files} 件 · フォルダー {dirs} 件|전체 {total}개 · 파일 {files}개 · 폴더 {dirs}개|Elemente: {total} · Dateien: {files} · Ordner: {dirs}|Éléments : {total} · Fichiers : {files} · Dossiers : {dirs}|Elementos: {total} · Archivos: {files} · Carpetas: {dirs}
 图像尺寸|Image dimensions|影像尺寸|画像サイズ|이미지 크기|Bildabmessungen|Dimensions de l’image|Dimensiones de imagen
 恢复默认列|Reset columns|還原預設欄位|列を既定に戻す|기본 열 복원|Spalten zurücksetzen|Réinitialiser les colonnes|Restablecer columnas
 恢复默认列宽|Reset column widths|還原預設欄寬|列幅を既定に戻す|기본 열 너비 복원|Spaltenbreiten zurücksetzen|Réinitialiser la largeur des colonnes|Restablecer ancho de columnas
@@ -2414,6 +2494,8 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
 文件路径已变化，请刷新|The file path changed. Refresh the list.|檔案路徑已變更，請重新整理|ファイルのパスが変わりました。一覧を更新してください|파일 경로가 변경되었습니다. 목록을 새로 고치세요.|Dateipfad geändert. Liste aktualisieren.|Le chemin du fichier a changé. Actualisez la liste.|La ruta del archivo cambió. Actualiza la lista.
 文件已变化，请刷新后重新选择|The file changed. Refresh the list and select it again.|檔案已變更，請重新整理後再選取|ファイルが変更されました。一覧を更新して選び直してください|파일이 변경되었습니다. 목록을 새로 고친 후 다시 선택하세요.|Datei geändert. Liste aktualisieren und Datei erneut auswählen.|Le fichier a changé. Actualisez la liste et sélectionnez-le à nouveau.|El archivo cambió. Actualiza la lista y vuelve a seleccionarlo.
 目录含链接|The folder contains links|資料夾含有連結|フォルダーにリンクが含まれています|폴더에 링크가 있습니다|Der Ordner enthält Verknüpfungen|Le dossier contient des liens|La carpeta contiene enlaces
+目录修改时间已变化，请刷新后重新选择|The folder modification time changed. Refresh and select it again.|目錄修改時間已變更，請重新整理後再選取|フォルダーの更新日時が変わりました。更新して選び直してください。|폴더 수정 시간이 변경되었습니다. 새로 고친 후 다시 선택하세요.|Der Änderungszeitpunkt des Ordners hat sich geändert. Aktualisieren und erneut auswählen.|La date de modification du dossier a changé. Actualisez et sélectionnez-le à nouveau.|Cambió la fecha de modificación de la carpeta. Actualiza y vuelve a seleccionarla.
+无法确认是原来的文件或目录，请刷新后重新选择|Could not verify the original file or folder. Refresh and select it again.|無法確認是原來的檔案或目錄，請重新整理後再選取|元のファイルまたはフォルダーを確認できません。更新して選び直してください。|원래 파일 또는 폴더인지 확인할 수 없습니다. 새로 고친 후 다시 선택하세요.|Die ursprüngliche Datei oder der Ordner konnte nicht bestätigt werden. Aktualisieren und erneut auswählen.|Impossible de vérifier le fichier ou dossier d’origine. Actualisez et sélectionnez-le à nouveau.|No se pudo verificar el archivo o la carpeta original. Actualiza y vuelve a seleccionarlo.
 目录已变化|The folder changed|資料夾已變更|フォルダーが変更されました|폴더가 변경되었습니다|Der Ordner wurde geändert|Le dossier a changé|La carpeta cambió
 源目录已变化|The source folder changed|來源資料夾已變更|コピー元のフォルダーが変更されました|원본 폴더가 변경되었습니다|Der Quellordner wurde geändert|Le dossier source a changé|La carpeta de origen cambió
 源目录内容已变化|The contents of the source folder changed|來源資料夾的內容已變更|コピー元のフォルダーの内容が変更されました|원본 폴더의 내용이 변경되었습니다|Der Inhalt des Quellordners wurde geändert|Le contenu du dossier source a changé|El contenido de la carpeta de origen cambió
@@ -8006,7 +8088,13 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["正在校验副本：{name}；校验成功后才发布并处理源文件。","Verifying {name}. The copy is published and the source processed only after verification.","正在驗證副本：{name}。驗證成功後才會發佈並處理來源檔案。","{name} を検証中。成功した場合のみコピーを確定して元ファイルを処理します。","{name} 검증 중. 성공한 후에만 복사본을 게시하고 원본을 처리합니다.","{name} wird geprüft. Erst danach werden Kopie und Quelle verarbeitet.","Vérification de {name}. La copie sera publiée et la source traitée après validation.","Verificando {name}. Solo tras la verificación se publica la copia y se procesa el origen."],
     ["传输完成：{count} 项{skip}{backup}","Transfer complete: {count} items{skip}{backup}","傳輸完成：{count} 個項目{skip}{backup}","転送完了：{count} 件{skip}{backup}","전송 완료: {count}개 항목{skip}{backup}","Übertragung abgeschlossen: {count} Einträge{skip}{backup}","Transfert terminé : {count} éléments{skip}{backup}","Transferencia completada: {count} elementos{skip}{backup}"],
     ["；跳过 {count} 个同名文件，移动时这些源文件保留",". Skipped {count} matching files. Their originals are kept when moving.","；已略過 {count} 個同名檔案，移動時保留這些來源檔案","。同名ファイル {count} 件をスキップしました。移動時も元ファイルは残ります",". 동일한 이름의 파일 {count}개를 건너뛰었습니다. 이동 시 원본이 유지됩니다.",". {count} gleichnamige Dateien übersprungen. Quellen bleiben beim Verschieben erhalten.",". {count} fichiers ignorés. Leurs sources restent en place lors du déplacement.",". Se omitieron {count} archivos. Se conservan los originales al mover."],
-    ["；原文件备份：{paths}"," · Originals backed up at {paths}","；原始檔案備份：{paths}","。元ファイルのバックアップ：{paths}"," · 원본 백업: {paths}"," · Sicherung der Originale: {paths}"," · Sauvegardes : {paths}"," · Copias de seguridad: {paths}"],
+    ["保留被替换的旧文件以便撤销","Keep replaced files for undo","保留被取代的舊檔以便復原","元に戻せるように置換前のファイルを保持","실행 취소를 위해 이전 파일 보관","Ersetzte Dateien zum Rückgängigmachen behalten","Conserver les anciens fichiers pour pouvoir annuler","Conservar los archivos anteriores para deshacer"],
+    ["不保留旧文件，本次传输无法撤销。","Without the originals, this transfer cannot be undone.","不保留舊檔，此次傳輸無法復原。","元のファイルを保持しない場合、この転送は元に戻せません。","이전 파일을 보관하지 않으면 이 전송을 취소할 수 없습니다.","Ohne Originale kann diese Übertragung nicht rückgängig gemacht werden.","Sans les originaux, ce transfert est irréversible.","Sin los originales, no se podrá deshacer esta transferencia."],
+    ["替换且不备份","Replace without backup","取代且不備份","バックアップなしで置換","백업 없이 교체","Ohne Sicherung ersetzen","Remplacer sans sauvegarde","Reemplazar sin copia de seguridad"],
+    ["{result} · 已替换 {count} 个文件，未备份","{result} · {count} files replaced without backup","{result} · 已取代 {count} 個檔案，未備份","{result} · バックアップなしで {count} 件を置換","{result} · 백업 없이 파일 {count}개 교체","{result} · {count} Dateien ohne Sicherung ersetzt","{result} · {count} fichiers remplacés sans sauvegarde","{result} · {count} archivos reemplazados sin copia de seguridad"],
+    ["；已备份到 {count} 个位置"," · Backup locations: {count}","；已備份到 {count} 個位置","。バックアップ先 {count} か所"," · 백업 위치 {count}곳"," · Sicherungsorte: {count}"," · Emplacements de sauvegarde : {count}"," · Ubicaciones de copia: {count}"],
+    ["目标空间不足，需 {need}，可用 {free}，当前项目尚未开始","Not enough space: {need} needed, {free} available. Current item not started.","目標空間不足，需 {need}，可用 {free}，目前項目尚未開始","空き容量不足。必要 {need}、空き {free}。現在の項目は未開始です","공간 부족. 필요 {need}, 사용 가능 {free}. 현재 항목은 시작되지 않았습니다","Zu wenig Speicherplatz. Benötigt: {need}, frei: {free}. Aktuelles Element nicht gestartet.","Espace insuffisant. Requis : {need}, disponible : {free}. Élément actuel non démarré.","Espacio insuficiente. Se necesitan {need}, hay {free} disponibles. El elemento actual no se ha iniciado."],
+    ["目标磁盘空间不足，请释放空间后核对传输明细","Destination disk full. Free space and review transfer details.","目標磁碟空間不足，請釋放空間後核對傳輸明細","空き容量を確保して転送の詳細を確認してください","대상 디스크 공간을 확보하고 전송 내역을 확인하세요","Zieldatenträger voll. Speicher freigeben und Übertragung prüfen.","Disque plein. Libérez de l’espace et vérifiez les détails du transfert.","Disco lleno. Libera espacio y revisa la transferencia."],
     ["传输未全部完成：已完成 {count} 项；{error}","Transfer incomplete. Completed: {count}. {error}","傳輸未完成，已完成 {count} 個項目。{error}","転送未完了。完了 {count} 件。{error}","전송 미완료. {count}개 완료. {error}","Übertragung unvollständig. Fertig: {count}. {error}","Transfert incomplet. Éléments terminés : {count}. {error}","Transferencia incompleta. Completados: {count}. {error}"],
     ["已取消，已完成的副本保留。","Cancelled. Completed copies were kept.","已取消，保留已完成的副本。","キャンセルしました。完了したコピーは残ります。","취소했습니다. 완료된 복사본은 유지됩니다.","Abgebrochen. Fertige Kopien bleiben erhalten.","Annulé. Les copies terminées sont conservées.","Cancelado. Se conservan las copias terminadas."],
     ["拖到目标文件夹","Drag to the destination folder","拖到目標資料夾","移動先のフォルダーにドラッグ","대상 폴더로 드래그","In den Zielordner ziehen","Glisser vers le dossier cible","Arrastrar a la carpeta de destino"],
