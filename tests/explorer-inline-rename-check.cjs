@@ -20,7 +20,7 @@ const key=(w,input,key,extra={})=>input.dispatchEvent(new w.KeyboardEvent('keydo
    const trigger=d.querySelectorAll('.entry-open')[index];trigger.click();trigger.focus();
    key(w,trigger,'F2');
    const input=$('inlineRenameInput');
-   assert(!$('nameDialog').open);assert.equal(input.closest('.entry'),trigger.closest('.entry'));
+   assert(!d.querySelector('dialog[open]'));assert.equal(input.closest('.entry'),trigger.closest('.entry'));
    assert(!input.closest('button'),'the rename input must not be a child of the open button');
    assert.equal(d.activeElement,input);
    return input;

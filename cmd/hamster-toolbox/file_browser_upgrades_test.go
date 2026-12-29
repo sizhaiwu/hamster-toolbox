@@ -64,6 +64,20 @@ func TestRemovedAutomaticPreviewSettings(t *testing.T) {
 	}
 }
 
+func TestSystemPreviewPreference(t *testing.T) {
+	s := &server{dataDir: t.TempDir(), token: "test-session"}
+	for _, field := range []string{"ImagePreviewMode", "VideoPreviewMode"} {
+		w := requestAPI(t, s, "/api/ui-settings", map[string]any{field: "system"})
+		if w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	p, err := (&server{dataDir: s.dataDir}).loadPreferences()
+	if err != nil || p.ImagePreviewMode != "system" || p.VideoPreviewMode != "system" {
+		t.Fatal(p, err)
+	}
+}
+
 func TestGeneralSettingsPartialUpdateAndValidation(t *testing.T) {
 	s := &server{dataDir: t.TempDir(), token: "test-session"}
 	w := requestAPI(t, s, "/api/ui-settings", map[string]any{"BrowserAutoPlay": false, "BrowserMuted": true, "RememberPlayback": true, "RestoreTabs": true, "FontScale": 110, "ThumbnailCacheMB": 0, "DefaultPlayer": "mpv", "ImagePreviewMode": "current", "VideoPreviewMode": "floating"})

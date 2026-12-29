@@ -79,6 +79,61 @@ func openWithFixture(t *testing.T) (*fileBrowser, string, string) {
 	return b, file, listing.Entries[0].Version
 }
 
+func TestDefaultApplicationDocuments(t *testing.T) {
+	for _, name := range []string{"book.pdf", "photo.JpG", "a & b.txt", "a.mp4", "a.zip", "tests.7z", "a.rar", "audio.flac", "a.docx"} {
+		if !defaultApplicationDocument(name) {
+			t.Error(name)
+		}
+	}
+	for _, name := range []string{"unsafe.exe", "file.txt.bat", "link.lnk", "test.url", "script.ps1", "icon.scr", "test.vbs", "test.js", "test.cmd"} {
+		if defaultApplicationDocument(name) {
+			t.Error(name)
+		}
+	}
+}
+
+func TestDefaultApplicationLocalOnly(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows Shell")
+	}
+	b, path, version := openWithFixture(t)
+	calls := 0
+	b.openDefaultFile = func(ctx context.Context, file string) error {
+		calls++
+		original, err1 := os.Stat(path)
+		opened, err2 := os.Stat(file)
+		if err1 != nil || err2 != nil || !os.SameFile(original, opened) {
+			t.Fatal("unexpected path", file)
+		}
+		return nil
+	}
+	open := func(remote, program string, proxied bool) int {
+		input, _ := json.Marshal(map[string]any{"Path": path, "Version": version, "Default": true, "Program": program})
+		r := httptest.NewRequest("POST", "/files/api/open-with", strings.NewReader(string(input)))
+		r.RemoteAddr = remote
+		r.Header.Set("X-Hamster-Browser", "1")
+		if proxied {
+			r = r.WithContext(context.WithValue(r.Context(), serverOwnerKey{}, true))
+		}
+		w := httptest.NewRecorder()
+		b.dispatch(w, r, true, "api/open-with")
+		return w.Code
+	}
+	const local = "127.0.0.1:12000"
+	if code := open(local, "", false); code != 200 || calls != 1 {
+		t.Fatal("expected one default open", code, calls)
+	}
+	if open("192.0.2.1:12000", "", false) == 200 || open(local, "", true) == 200 || open(local, path, false) == 200 {
+		t.Fatal("unsafe default open accepted")
+	}
+	if err := os.WriteFile(path, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if open(local, "", false) == 200 || calls != 1 {
+		t.Fatal("changed item reached the launcher", calls)
+	}
+}
+
 func TestOpenWithOwnerValidationAndCancellation(t *testing.T) {
 	b, file, version := openWithFixture(t)
 	calls := 0

@@ -27,14 +27,14 @@ test('Explorer shortcuts switch, cycle, close and reopen without reloading the a
  assert(key(t,'w',{repeat:true}));assert.equal(w.qa.tabs.length,2);
  assert(!key(t,'w',{isComposing:true}));assert(!key(t,'w',{altKey:true}));
  assert(!key(t,'0'));assert(!key(t,'w',{shiftKey:true}));
- $('nameDialog').showModal();assert(!key(t,'w'));$('nameDialog').close();
+ $('deleteDialog').showModal();assert(!key(t,'w'));$('deleteDialog').close();
  assert(key(t,'w'));await ready(t,1,0);
  assert(key(t,'w'));assert.equal(w.qa.tabs.length,1);
  assert(key(t,'T',{shiftKey:true}));await ready(t,2,1);
  assert.equal($('location').value,'E:\\other');
  assert(key(t,'F4'));await ready(t,1,0);
  assert(!t.d.querySelector('#explorerPathMenu:not([hidden])'));
- assert(key(t,'N',{shiftKey:true}));assert($('nameDialog').open);$('nameCancel').click();
+ assert(key(t,'N',{shiftKey:true}));await wait(()=>$('inlineRenameInput'),'shortcut inline create');$('inlineRenameInput').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  w.qa.openRecycleTab();await ready(t,2,1);
  assert(!$('recyclePage').hidden);
  assert(key(t,'w'));await ready(t,1,0);

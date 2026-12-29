@@ -228,6 +228,10 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	emit(response)
 }
 
+func fileBusyError(err error) bool {
+	return errors.Is(err, syscall.EBUSY) || runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33)))
+}
+
 // A move can have committed files without a history token. Only retry an
 // uncommitted rename or a source read that failed before publication.
 func describeMoveFailure(response map[string]any, err error, report toolbox.BrowserMoveReport, src, dst string, conflict bool, ref *toolbox.BrowserItemRef) {
@@ -243,7 +247,7 @@ func describeMoveFailure(response map[string]any, err error, report toolbox.Brow
 	switch {
 	case errors.Is(err, os.ErrPermission):
 		kind = "access"
-	case errors.Is(err, syscall.EBUSY) || runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33))):
+	case fileBusyError(err):
 		kind = "busy"
 	case errors.Is(err, syscall.ENOTEMPTY) || runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(145)):
 		kind = "not-empty"

@@ -73,9 +73,18 @@ func (s *server) desktopCanExit() bool {
 	return r.allTasksIdle() && r.desktopBackgroundIdle()
 }
 
-func (s *server) prepareDesktopUpdate(explicit bool, clientPID uint32) error {
+func (s *server) installOnExit() bool {
+	if s.applicationUpdates == nil {
+		return false
+	}
+	u := s.applicationUpdates
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.state.Mode == updateOnExit && u.state.Ready && !u.state.Busy && u.lastFailure != u.prepared.Asset && u.lastFailure != u.prepared.Version
+}
+func (s *server) prepareDesktopUpdate(explicit bool, clientPID uint32, background bool) error {
 	if s.applicationUpdates != nil {
-		err := s.applicationUpdates.launchOnExit(explicit, clientPID)
+		err := s.applicationUpdates.launchOnExit(explicit, clientPID, background)
 		if err != nil && !explicit {
 			s.applicationUpdates.recordLaunchFailure(err)
 			return nil
@@ -88,13 +97,27 @@ func (s *server) prepareDesktopUpdate(explicit bool, clientPID uint32) error {
 	return nil
 }
 func (s *server) beginDesktopExit() bool {
+	return s.commitExit(false)
+}
+
+func (s *server) commitExit(updating bool) bool {
 	r := s.taskRoot()
 	r.taskDispatchMu.Lock()
 	defer r.taskDispatchMu.Unlock()
 	if !r.allTasksIdle() || !r.desktopBackgroundIdle() {
 		return false
 	}
+	if updating && !r.holdForUpdate() {
+		return false
+	}
 	r.mu.Lock()
+	if r.desktopClosing {
+		r.mu.Unlock()
+		if updating {
+			r.releaseUpdateHold()
+		}
+		return false
+	}
 	r.desktopClosing = true
 	r.mu.Unlock()
 	return true

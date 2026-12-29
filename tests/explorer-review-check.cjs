@@ -61,17 +61,13 @@ async function checkOperationNotices(){
   await wait(()=>$('entries').children.length===1,'notice fixture');
   await go(t,'E:\\demo');
   $('dismissNotice').click();
-  $('newFolder').click();$('nameCancel').click();
-  assert.equal(writes().length,0);assert($('noticeToast').hidden);
-  for(const [button,name,expected] of [
-   ['newFolder','示例 & 资料','已新建文件夹：示例 & 资料'],
-   ['newFile','demo.txt','已新建文件：demo.txt'],
-   ['rename','样本.jpg','已重命名为：样本.jpg']
-  ]){
-   if(button==='rename')select(1);
-   const rename=button==='rename',editing=()=>rename?!!$('inlineRenameInput'):$('nameDialog').open;
-   $(button).click();assert(editing());
-   const input=$(rename?'inlineRenameInput':'newName'),error=$(rename?'inlineRenameError':'nameError');
+  for(const [button,expected] of [['newFolder','已新建文件夹：新建文件夹'],['newFile','已新建文件：新建文件.txt']]){
+   $(button).click();await wait(()=>$('inlineRenameInput'),'created');checkNotice(t,expected);
+   $('inlineRenameInput').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  }
+  {
+   const name='样本.jpg',expected='已重命名为：样本.jpg';select(1);$('rename').click();
+   const input=$('inlineRenameInput'),error=$('inlineRenameError'),editing=()=>!!$('inlineRenameInput');
    const submit=()=>input.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
    input.value=name;
    fail=true;submit();await wait(()=>error.textContent==='fixture name conflict','name conflict');

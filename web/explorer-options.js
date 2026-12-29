@@ -1,7 +1,7 @@
 // Explorer-only preferences. The shared dialog is also used by other workspaces.
 const explorerOptionDefaults={
   font:'',toolsFirst:'off',darkStyle:'gray',material:'solid',accent:'default',tint:'0',opacity:'15',scale:'100',
-  folders:'always',dates:'short',units:'binary',dotfiles:'on',protected:'on',network:'on',
+  folders:'always',dates:'short',units:'binary',dotfiles:'on',protected:'on',network:'on',recent:'on',
   sizes:'on',single:'off',hover:'off',checks:'off',status:'on',across:'off',swipe:'off',tabs:'on',tools:'on'
 };
 let explorerOptions={...explorerOptionDefaults},optionsReady=false,layoutUndo=null;
@@ -81,7 +81,7 @@ function bindExplorerPointSelection(open,item){
   open.addEventListener('pointerenter',event=>{
     if(!optionOn('single')||!optionOn('hover')||event.pointerType!=='mouse'||event.buttons||event.ctrlKey||event.metaKey||event.shiftKey)return;
     timer=setTimeout(()=>{
-      if(loading||mutating||inlineRename||selectionMode||selection.size>1||!open.isConnected||document.querySelector('dialog[open]')||!optionOn('hover')||!optionOn('single'))return;
+      if(loading||mutating||inlineRename||selectionMode||selection.size>1||!open.isConnected||explorerBlockingDialog()||!optionOn('hover')||!optionOn('single'))return;
       selection.clear();selectItem(item,{},true);
     },400);
   });
@@ -108,7 +108,8 @@ function setExplorerOption(key,value){
   if(key==='single')syncExplorerOpenHints();
   if(key==='scale'||key==='font')window.dispatchEvent(new Event('resize'));
   if(key==='across'){tabTravel.back.length=tabTravel.forward.length=0;updateTabActions()}
-  if(['folders','protected','dotfiles'].includes(key)&&!mutating)navigate(path,{remember:false});
+  if(key==='folders'&&sortFolders){sortFolders='';persistExplorerLayout()}
+  if(['folders','protected','dotfiles'].includes(key)&&!mutating)navigate(path,{remember:false,followSelection:key==='folders'});
   if(['dates','units'].includes(key))syncRecycleDisplay();
   if(key==='units')refreshExplorerSizeUnits();
   if(['dates','network','sizes','checks'].includes(key)){
@@ -256,6 +257,8 @@ function initializeExplorerOptions(){
   toggle(navigation,'swipe','触控板横向滑动后退或前进');
   toggle(navigation,'details','显示预览与详情',toggleDetailsPane);
   const layout=$('explorerLayoutSettings').querySelector('.settings-card');
+  if(windowsShellEnabled())toggle(layout,'recent','在「此电脑」显示最近使用的文件',enabled=>explorerHomePage.setVisible(enabled),
+    '需要同时开启 Windows 的最近文件记录和显示。关闭此项会停止读取，不会清空记录。');
   toggle(layout,'pagination','分页显示',enabled=>setExplorerPagination(pageSize,!enabled),
     '关闭后一次显示全部项目，方便全选和框选。大目录会占用更多内存。');
   choose(layout,'pageSize','每页显示条数',Object.fromEntries(explorerPageSizes.map(size=>[size,size+' 条'])),
@@ -268,7 +271,7 @@ function initializeExplorerOptions(){
   function changeSort(sort,order){
     defaultSort=sort;defaultOrder=order;saveDisplayOption({sort,order});
     if(!rememberedLayout(root,path)&&!mutating){
-      sortKey=sort;sortOrder=order;updateExplorerSort();navigate(path,{remember:false});
+      sortKey=sort;sortOrder=order;updateExplorerSort();navigate(path,{remember:false,followSelection:true});
     }
   }
   choose(layout,'sort','默认排序依据',{name:'名称',modified:'修改时间',type:'类型',size:'文件大小',count:'数量','total-count':'总数量',created:'创建时间',extension:'扩展名',attributes:'属性','image-size':'图像尺寸'},key=>changeSort(key,defaultOrder));

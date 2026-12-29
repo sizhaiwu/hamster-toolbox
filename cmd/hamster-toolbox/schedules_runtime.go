@@ -51,7 +51,7 @@ func (m *scheduleManager) unqueue(id string) {
 	}
 }
 func (m *scheduleManager) submit(id string, now time.Time) error {
-	if m.closed {
+	if m.closed || m.updateHold {
 		return errors.New("服务正在退出")
 	}
 	if m.active[id] != nil {

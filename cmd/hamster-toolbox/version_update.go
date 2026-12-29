@@ -207,5 +207,13 @@ func (s *server) versionUpdateAPI(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// The public release endpoint cannot distinguish two builds of the same tag.
+	if u := s.applicationUpdates; u != nil && desktopLoopback(r) {
+		v := u.snapshot()
+		if v.Supported && v.Channel == "stable" && v.Version == v.Current && v.Revision > v.CurrentRevision && v.CurrentRevision != "" && (v.State == "ready" || v.State == "available" || v.State == "downloading") && !state.Available {
+			state.Latest = "v" + v.Version + " · " + v.Revision
+			state.Available, state.State, state.Message = true, "available", v.Message
+		}
+	}
 	send(w, state)
 }

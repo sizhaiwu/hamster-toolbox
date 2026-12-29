@@ -21,6 +21,7 @@ type preferences struct {
 	RememberPlayback      *bool  `json:",omitempty"`
 	RestoreTabs           *bool  `json:",omitempty"`
 	DefaultPlayer         string
+	TextOpenMode          string `json:",omitempty"`
 	ImagePreviewMode      string `json:",omitempty"`
 	VideoPreviewMode      string `json:",omitempty"`
 	FontScale             int
@@ -36,7 +37,7 @@ type preferences struct {
 
 func validMediaPreviewMode(mode string) bool {
 	switch mode {
-	case "current", "floating", "desktop", "mpv":
+	case "current", "floating", "desktop", "mpv", "system":
 		return true
 	}
 	return false
@@ -68,6 +69,9 @@ func (s *server) loadPreferences() (preferences, error) {
 	}
 	if p.Workspaces == nil {
 		p.Workspaces = map[string]toolbox.Config{}
+	}
+	if p.TextOpenMode != "system" && p.TextOpenMode != "editor" {
+		p.TextOpenMode = ""
 	}
 	for _, mode := range []*string{&p.ImagePreviewMode, &p.VideoPreviewMode} {
 		if !validMediaPreviewMode(*mode) {

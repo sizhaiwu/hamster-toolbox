@@ -254,6 +254,24 @@ PDF 图册索引|PDF 圖冊索引|PDF コンタクトシート|PDF 연락판|PDF
 试听|試聽|試聴|들어 보기|Anhören|Écouter|Escuchar
 访问设置|存取設定|アクセス設定|접근 설정|Zugriffseinstellungen|Paramètres d’accès|Configuración de acceso
 升级方式|更新方式|更新方法|업데이트 방식|Aktualisierungsmodus|Mode de mise à jour|Modo de actualización
+更新渠道|更新頻道|更新チャネル|업데이트 채널|Updatekanal|Canal de mise à jour|Canal de actualización
+正式版|正式版|安定版|안정 버전|Stabil|Stable|Estable
+候选版和正式版|候選版和正式版|リリース候補と安定版|후보 및 안정 버전|Release-Kandidaten und stabil|Préversions et versions stables|Candidatas y estables
+每日构建及全部版本|每日建置及所有版本|ナイトリーを含む全バージョン|야간 빌드 및 모든 버전|Alle einschließlich Nightly|Toutes, y compris les versions nocturnes|Todas, incluidas las nocturnas
+自动下载，托盘空闲时安装|自動下載，系統匣閒置時安裝|自動取得してトレイで待機中にインストール|자동 다운로드 후 트레이 유휴 시 설치|Automatisch laden und im Hintergrund bei Inaktivität installieren|Télécharger et installer en arrière-plan en cas d’inactivité|Descargar e instalar en segundo plano al estar inactivo
+所有窗口隐藏到托盘至少 1 分钟且任务结束后安装，完成后留在托盘。|所有視窗隱藏到系統匣至少 1 分鐘且工作結束後安裝，完成後留在系統匣。|全ウィンドウをトレイに隠して1分以上経過し、タスクが完了するとインストールし、トレイに戻ります。|모든 창을 트레이에 숨기고 1분 이상 지나 작업이 끝나면 설치한 뒤 트레이에 남습니다.|Nach einer Minute im Infobereich und Abschluss aller Aufgaben installieren und im Hintergrund bleiben.|Installer après une minute dans la zone de notification et la fin des tâches, puis rester en arrière-plan.|Instalar al finalizar las tareas tras un minuto en la bandeja y seguir en segundo plano.
+任务结束后安装并重启|工作完成後安裝並重新啟動|タスク完了後にインストールして再起動|작업 후 설치 및 재시작|Nach Aufgabenende installieren und neu starten|Installer et redémarrer après les tâches|Instalar y reiniciar al terminar las tareas
+取消预约|取消預約|予約を取り消す|예약 취소|Neustart absagen|Annuler le redémarrage|Cancelar reinicio
+查看更新说明|查看更新說明|更新内容を表示|업데이트 내용 보기|Versionshinweise anzeigen|Notes de version|Ver notas de la versión
+更新下载|下載更新|更新のダウンロード|업데이트 다운로드|Update-Downloads|Téléchargement des mises à jour|Descarga de actualizaciones
+按流量计费时暂停自动下载|計量付費網路暫停自動下載|従量制課金接続では自動ダウンロードを停止|데이터 통신 연결에서 자동 다운로드 중지|Bei getakteten Verbindungen pausieren|Suspendre les téléchargements sur les connexions limitées|Pausar descargas en redes de uso medido
+下载线路|下載線路|ダウンロード経路|다운로드 경로|Downloadroute|Route de téléchargement|Ruta de descarga
+保存线路|儲存線路|経路を保存|경로 저장|Route speichern|Enregistrer la route|Guardar ruta
+留空直连 GitHub。支持 HTTPS 镜像前缀或 HTTP 代理，连接失败时回退直连。|留空直連 GitHub。支援 HTTPS 鏡像前綴或 HTTP 代理，連線失敗時改用直連。|空欄で GitHub に直接接続。HTTPS ミラーまたは HTTP プロキシに接続できない場合も直接接続します。|비워 두면 GitHub에 직접 연결합니다. HTTPS 미러 또는 HTTP 프록시 실패 시 직접 연결합니다.|Leer für GitHub direkt. Bei Fehlern mit HTTPS-Spiegel oder HTTP-Proxy erfolgt eine direkte Verbindung.|Vide pour GitHub en direct. En cas d’échec du miroir HTTPS ou proxy HTTP, connexion directe.|En blanco para GitHub directo. Si falla el espejo HTTPS o proxy HTTP, se conecta directamente.
+已预约，等待任务结束并保存编辑内容。|已預約，等待工作結束並儲存編輯內容。|予約済み。タスク完了と編集の保存を待っています。|예약됨. 작업 완료 및 편집 저장 대기 중입니다.|Vorgemerkt. Warte auf Aufgabenende und Speichern der Änderungen.|En attente de la fin des tâches et de l’enregistrement des modifications.|En espera de que terminen las tareas y se guarden los cambios.
+上次检查 {time}|上次檢查 {time}|前回の確認 {time}|마지막 확인 {time}|Zuletzt geprüft {time}|Dernière vérification {time}|Última consulta {time}
+已回退到 GitHub 直连|已改用 GitHub 直連|GitHub に直接接続中|GitHub 직접 연결 중|GitHub direkt verbunden|Connexion directe à GitHub|Conexión directa a GitHub
+下次重试 {time}|下次重試 {time}|次の再試行 {time}|다음 시도 {time}|Nächster Versuch {time}|Nouvel essai {time}|Próximo intento {time}
 检查并提示|檢查並通知|確認して通知|확인 후 알림|Prüfen und benachrichtigen|Rechercher et notifier|Buscar y avisar
 自动下载，确认后安装|自動下載，確認後安裝|自動でダウンロードし、確認してからインストール|자동 다운로드 후 확인하여 설치|Automatisch laden, nach Bestätigung installieren|Télécharger automatiquement, puis demander avant d’installer|Descargar automáticamente e instalar tras confirmar
 自动下载，正常退出时安装|自動下載，正常結束時安裝|自動でダウンロードし、終了時にインストール|자동 다운로드 후 정상 종료 시 설치|Automatisch laden und beim Beenden installieren|Télécharger automatiquement et installer à la fermeture|Descargar automáticamente e instalar al salir
@@ -1890,6 +1908,11 @@ mpv 播放|Play in mpv
 删除（Delete）|Delete (Delete)|刪除（Delete）|削除（Delete）|삭제(Delete)|Löschen (Entf)|Supprimer (Suppr)|Eliminar (Supr)
 常用文件操作|Common file actions|常用檔案操作|よく使うファイル操作|자주 쓰는 파일 작업|Häufige Dateiaktionen|Actions courantes sur les fichiers|Acciones comunes de archivo
 按默认方式打开|Open with default app|以預設方式開啟|既定のアプリで開く|기본 앱으로 열기|Mit Standard-App öffnen|Ouvrir avec l’application par défaut|Abrir con la aplicación predeterminada
+示例：输入「待处理」，保存后可搜索 tag:待处理，或点击详情中的标签。|For example, add “todo”, then search for tag:todo or click the tag in Details.|例如輸入「待處理」，儲存後可搜尋 tag:待處理，或點擊詳細資料中的標籤。|例：「未処理」を保存後、tag:未処理 を検索するか詳細のタグをクリックします。|예를 들어 ‘할일’을 저장한 뒤 tag:할일을 검색하거나 세부 정보에서 태그를 클릭하세요.|Beispiel: „offen“ speichern und nach tag:offen suchen oder in den Details auf das Tag klicken.|Par exemple, ajoutez « urgent », puis recherchez tag:urgent ou cliquez sur l’étiquette dans les détails.|Por ejemplo, añade «pendiente» y busca tag:pendiente o pulsa la etiqueta en los detalles.
+文本和代码默认打开方式|Open text and code files with|文字與程式碼預設開啟方式|テキストとコードの開き方|텍스트 및 코드 기본 열기 방식|Text und Code öffnen mit|Ouvrir les fichiers texte et le code avec|Abrir texto y código con
+在当前目录创建空文件|Create an empty file in this folder|在目前目錄建立空白檔案|現在のフォルダーに空のファイルを作成|현재 폴더에 빈 파일 만들기|Leere Datei im aktuellen Ordner erstellen|Créer un fichier vide dans ce dossier|Crear un archivo vacío en esta carpeta
+系统默认应用|System default app|系統預設應用程式|システムの既定アプリ|시스템 기본 앱|Systemstandard-App|Application par défaut du système|Aplicación predeterminada del sistema
+系统默认应用（Windows 本机）|System default app (local Windows)|系統預設應用程式（Windows 本機）|システムの既定アプリ（ローカル Windows）|시스템 기본 앱(로컬 Windows)|Systemstandard-App (lokales Windows)|Application par défaut (Windows local)|Aplicación predeterminada (Windows local)
 使用工具箱处理所在文件夹|Process this file’s folder|使用工具箱處理所在資料夾|親フォルダーをツールボックスで処理|상위 폴더를 도구 상자로 처리|Übergeordneten Ordner mit der Toolbox verarbeiten|Traiter le dossier parent avec la boîte à outils|Procesar la carpeta contenedora con la caja de herramientas
 使用工具箱处理|Process with Toolbox|使用工具箱處理|ツールボックスで処理|도구 상자로 처리|Mit der Toolbox verarbeiten|Traiter avec la boîte à outils|Procesar con la caja de herramientas
 将所在文件夹添加到快速访问|Pin parent folder to Quick access|將所在資料夾固定到快速存取|親フォルダーをクイックアクセスに固定|상위 폴더를 빠른 액세스에 고정|Übergeordneten Ordner an Schnellzugriff anheften|Épingler le dossier parent à l’accès rapide|Anclar carpeta contenedora a Acceso rápido
@@ -1916,6 +1939,8 @@ mpv 播放|Play in mpv
 解压资源|Extract archive|解壓縮封存檔|アーカイブを展開|압축 풀기|Archiv entpacken|Extraire l’archive|Extraer archivo
 复制到|Copy to|複製到|コピー先を選択|복사 위치 선택|Kopieren nach|Copier vers|Copiar a
 移动到|Move to|移動到|移動先を選択|이동 위치 선택|Verschieben nach|Déplacer vers|Mover a
+选择模式|Selection mode|選取模式|選択モード|선택 모드|Auswahlmodus|Mode de sélection|Modo de selección
+取消选择|Clear selection|取消選取|選択を解除|선택 해제|Auswahl aufheben|Désélectionner|Quitar selección
 在新标签页打开|Open in new tab|在新分頁開啟|新しいタブで開く|새 탭에서 열기|In neuem Tab öffnen|Ouvrir dans un nouvel onglet|Abrir en una pestaña nueva
 在新标签页打开目标文件夹|Open target folder in new tab|在新分頁開啟目標資料夾|リンク先を新しいタブで開く|새 탭에서 대상 폴더 열기|Zielordner in neuem Tab öffnen|Ouvrir le dossier cible dans un nouvel onglet|Abrir carpeta de destino en una pestaña nueva
 查看链接目标|View link target|檢視連結目標|リンク先を表示|링크 대상 보기|Linkziel anzeigen|Voir la cible du lien|Ver destino del enlace
@@ -2185,6 +2210,19 @@ HTTPS 代理|HTTPS proxy|HTTPS 代理伺服器|HTTPS プロキシ|HTTPS 프록�
 已关闭。|Disabled.|已關閉。|無効にしました。|꺼졌습니다.|Deaktiviert.|Désactivé.|Desactivado.
 保存失败：{error}|Unable to save: {error}|儲存失敗：{error}|保存できません：{error}|저장하지 못했습니다: {error}|Speichern fehlgeschlagen: {error}|Échec de l’enregistrement : {error}|No se pudo guardar: {error}
 驱动器|Drive|磁碟機|ドライブ|드라이브|Laufwerk|Lecteur|Unidad
+{count} 个驱动器|Drives · {count}|{count} 個磁碟機|ドライブ {count} 台|드라이브 {count}개|Laufwerke · {count}|Lecteurs · {count}|Unidades · {count}
+收藏夹|Favorites|我的最愛|お気に入り|즐겨찾기|Favoriten|Favoris|Favoritos
+最近使用的文件|Recent files|最近使用的檔案|最近使用したファイル|최근 사용한 파일|Zuletzt verwendete Dateien|Fichiers récents|Archivos recientes
+从最近使用中移除|Remove from recent files|從最近使用中移除|最近使用したファイルから削除|최근 파일에서 제거|Aus der Liste entfernen|Retirer des fichiers récents|Quitar de recientes
+正在更新最近记录…|Updating recent files…|正在更新最近記錄…|最近の履歴を更新中…|최근 기록 업데이트 중…|Verlauf wird aktualisiert…|Mise à jour de l’historique…|Actualizando el historial…
+清空最近记录|Clear recent files history|清空最近記錄|最近の履歴を消去|최근 기록 지우기|Verlauf leeren|Effacer les éléments récents|Borrar historial reciente
+已移除最近记录|Removed from recent files|已移除最近記錄|履歴から削除しました|최근 기록에서 제거했습니다|Aus dem Verlauf entfernt|Élément récent retiré|Quitado de recientes
+已清空最近记录|Recent history cleared|已清空最近記錄|履歴を消去しました|최근 기록을 지웠습니다|Verlauf geleert|Historique effacé|Historial borrado
+在「此电脑」显示最近使用的文件|Show recent files in This PC|在「本機」顯示最近使用的檔案|「PC」に最近使用したファイルを表示|내 PC에 최근 파일 표시|Zuletzt verwendete Dateien unter „Dieser PC“ anzeigen|Afficher les fichiers récents dans Ce PC|Mostrar archivos recientes en Este equipo
+需要同时开启 Windows 的最近文件记录和显示。关闭此项会停止读取，不会清空记录。|Windows must also track and show recent files. Turning this off stops reading the history without clearing it.|Windows 也必須記錄並顯示最近檔案。關閉此項會停止讀取，保留現有記錄。|Windows で最近のファイルの記録と表示を有効にしてください。オフにすると履歴を残して読み込みを停止します。|Windows에서도 최근 파일 기록과 표시를 켜야 합니다. 이 옵션을 끄면 기록을 유지한 채 읽기를 중지합니다.|Windows muss zuletzt verwendete Dateien speichern und anzeigen. Beim Ausschalten bleibt der Verlauf erhalten und wird nicht mehr gelesen.|Windows doit enregistrer et afficher les fichiers récents. Désactiver cette option arrête la lecture sans effacer l’historique.|Windows debe registrar y mostrar los archivos recientes. Al desactivar esta opción se deja de leer el historial sin borrarlo.
+清空工具箱和 Windows 中所有本地文件的最近记录？原文件和文件夹记录会保留。|Clear recent history for all local files in Toolbox and Windows? Original files and folder history will be kept.|清空工具箱和 Windows 中所有本機檔案的最近記錄？原始檔案和資料夾記錄會保留。|ツールボックスと Windows のローカルファイルの履歴をすべて消去しますか？元のファイルとフォルダーの履歴は残ります。|도구 상자와 Windows에서 모든 로컬 파일의 최근 기록을 지울까요? 원본 파일과 폴더 기록은 유지됩니다.|Verlauf aller lokalen Dateien in Toolbox und Windows leeren? Dateien und Ordnerverlauf bleiben erhalten.|Effacer l’historique de tous les fichiers locaux dans la boîte à outils et Windows ? Les fichiers et l’historique des dossiers seront conservés.|¿Borrar el historial de todos los archivos locales en Toolbox y Windows? Se conservarán los archivos y el historial de carpetas.
+部分最近记录未能移除，请刷新后重试。|Some recent entries could not be removed. Refresh and retry.|部分最近記錄無法移除，請重新整理後重試。|一部の履歴を削除できません。更新して再試行してください。|일부 기록을 제거하지 못했습니다. 새로 고친 후 다시 시도하세요.|Einige Einträge konnten nicht entfernt werden. Aktualisieren und erneut versuchen.|Certains éléments n’ont pas pu être retirés. Actualisez et réessayez.|No se pudieron quitar algunas entradas. Actualiza e inténtalo de nuevo.
+暂无最近使用的文件|No recent files|尚無最近使用的檔案|最近使用したファイルはありません|최근 사용한 파일이 없습니다|Keine zuletzt verwendeten Dateien|Aucun fichier récent|No hay archivos recientes
 仅修改所选项目，不包含文件夹内的其他内容。|Only selected items are changed. Other folder contents are excluded.|僅修改所選項目，不包含資料夾內的其他內容。|選択した項目だけを変更します。フォルダー内のほかの項目は変更しません。|선택한 항목만 변경합니다. 폴더 안의 다른 항목은 제외됩니다.|Nur ausgewählte Elemente werden geändert. Andere Ordnerinhalte bleiben unverändert.|Seuls les éléments sélectionnés sont modifiés. Les autres contenus des dossiers sont exclus.|Solo se cambian los elementos seleccionados. Se excluye el resto del contenido de las carpetas.
 正在修改属性… {done} / {total}|Updating attributes… {done} / {total}|正在修改屬性… {done} / {total}|属性を変更中… {done} / {total}|특성 변경 중… {done} / {total}|Attribute werden geändert… {done} / {total}|Modification des attributs… {done} / {total}|Cambiando atributos… {done} / {total}
 失败 {count} 项|Failed items: {count}|失敗 {count} 項|失敗：{count} 件|실패 {count}개|Fehlgeschlagen: {count}|Échecs : {count}|Fallidos: {count}
@@ -2330,6 +2368,7 @@ HLG / HDR10 保持 HDR，使用 H.265 10-bit；含母版亮度信息时使用 CP
 当前目录缺少匹配的桌面程序，将使用浏览器。请使用完整安装包或完整便携包。|The matching desktop client is missing. The toolbox will open in your browser. Use the complete installer or portable package to restore the desktop client.|此資料夾缺少相符的桌面程式，將使用瀏覽器。請使用完整安裝套件或可攜套件。|対応するデスクトップクライアントが見つからないため、ブラウザーで開きます。完全版のインストーラーまたはポータブルパッケージを使用してください。|일치하는 데스크톱 클라이언트가 없어 브라우저에서 엽니다. 전체 설치 프로그램이나 전체 휴대용 패키지를 사용하세요.|Der passende Desktop-Client fehlt. Die Toolbox öffnet sich im Browser. Verwenden Sie das vollständige Installationspaket oder die vollständige portable Version.|Le client de bureau correspondant est absent. La boîte à outils s’ouvrira dans le navigateur. Utilisez l’installeur complet ou la version portable complète.|Falta el cliente de escritorio compatible. La caja de herramientas se abrirá en el navegador. Usa el instalador completo o el paquete portátil completo.
 自动升级适用于启用了签名验证的 Windows 正式安装版。|Automatic updates are available for installed Windows releases with signature verification enabled.|自動升級適用於已啟用簽章驗證的 Windows 正式安裝版。|自動更新は、署名検証が有効な Windows の正式インストール版で利用できます。|자동 업데이트는 서명 검증이 활성화된 Windows 정식 설치 버전에서 사용할 수 있습니다.|Automatische Updates stehen für installierte Windows-Versionen mit aktivierter Signaturprüfung zur Verfügung.|Les mises à jour automatiques sont disponibles pour les versions Windows installées avec vérification de signature activée.|Las actualizaciones automáticas están disponibles en versiones instaladas de Windows con verificación de firma activada.
 当前运行方式不支持自动升级。|Automatic updates are unavailable in this launch mode.|目前的執行方式不支援自動升級。|この起動方法では自動更新を利用できません。|현재 실행 방식에서는 자동 업데이트를 사용할 수 없습니다.|In diesem Startmodus sind automatische Updates nicht verfügbar.|Les mises à jour automatiques sont indisponibles dans ce mode de lancement.|Este modo de inicio no admite actualizaciones automáticas.
+任务正在运行，已暂停后台下载。|Background download paused while tasks are running.|工作執行中，已暫停背景下載。|タスク実行中のためバックグラウンドダウンロードを一時停止しました。|작업 중에는 백그라운드 다운로드를 일시 중지합니다.|Hintergrunddownload während laufender Aufgaben pausiert.|Téléchargement suspendu pendant les tâches en cours.|Descarga en segundo plano pausada mientras hay tareas en curso.
 等待检查正式版本。|Ready to check for releases.|等待檢查正式版本。|正式版の確認を開始できます。|정식 버전을 확인할 준비가 되었습니다.|Bereit, nach neuen Versionen zu suchen.|Prêt à rechercher les nouvelles versions.|Listo para buscar nuevas versiones.
 正在检查正式版本…|Checking for releases…|正在檢查正式版本…|正式版を確認中…|정식 버전 확인 중…|Suche nach neuen Versionen…|Recherche de nouvelles versions…|Buscando nuevas versiones…
 正在下载并校验安装包…|Downloading and verifying the installer…|正在下載並驗證安裝套件…|インストーラーをダウンロードして検証中…|설치 프로그램 다운로드 및 검증 중…|Installationspaket wird heruntergeladen und geprüft…|Téléchargement et vérification de l’installeur…|Descargando y verificando el instalador…
@@ -2585,6 +2624,14 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
 系统选项已变化，请重新打开菜单|System actions changed. Reopen the menu.|系統選項已變更，請重新開啟選單|操作が変更されました。メニューを開き直してください|시스템 옵션이 변경되었습니다. 메뉴를 다시 여세요|Systemaktionen geändert. Menü erneut öffnen.|Les actions ont changé. Rouvrez le menu.|Las acciones han cambiado. Vuelve a abrir el menú.
 请选择同一目录下的本机项目|Select local items in the same folder|請選擇同一資料夾中的本機項目|同じローカルフォルダー内の項目を選択してください|같은 로컬 폴더의 항목을 선택하세요|Lokale Elemente im selben Ordner auswählen|Sélectionnez des éléments du même dossier local|Selecciona elementos de la misma carpeta local
 排序方式|Sort by|排序方式|並べ替え|정렬 기준|Sortieren nach|Trier par|Ordenar por
+比特率|Bitrate|位元速率|ビットレート|비트 전송률|Bitrate|Débit|Tasa de bits
+分组依据|Group by|分組依據|グループ化|그룹 기준|Gruppieren nach|Grouper par|Agrupar por
+不分组|None|不分組|なし|없음|Keine|Aucun|Ninguno
+与排序相同|Same as sort|與排序相同|並べ替えと同じ|정렬과 동일|Wie Sortierung|Comme le tri|Igual que el orden
+其他|Other|其他|その他|기타|Andere|Autre|Otro
+跟随排序|Follow sort|跟隨排序|並べ替えに従う|정렬 따르기|Wie Sortierung|Selon le tri|Según el orden
+混在一起|Mixed|混在一起|混在|섞기|Gemischt|Mélangés|Mezclados
+也应用到子文件夹|Also apply to subfolders|也套用至子資料夾|サブフォルダーにも適用|하위 폴더에도 적용|Auch auf Unterordner anwenden|Appliquer aux sous-dossiers|Aplicar también a subcarpetas
 自动计算目录大小|Calculate folder sizes automatically|自動計算資料夾大小|フォルダーのサイズを自動計算|폴더 크기 자동 계산|Ordnergrößen automatisch berechnen|Calculer automatiquement la taille des dossiers|Calcular automáticamente el tamaño de las carpetas
 单击打开文件和文件夹|Open files and folders with one click|按一下開啟檔案和資料夾|シングルクリックでファイルとフォルダーを開く|한 번 클릭하여 파일과 폴더 열기|Dateien und Ordner mit einem Klick öffnen|Ouvrir les fichiers et dossiers d’un clic|Abrir archivos y carpetas con un clic
 调整详细列表的行高。当前目录同步更新，其他目录保留单独设置的密度。|Adjust row height in Details view. The current folder updates immediately. Other folders keep their custom density.|調整詳細清單的列高。目前資料夾會同步更新，其他資料夾保留各自設定的密度。|詳細表示の行の高さを調整します。現在のフォルダーにすぐに反映され、他のフォルダーの個別設定は保持されます。|자세히 보기의 행 높이를 조정합니다. 현재 폴더에 바로 적용되며 다른 폴더에서 별도로 지정한 간격은 유지됩니다.|Legt die Zeilenhöhe der Detailansicht fest. Der aktuelle Ordner wird sofort aktualisiert. Individuelle Einstellungen anderer Ordner bleiben erhalten.|Règle la hauteur des lignes en vue détaillée. Le dossier actuel est mis à jour immédiatement. Les autres dossiers conservent leur densité personnalisée.|Ajusta la altura de las filas en la vista de detalles. Se aplica de inmediato a la carpeta actual. Las demás carpetas conservan su densidad personalizada.
@@ -4706,6 +4753,9 @@ AMD 暂无同一批样本的实测数据，压缩率和耗时需在支持的电�
     ["完整工具箱登录","Toolbox admin sign-in","登入完整工具箱","ツールボックス管理者ログイン","도구 상자 관리자 로그인","Toolbox-Adminanmeldung","Connexion administrateur","Acceso de administrador"],
     ["复制地址","Copy address","複製位址","アドレスをコピー","주소 복사","Adresse kopieren","Copier l’adresse","Copiar dirección"],
     ["修改名称","Rename","重新命名","名前を変更","이름 바꾸기","Umbenennen","Renommer","Cambiar nombre"],
+    ["批量重命名 {count} 项 · Enter 确认，Esc 取消","Rename {count} items · Enter to apply, Esc to cancel","批次重新命名 {count} 項 · Enter 確認，Esc 取消","{count} 件を一括変更 · Enter で確定、Esc でキャンセル","{count}개 이름 변경 · Enter 확인, Esc 취소","{count} Elemente umbenennen · Enter bestätigt, Esc bricht ab","Renommer {count} éléments · Entrée pour valider, Échap pour annuler","Renombrar {count} elementos · Intro para aplicar, Esc para cancelar"],
+    ["已重命名 {count} 项","Renamed {count} items","已重新命名 {count} 項","{count} 件の名前を変更しました","{count}개 이름 변경 완료","{count} Elemente umbenannt","{count} éléments renommés","{count} elementos renombrados"],
+    ["已重命名 {count} 项，未全部完成：{error}","Renamed {count} items. Stopped at {error}","已重新命名 {count} 項，未全部完成：{error}","{count} 件の名前を変更後に停止しました：{error}","{count}개 이름 변경 후 중단됨: {error}","{count} Elemente umbenannt. Abbruch bei {error}","{count} éléments renommés. Arrêt à {error}","Se renombraron {count} elementos. Se detuvo en {error}"],
     ["名称（文件请保留需要的扩展名）","Name (include the file extension if needed)","名稱（檔案請保留所需的副檔名）","名前（必要な拡張子を含める）","이름(필요한 경우 파일 확장자 포함)","Name (Dateierweiterung bei Bedarf beibehalten)","Nom (conserver l’extension si nécessaire)","Nombre (conserva la extensión si es necesario)"],
     ["确定","OK","確定","OK","확인","OK","OK","Aceptar"],
     ["文件夹","Folder","資料夾","フォルダー","폴더","Ordner","Dossier","Carpeta"],

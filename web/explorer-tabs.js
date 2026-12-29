@@ -321,7 +321,7 @@ async function switchFileTab(id,{remember=true,travel}={}){
   if(remember)rememberTab();
   closeExplorerPathMenu();closeExplorerPathEditor();
   clearTimeout(searchTimer);navigationAbort?.abort();requestID++;loading=false;
-  for(const dialog of document.querySelectorAll('dialog[open]:not(#taskResultDialog):not(#generalSettingsDialog)'))dialog.close();
+  for(const dialog of document.querySelectorAll('dialog[open]:not(#fileEditor):not(#fileEditorDiscard):not(#taskResultDialog):not(#generalSettingsDialog)'))dialog.close();
   clearViewer();closeNav();selection.clear();selectionMode=false;selectionAnchor='';
   activeFileTab=id;root=next.root;path=next.path;history=[...next.back];future=[...next.forward];view=next.view;offset=next.offset;rows=[];total=0;parent='';
   $('search').value=next.search;$('searchRecursive').checked=next.recursive;sortKey=next.sort;sortOrder=next.order;updateExplorerSearchScope();
@@ -429,7 +429,7 @@ const explorerShortcuts=window.explorerShortcuts={
     return Object.keys(this.bindings).find(id=>this.bindings[id].includes(key))||'';
   },
   run(id){
-    if(mutating||!activeFileTab||$('app').hidden||document.querySelector('dialog[open]'))return;
+    if(mutating||!activeFileTab||$('app').hidden||explorerBlockingDialog())return;
     closeContextMenu();closeExplorerColumnsMenu();
     if(id==='newTab')return openFileTab();
     if(id==='reopenTab')return reopenFileTab();
@@ -448,10 +448,11 @@ function closeExplorerContentShortcut(event){
      !(event.ctrlKey||event.metaKey)||event.key?.toLowerCase()!=='w')return;
   const viewer=$('viewer'),editor=$('fileEditor');
   const floating=document.activeElement?.closest('.floating-window');
-  if(!viewer.open&&!editor.open&&!floating)return;
+  const editing=editor.open&&!viewer.open&&(editor.classList.contains('editor-expanded')||editor.contains(document.activeElement));
+  if(!viewer.open&&!editing&&!floating)return;
   event.preventDefault();event.stopImmediatePropagation();
   if(event.repeat||document.querySelector('dialog[open]:not(#viewer):not(#fileEditor)'))return;
-  if(editor.open){
+  if(editing){
     if(fileEdit&&!savingEditor())closeEditorTab(fileEdit);
   }else if(viewer.open){
     viewer.close();
@@ -461,7 +462,7 @@ function closeExplorerContentShortcut(event){
   }
 }
 function explorerWorkspaceShortcut(event){
-  if($('app').hidden||!activeFileTab||window.toolboxDesktopMedia?.standalone||document.querySelector('dialog[open]'))return;
+  if($('app').hidden||!activeFileTab||window.toolboxDesktopMedia?.standalone||explorerBlockingDialog())return;
   const focus=document.activeElement;
   if(focus?.closest('.floating-window,video,audio,[contenteditable]:not([contenteditable=false]),textarea,select,#fileEditor,#inlineRenameInput'))return;
   const id=explorerShortcuts.match(event);

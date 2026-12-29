@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {setup,wait,activateEntry}=require('./explorer-check.cjs');
+const {setup,wait,activateEntry,previewEntry}=require('./explorer-check.cjs');
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 function geometry(img,stage,size={w:600,h:400,nw:1200,nh:800}){
  for(const [key,field] of [['naturalWidth','nw'],['naturalHeight','nh']])Object.defineProperty(img,key,{get:()=>size[field],configurable:true});
@@ -31,7 +31,7 @@ function geometry(img,stage,size={w:600,h:400,nw:1200,nh:800}){
  $('viewerPrevious').click();const previous=$('viewerBody').querySelector('img');geometry(previous,previous.parentElement);let late;previous.decode=()=>new Promise(resolve=>late=resolve);previous.dispatchEvent(new w.Event('load'));$('viewerNext').click();assert.equal(previous.getAttribute('src'),null,'leaving releases image requests');assert.equal(previous.onload,null);late();await tick();assert.equal($('zoomValue').textContent,'…','late decode cannot update the next image');
  img=$('viewerBody').querySelector('img');geometry(img,img.parentElement);img.decode=()=>Promise.reject(Error('synthetic decode rejection'));img.dispatchEvent(new w.Event('load'));await wait(()=>img.style.visibility==='visible','valid loaded image survives decode API rejection');
  $('viewerClose').click();assert.equal(img.getAttribute('src'),null);assert(footer.contains($('viewerTools')));assert(footer.contains($('viewerHint')));assert($('viewerImageActions').hidden);assert(!$('viewerImageHelp').open);
- activateEntry(d.querySelectorAll('.entry-open')[3]);await wait(()=>$('viewerBody').querySelector('pre'),'text preview');assert(footer.contains($('viewerTools')));assert(!footer.hidden,'text status stays available');$('viewerClose').click();
+ previewEntry(d.querySelectorAll('.entry-open')[3]);await wait(()=>$('viewerBody').querySelector('pre'),'text preview');assert(footer.contains($('viewerTools')));assert(!footer.hidden,'text status stays available');$('viewerClose').click();
  assert.equal(observers.filter(observer=>observer.target===header).length,1,'switches reuse the header observer');headerHeight=0;headerObserver.callback();assert.equal($('viewerSurface').style.getPropertyValue('--viewer-header-height'),'104px','closed viewer must not overwrite its geometry');
  assert.equal(t.errors.length,0);t.dom.window.close();
  console.log('PASS: intrinsic-size-only first paint, decode/layout readiness, compatible-source and stale-decode isolation, zoom preservation and image request release');

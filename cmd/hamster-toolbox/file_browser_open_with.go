@@ -17,13 +17,37 @@ import (
 )
 
 var errOpenWithCancelled = errors.New("已取消选择程序")
+var errPreviewInstead = errors.New("使用内置预览")
+
+// Do not dispatch commands, installers or shortcuts through document activation.
+// The Shell worker checks associations for other, including user-defined, types.
+func defaultApplicationDocument(path string) bool {
+	if strings.TrimRight(path, " .") != path || strings.Contains(filepath.Base(path), ":") {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case "", ".exe", ".com", ".scr", ".pif", ".cpl", ".dll", ".sys", ".msi", ".msp", ".mst",
+		".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".application", ".appref-ms",
+		".lnk", ".url", ".website", ".scf", ".reg", ".inf", ".msc", ".hta", ".chm", ".jar",
+		".bat", ".cmd", ".ps1", ".ps1xml", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse",
+		".wsf", ".wsh", ".wsc", ".sh", ".py", ".pyw", ".pl", ".rb", ".ahk":
+		return false
+	}
+	return true
+}
 
 func (b *fileBrowser) openLocalFileWith(r *http.Request) error {
-	var req struct{ Path, Version, Program string }
+	var req struct {
+		Path, Version, Program string
+		Default                bool
+	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if d.Decode(&req) != nil || !filepath.IsAbs(req.Path) || strings.ContainsFunc(req.Path, unicode.IsControl) {
 		return errors.New("请选择资源管理器中的本机文件")
+	}
+	if req.Default && (!explorerLocationsAllowed(r, true) || req.Program != "") {
+		return errors.New("操作参数无效")
 	}
 	if !b.openFileWithMu.TryLock() {
 		return errors.New("已有打开方式窗口，请先完成或关闭它")
@@ -56,6 +80,12 @@ func (b *fileBrowser) openLocalFileWith(r *http.Request) error {
 	}
 	if err := ref.Ref.Check(f.Name()); err != nil {
 		return err
+	}
+	if req.Default {
+		if !defaultApplicationDocument(f.Name()) {
+			return errPreviewInstead
+		}
+		return b.openDefaultFile(r.Context(), f.Name())
 	}
 	if req.Program != "" {
 		req.Program = strings.TrimSpace(req.Program)

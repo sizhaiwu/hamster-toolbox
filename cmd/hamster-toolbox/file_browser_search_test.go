@@ -15,6 +15,34 @@ import (
 	"time"
 )
 
+func TestExplorerSearchTagsOnlyInOwnerListing(t *testing.T) {
+	b, err := newFileBrowser(t.TempDir(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "report.txt")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	b.search.load(b.dataDir)
+	b.search.config.Tags = map[string][]string{file: {"private-tag"}}
+	body, _ := json.Marshal(browserListRequest{Path: dir})
+	// A cached local listing is shared with remote admin requests.
+	for _, owner := range []bool{true, false, true} {
+		req := httptest.NewRequest("POST", "/files/api/list", bytes.NewReader(body))
+		if owner {
+			req.RemoteAddr = "127.0.0.1:1234"
+		}
+		w := httptest.NewRecorder()
+		b.list(w, req, true)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "report.txt") ||
+			strings.Contains(w.Body.String(), "private-tag") != owner {
+			t.Fatalf("owner=%t: %d %s", owner, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestExplorerSearchMatching(t *testing.T) {
 	files := []browserEntry{
 		{Name: "碧蓝航线.JPG", Kind: "image", Path: filepath.Join("D:", "摄影", "碧蓝航线.JPG"), Size: 12 << 20, Modified: time.Now()},

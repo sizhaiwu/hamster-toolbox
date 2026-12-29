@@ -42,7 +42,7 @@ function route(address,origin){
  if(!policy.trustedPage(address,origin))return null;const u=new URL(address);if(u.searchParams.get('desktop-media')==='1'||u.searchParams.has('terminal'))return null;const entry={pathname:u.pathname};
  if(toolNames[u.searchParams.get('tool')])entry.tool=u.searchParams.get('tool');return entry;
 }
-function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,openTerminal,clipboard,startFileDrag,onBackendStopped,onInstallUpdate,timers=globalThis,t=policy.createLocale('').text,updateLanguage}){
+function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile,launch,request,focus,open,openTerminal,clipboard,startFileDrag,onBackendStopped,onInstallUpdate,onUpdatePoll,timers=globalThis,t=policy.createLocale('').text,updateLanguage}){
  const {setTimeout,clearTimeout}=timers;
  const read=(name,fallback)=>{try{const text=fs.readFileSync(path.join(profile,name),'utf8');return text.length<=2*1024*1024?JSON.parse(text):fallback}catch{return fallback}};
  const write=(name,value)=>{fs.mkdirSync(profile,{recursive:true});const dest=path.join(profile,name),temp=dest+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,dest)};
@@ -79,6 +79,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
    const running=tasks.filter(t=>['running','scanning'].includes(t.Status));let total=0,done=0,unknown=false;
    for(const task of running){if(task.Total>0){total+=task.Total;const fraction=task.Operation?.PercentKnown?Math.max(0,Math.min(0.99,task.Operation.Percent/100)):0;done+=Math.max(0,Math.min((task.Done||0)+fraction,task.Total))}else unknown=true}
    idle=!running.length;
+   onUpdatePoll?.(idle ? state.UpdateIntent : null);
    for(const win of windows()){win._toolboxTaskProgress=running.length?(unknown?2:total?done/total:2):-1;progress(win)}
    const ended=tasks.filter(t=>['finished','error','cancelled'].includes(t.Status)&&!completed.has(t.TaskID||t.PlanID));
    for(const task of ended)completed.add(task.TaskID||task.PlanID);

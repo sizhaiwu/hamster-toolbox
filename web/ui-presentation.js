@@ -181,6 +181,24 @@ mpv 原生播放器（本机）|mpv native player (local)
 管理共享目录、管理员验证、访问端口与地址。|Manage shared folders, administrator verification, ports and addresses.
 配置访问|Configure access
 升级方式|Update mode
+更新渠道|Release channel
+正式版|Stable
+候选版和正式版|Release candidates and stable
+每日构建及全部版本|Nightly and all releases
+自动下载，托盘空闲时安装|Download automatically and install when idle in the tray
+所有窗口隐藏到托盘至少 1 分钟且任务结束后安装，完成后留在托盘。|Install after all windows have been hidden for at least a minute and tasks have finished. Stay in the tray afterwards.
+任务结束后安装并重启|Install and restart after tasks finish
+取消预约|Cancel scheduled restart
+查看更新说明|View release notes
+更新下载|Update downloads
+按流量计费时暂停自动下载|Pause automatic downloads on metered connections
+下载线路|Download route
+保存线路|Save route
+留空直连 GitHub。支持 HTTPS 镜像前缀或 HTTP 代理，连接失败时回退直连。|Leave blank for GitHub. Use an HTTPS mirror prefix or HTTP proxy, with direct fallback if the connection fails.
+已预约，等待任务结束并保存编辑内容。|Scheduled. Waiting for tasks to finish and edits to be saved.
+上次检查 {time}|Last checked {time}
+已回退到 GitHub 直连|Using a direct GitHub connection
+下次重试 {time}|Next attempt {time}
 检查并提示|Check and notify
 自动下载，确认后安装|Download automatically and ask to install
 自动下载，正常退出时安装|Download automatically and install on exit

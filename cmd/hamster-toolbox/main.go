@@ -27,6 +27,7 @@ import (
 var assets = bundled.Web
 
 type state struct {
+	UpdateIntent          string         `json:",omitempty"`
 	UILanguage            nativeLanguage `json:",omitempty"`
 	Status                string
 	TaskID                string
@@ -72,6 +73,7 @@ type server struct {
 	passwordsMu              sync.Mutex
 	historyMu                sync.Mutex
 	desktopClosing           bool
+	updateGate               updateActivity
 	desktopTray              bool
 	nativeLanguage           atomic.Pointer[nativeLanguage]
 	desktopTrayOwner         desktopTrayOwnership
@@ -274,6 +276,7 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			RememberPlayback      *bool
 			RestoreTabs           *bool
 			DefaultPlayer         *string
+			TextOpenMode          *string
 			ImagePreviewMode      *string
 			VideoPreviewMode      *string
 			FontScale             *int
@@ -308,6 +311,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if change.UIFont != nil && !validUIFont(*change.UIFont) {
 			fail(w, fmt.Errorf("界面字体无效"))
+			return
+		}
+		if change.TextOpenMode != nil && *change.TextOpenMode != "editor" && *change.TextOpenMode != "system" {
+			fail(w, fmt.Errorf("文本打开方式无效"))
 			return
 		}
 		for _, mode := range []*string{change.ImagePreviewMode, change.VideoPreviewMode} {
@@ -368,6 +375,9 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			}
 			if change.DefaultPlayer != nil {
 				p.DefaultPlayer = *change.DefaultPlayer
+			}
+			if change.TextOpenMode != nil {
+				p.TextOpenMode = *change.TextOpenMode
 			}
 			if change.ImagePreviewMode != nil {
 				p.ImagePreviewMode = *change.ImagePreviewMode
@@ -442,6 +452,16 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		snapshot.Tasks = s.taskSummaries()
 		snapshot.Completed = s.taskCompletions()
+		if req.NativeLanguage && s.applicationUpdates != nil && desktopLoopback(r) {
+			u := s.applicationUpdates.snapshot()
+			if u.Ready && !u.Busy && u.State == "ready" {
+				if u.Scheduled {
+					snapshot.UpdateIntent = "scheduled"
+				} else if u.Mode == updateIdleMode {
+					snapshot.UpdateIntent = "idle"
+				}
+			}
+		}
 		send(w, snapshot)
 	case "/api/preview":
 		s.preview(w, r)
@@ -776,6 +796,7 @@ func main() {
 	s.setNativeLanguage(lang)
 	browser, e := newFileBrowser(*dataDir, s.token)
 	s.browser = browser
+	browser.updateGate = &s.updateGate
 	sharingErr := e
 	mux := s.httpHandler()
 	browser.workspace = newRemoteWorkspace(s, mux)
@@ -806,12 +827,13 @@ func main() {
 	if *container {
 		console.status("33", "容器模式", "管理接口监听容器网卡；请仅映射到宿主机 127.0.0.1，勿直接公开管理端口或会话链接")
 	}
-	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	httpServer := &http.Server{Handler: s.updateGate.track(mux, false), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	s.desktopShutdown = func() { s.drainHTTP(httpServer) }
 	updateContext, cancelUpdates := context.WithCancel(context.Background())
 	defer cancelUpdates()
 	s.applicationUpdateContext = updateContext
 	s.applicationUpdates = newApplicationUpdate(s.dataDir, publicReleaseChecker)
+	s.applicationUpdates.downloadIdle = s.desktopCanExit
 	go s.applicationUpdates.run(updateContext)
 	if *tray {
 		if e := runDesktopTray(url, s, httpServer, listener); e != nil {

@@ -63,6 +63,7 @@ func TestApplicationUpdateRequiresMatchingSignedInstaller(t *testing.T) {
 				}
 			}
 			u.state.Mode = updateDownload
+			u.state.AllowMetered = true // Keep test results independent of the host's network cost.
 			err := u.checkRelease(context.Background(), checked, false, true)
 			if test.want != "" {
 				if err == nil || !strings.Contains(err.Error(), test.want) || u.state.Ready {

@@ -26,7 +26,7 @@
     if (Array.isArray(stored)) records = stored.filter(r => typeof r?.id === 'string').slice(-512);
   } catch {}
   const defaultMediaPreview=window.hamsterDesktop?.mediaSettings?"desktop":"current";
-  const prefs = {UILanguage:'zh-CN',UITheme:'light',UIAccent:'green',UIFont:'default',CloseDialogOnBackdrop:false,TaskPopup:true, TaskSound:true,BrowserAutoPlay:true,BrowserMuted:false,RememberPlayback:false,RestoreTabs:false,ImagePreviewMode:defaultMediaPreview,VideoPreviewMode:defaultMediaPreview,FontScale:100,ThumbnailCacheMB:256};
+  const prefs = {UILanguage:'zh-CN',UITheme:'light',UIAccent:'green',UIFont:'default',CloseDialogOnBackdrop:false,TaskPopup:true, TaskSound:true,BrowserAutoPlay:true,BrowserMuted:false,RememberPlayback:false,RestoreTabs:false,TextOpenMode:'editor',ImagePreviewMode:defaultMediaPreview,VideoPreviewMode:defaultMediaPreview,FontScale:100,ThumbnailCacheMB:256};
   window.toolboxSettings=prefs;
   let generalAPI,refreshGeneralSettings;
   window.addEventListener('storage',event=>{if(event.key==='hamster.toolbox.general.refresh')refreshGeneralSettings?.().catch(()=>{})});
@@ -236,7 +236,7 @@
   async function refreshDesktop(){const revision=++desktopRevision;try{const state=await generalAPI('desktop-client',{Action:'status'});if(revision===desktopRevision)showDesktop(state)}catch(error){if(revision===desktopRevision){el('desktopClientSettings').hidden=true;settingsCopy(el('desktopClientStatus'),error.message)}}}
   async function desktopAction(action,extra={}){if(desktopRequestBusy)return;desktopRequestBusy=true;showDesktop(desktopState);const revision=++desktopRevision;try{const state=await generalAPI('desktop-client',{Action:action,...extra});if(revision===desktopRevision){desktopRequestBusy=false;showDesktop(state)}}catch(error){if(revision===desktopRevision){desktopRequestBusy=false;showDesktop(desktopState);settingsCopy(el('desktopClientStatus'),error.message)}}finally{desktopRequestBusy=false;if(revision!==desktopRevision&&el('generalSettingsDialog').open&&el('generalTabWindow').getAttribute('aria-selected')==='true')refreshDesktop()}}
   el('desktopClientOpen').onclick=()=>desktopAction('open');el('desktopClientBrowser').onclick=()=>desktopAction('browser');el('DesktopLaunchMode').onchange=()=>desktopAction('mode',{Mode:el('DesktopLaunchMode').value});
-  let updateRevision=0,updateTimer,lastApplicationUpdate;
+  let updateRevision=0,updateTimer,lastApplicationUpdate,routeEdited=false;
   function stopUpdateStatus(){updateRevision++;clearTimeout(updateTimer)}
   function applicationUpdateStatus(message,prefix='',values){
     const status=el('applicationUpdateStatus'),copy=document.createElement('span');
@@ -246,14 +246,33 @@
     lastApplicationUpdate=state;
     const mode=el('applicationUpdateMode'),download=el('applicationUpdateDownload'),install=el('applicationUpdateInstall'),progress=el('applicationUpdateProgress');
     mode.value=state.Mode||'notify';mode.disabled=!state.Supported;
+    el('updateIdleHint').hidden=mode.value!=='idle';
+    el('updateChannel').value=state.Channel||'stable';
+    el('updateMetered').checked=!state.AllowMetered;
+    if(!routeEdited)el('updateRoute').value=state.Route||'';
+    for(const id of ['updateMetered','updateChannel','updateSaveRoute','updateRoute'])el(id).disabled=!state.Supported||!!state.Busy;
+    el('updateCurrentVersion').textContent=state.Current?'v'+state.Current+(state.CurrentRevision?' · '+state.CurrentRevision:''):'';
+    settingsCopy(el('updateLastChecked'),state.Checked?'上次检查 {time}':'',{time:new Date(state.Checked*1000).toLocaleString()});
+    el('updateNotes').hidden=!state.Notes;
+    el('updateNotesText').textContent=state.Notes||'';
+    const schedule=el('updateSchedule'),desktop=!!window.hamsterDesktop?.installUpdate;
+    schedule.hidden=!desktop||!state.Ready||(!state.Scheduled&&state.CanInstall!==false);
+    settingsCopy(schedule,state.Scheduled?'取消预约':'任务结束后安装并重启');
     el('applicationUpdateCheck').disabled=state.Busy===true;
     download.hidden=!(state.Supported&&!state.Busy&&(!state.Ready&&state.State==='available'||state.State==='error')&&state.Version);
-    install.hidden=!(state.Ready&&!state.Busy);
+    install.hidden=!(state.Ready&&!state.Busy)||!schedule.hidden;
     settingsCopy(install,window.hamsterDesktop?.installUpdate?'安装并重启':'打开桌面端安装');
     progress.hidden=!(state.State==='downloading'&&state.Size>0);
     if(!progress.hidden){progress.max=state.Size;progress.value=state.Received||0}
     const release=state.Version?'v'+state.Version+(state.Size>0?' · '+(state.Size/1048576).toFixed(1)+' MiB':'')+' · ':'';
     applicationUpdateStatus(state.Message||'',release);
+    const detail=el('updateDetail');detail.replaceChildren();
+    function line(message,values){const child=document.createElement('div');settingsCopy(child,message,values);detail.append(child)}
+    if(state.Scheduled)line('已预约，等待任务结束并保存编辑内容。');
+    if(state.Revision&&state.Version)line(state.Revision);
+    if(!progress.hidden)line(Math.floor(100*state.Received/state.Size)+'% · '+(state.Received/1048576).toFixed(1)+' MiB');
+    if(state.RetryAt)line('下次重试 {time}',{time:new Date(state.RetryAt*1000).toLocaleTimeString()});
+    if(state.Fallback)line('已回退到 GitHub 直连');
   }
   async function refreshApplicationUpdate(action='status',mode){
     const revision=++updateRevision;
@@ -265,17 +284,23 @@
         if(revision===updateRevision)applicationUpdateStatus(version.Message||'');
         return;
       }
-      const state=await generalAPI('application-update',mode?{Action:action,Mode:mode}:{Action:action});
+      const payload=action==='preferences'?{Action:action,Channel:el('updateChannel').value,Route:mode==='save'?el('updateRoute').value.trim():lastApplicationUpdate?.Route||'',AllowMetered:!el('updateMetered').checked}:mode?{Action:action,Mode:mode}:{Action:action};
+      const state=await generalAPI('application-update',payload);
+      if(action==='preferences'&&mode==='save'&&el('updateRoute').value.trim()===payload.Route)routeEdited=false;
       if(revision!==updateRevision)return;
       renderApplicationUpdate(state);
-      if(state.Busy&&el('generalSettingsDialog').open&&!el('generalUpdate').hidden)updateTimer=setTimeout(()=>refreshApplicationUpdate(),1200);
+      if((state.Busy||state.Ready||state.RetryAt)&&el('generalSettingsDialog').open&&!el('generalUpdate').hidden)updateTimer=setTimeout(()=>refreshApplicationUpdate(),state.Busy?1200:3000);
     }catch(error){
       if(revision!==updateRevision)return;
       applicationUpdateStatus(error.message);
-      if(action==='mode'){const message=error.message;await refreshApplicationUpdate();if(revision+1===updateRevision)applicationUpdateStatus('保存失败：{error}','',{error:message})}
+      if(action==='mode'||action==='preferences'){const message=error.message;await refreshApplicationUpdate();if(revision+1===updateRevision)applicationUpdateStatus('保存失败：{error}','',{error:message})}
     }
   }
   if(el('generalTabUpdate')){
+    el('updateChannel').onchange=el('updateMetered').onchange=()=>refreshApplicationUpdate('preferences');
+    el('updateRoute').oninput=()=>{routeEdited=true};
+    el('updateSaveRoute').onclick=()=>refreshApplicationUpdate('preferences','save');
+    el('updateSchedule').onclick=()=>refreshApplicationUpdate(lastApplicationUpdate?.Scheduled?'cancel-schedule':'schedule');
     el('applicationUpdateMode').onchange=()=>refreshApplicationUpdate('mode',el('applicationUpdateMode').value);
     el('applicationUpdateCheck').onclick=()=>refreshApplicationUpdate('check');
     el('applicationUpdateDownload').onclick=()=>refreshApplicationUpdate('download');
@@ -378,7 +403,7 @@
   window.toolboxFeedback = {
     init(settings, persistSettings, toolLabel,requestAPI) {
       if(requestAPI){generalAPI=requestAPI;refreshGeneralSettings=async()=>window.toolboxFeedback.init(await requestAPI('settings'),persistSettings,toolLabel,requestAPI);window.toolboxNetworkSettings?.configure({read:()=>requestAPI('sharing-status'),save:body=>requestAPI('sharing-save',body),security:body=>requestAPI('workspace-security',body),list:body=>requestAPI('sharing-folders',body)});}
-      for(const key of Object.keys(prefs)){if(key==='ImagePreviewMode'||key==='VideoPreviewMode')prefs[key]=['current','floating','desktop','mpv'].includes(settings[key])?settings[key]:defaultMediaPreview;else if(settings[key]!=null && settings[key]!=='' && settings[key]!==0 || settings[key]===false || key==='ThumbnailCacheMB'&&settings[key]===0)prefs[key]=settings[key];if(el(key).type==='checkbox')el(key).checked=prefs[key];else el(key).value=prefs[key];}applyGeneralStyle();
+      for(const key of Object.keys(prefs)){if(key==='TextOpenMode')prefs[key]=settings[key]==='system'?'system':'editor';else if(key==='ImagePreviewMode'||key==='VideoPreviewMode')prefs[key]=['current','floating','desktop','mpv','system'].includes(settings[key])?settings[key]:defaultMediaPreview;else if(settings[key]!=null && settings[key]!=='' && settings[key]!==0 || settings[key]===false || key==='ThumbnailCacheMB'&&settings[key]===0)prefs[key]=settings[key];if(el(key).type==='checkbox')el(key).checked=prefs[key];else el(key).value=prefs[key];}applyGeneralStyle();
       save = persistSettings; label = toolLabel; initialized = true;
       openLinkedSettings();
     },

@@ -517,9 +517,9 @@ async function checkEmptyBin(){
    assert(event.defaultPrevented);assert.equal(t.d.activeElement,t.$('search'));assert.equal(t.$('search').selectionEnd,5);
  }
  t.$('search').value='';t.$('refresh').focus();
- t.$('nameDialog').showModal();
+ t.$('deleteDialog').showModal();
  assert(t.w.dispatchEvent(new t.w.Event('hamster-explorer-find',{cancelable:true})));
- t.$('nameDialog').close();
+ t.$('deleteDialog').close();
  for(const id of ['back','forward','up','refresh','rename','move','remove','pageSize','sortTrigger','viewerClose','zoomIn','newTab','sidebarToggle'])assert(t.$(id).title,id+' must explain its purpose');
  t.$('sidebarToggle').click();assert(t.d.body.classList.contains('sidebar-collapsed'));assert.equal(t.$('sidebar').inert,true);
  const resizeTo=width=>{t.w.innerWidth=width;t.w.dispatchEvent(new t.w.Event('resize'))};
@@ -532,8 +532,8 @@ async function checkEmptyBin(){
  t.$('sortTrigger').click();t.$('sortOptions').querySelector('[data-order-value=desc]').click();await wait(()=>store.value?.folderLayouts?.[0].layout.order==='desc','direction saved');await ready(t);
  assert.equal(t.calls.filter(c=>c.route==='list').at(-1).body.Order,'desc');
  const saved=t.w.sessionStorage.getItem('hamster.files.tabs.v1.local');
- context(t,1);assert.equal(t.$('contextMenu').hidden,false);assert(item(t,'下载原文件'));assert(item(t,'重命名'));assert.equal(t.$('nameDialog').open,false);
- item(t,'重命名').click();assert(!t.$('nameDialog').open);assert.equal(t.$('inlineRenameInput').value,'演示.jpg');
+ context(t,1);assert.equal(t.$('contextMenu').hidden,false);assert(item(t,'下载原文件'));assert(item(t,'重命名'));assert(!t.d.querySelector('dialog[open]'));
+ item(t,'重命名').click();assert(!t.d.querySelector('dialog[open]'));assert.equal(t.$('inlineRenameInput').value,'演示.jpg');
  t.$('inlineRenameInput').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert(!t.$('inlineRenameInput'));
  context(t,1);item(t,'永久删除').click();assert(t.$('deleteDialog').open);
  t.$('deleteCancel').click();assert(!t.calls.some(c=>c.route==='mutate'),'permanent delete can be cancelled');
@@ -546,7 +546,7 @@ async function checkEmptyBin(){
  // Right-click on one of multiple selected files keeps the group for safe bulk actions.
  t.$('contextMenu').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  t.d.querySelectorAll('.entry-open')[1].dispatchEvent(new t.w.MouseEvent('click',{bubbles:true,ctrlKey:true}));context(t,2);
- assert.equal(item(t,'重命名').disabled,true);assert.equal(item(t,'移动到').disabled,false);assert(t.$('summary').textContent.includes('已选 2'));
+ assert.equal(item(t,'重命名').disabled,false,'multiple local files support batch rename');assert.equal(item(t,'移动到').disabled,false);assert(t.$('summary').textContent.includes('已选 2'));
  let top;Object.defineProperty(t.w,'scrollY',{value:800,configurable:true});t.w.scrollTo=value=>top=value;t.w.dispatchEvent(new t.w.Event('scroll'));assert.equal(t.$('backTop').hidden,false);t.$('backTop').click();assert.equal(top.top,0);assert(t.$('contextMenu').hidden);
  assert.equal(t.errors.length,0,t.errors.join('\n'));t.dom.window.close();
  const restarted=setup(true,{url:'http://localhost:9999/files/?session=new',preferencesStore:store,workspace:saved});await ready(restarted);assert.equal(restarted.$('pageSize').value,'50');assert.equal(restarted.$('sortOptions').querySelector('[data-order-value=desc]').getAttribute('aria-pressed'),'true');assert(restarted.d.body.classList.contains('sidebar-collapsed'));restarted.dom.window.close();

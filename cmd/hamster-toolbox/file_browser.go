@@ -131,6 +131,7 @@ func browserKind(name string) string {
 
 type browserEntry struct {
 	searchScore      int
+	Tags             []string `json:",omitempty"`
 	Name, Path, Kind string
 	Version          string
 	Dir              bool
@@ -196,7 +197,7 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 	if path == "api/transfer" {
 		bodyLimit = 512 << 10 // includes all conflict decisions for one plan
 	}
-	if (path == "api/explorer-shell" || path == "api/attributes") && explorerLocationsAllowed(r, local) {
+	if path == "api/rename-batch" && local || (path == "api/explorer-shell" || path == "api/attributes") && explorerLocationsAllowed(r, local) {
 		// Local Shell selections include a full path and version for each
 		// sibling, which can be much larger than a list of Recycle Bin keys.
 		bodyLimit = 8 << 20
@@ -208,7 +209,7 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 	switch path {
 	case "api/text-open", "api/text-save":
 		b.editText(w, r, local, path == "api/text-save")
-	case "api/transfer-control", "api/file-history", "api/transfer-batch":
+	case "api/transfer-control", "api/file-history", "api/transfer-batch", "api/rename-batch":
 		if !local {
 			http.NotFound(w, r)
 			return
@@ -220,6 +221,8 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			b.replayFileOperation(w, r)
 		case "api/transfer-batch":
 			b.copyFileBatch(w, r)
+		case "api/rename-batch":
+			b.renameBatch(w, r)
 		}
 	case "api/transfer":
 		b.transfer(w, r, local)
@@ -278,6 +281,12 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		send(w, preferences)
 	case "api/windows-locations":
 		b.explorerLocationsAPI(w, r, local)
+	case "api/recent-files":
+		if !explorerLocationsAllowed(r, local) {
+			http.NotFound(w, r)
+			return
+		}
+		b.homeRecentAPI(w, r)
 	case "api/system-favorites":
 		if !local {
 			http.NotFound(w, r)
@@ -306,6 +315,21 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		b.searchSettings(w, r, local)
 	case "api/list":
 		b.list(w, r, local)
+	case "api/drive-space":
+		if !explorerLocationsAllowed(r, local) {
+			http.NotFound(w, r)
+			return
+		}
+		// Enumerate roots ourselves. A capacity update needs neither volume labels
+		// nor a directory walk, and must not probe network shares.
+		spaces := make(map[string]*browserDiskUsage)
+		for _, drive := range explorerSystemDrives() {
+			if r.Context().Err() != nil {
+				return
+			}
+			spaces[drive] = browserDriveUsage(drive)
+		}
+		send(w, spaces)
 	case "api/media-info":
 		b.mediaInfo(w, r, local)
 	case "api/shortcut":
@@ -346,6 +370,10 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 			return
 		}
 		err := b.openLocalFileWith(r)
+		if errors.Is(err, errPreviewInstead) {
+			send(w, map[string]bool{"Preview": true})
+			return
+		}
 		if errors.Is(err, errOpenWithCancelled) {
 			send(w, map[string]bool{"OK": true, "Cancelled": true})
 			return
@@ -372,7 +400,7 @@ type browserListRequest struct {
 	ShowDotfiles, HideSystem, SkipFolderSizes, MeasureFolders bool
 	FolderOrder                                               string
 	Path, Search, Sort, Order                                 string
-	RevealName                                                string
+	RevealName, RevealPath                                    string
 	DirectoriesOnly, Recursive, Force, HideHidden             bool
 	Offset, PageSize                                          int
 }
@@ -466,6 +494,12 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	if local && p != "" && (req.Sort == "size" || req.Sort == "total-count") && !req.DirectoriesOnly && !req.SkipFolderSizes && !networkSizePath(p) {
 		b.populateSortSizes(r.Context(), items, forceSizes, req)
 	}
+	if local && (req.Sort == "duration" || req.Sort == "bitrate") {
+		if err := b.populateMediaSort(r.Context(), items); err != nil {
+			browserFail(w, local, err)
+			return
+		}
+	}
 	sortBrowserEntriesWithFolders(items, req.Sort, req.Order, req.FolderOrder)
 	if advanced && req.Relevance {
 		slices.SortStableFunc(items, func(x, y browserEntry) int { return y.searchScore - x.searchScore })
@@ -483,15 +517,18 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 		req.Offset, req.PageSize = 0, max(1, total)
 	}
 	offset := req.Offset
-	// Locate a moved child in the existing filtered, sorted listing. A
-	// recursive search may also contain descendants with the same name.
-	if req.RevealName != "" && total > req.PageSize && server == "" && !req.DirectoriesOnly {
-		child := filepath.Join(current, req.RevealName)
-		if !local {
-			child = filepath.ToSlash(child)
+	// Match only entries already in the sorted result. An exact path keeps
+	// namesakes in different search subdirectories distinct across pages.
+	if (req.RevealPath != "" || req.RevealName != "") && total > req.PageSize && !req.DirectoriesOnly {
+		target := req.RevealPath
+		if target == "" {
+			target = filepath.Join(current, req.RevealName)
+			if !local {
+				target = filepath.ToSlash(target)
+			}
 		}
 		for i := range items {
-			if items[i].Name == req.RevealName && items[i].Path == child {
+			if items[i].Path == target && (req.RevealName == "" || items[i].Name == req.RevealName) {
 				offset = i
 				break
 			}
@@ -572,6 +609,17 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 			return
 		}
 	}
+	if !req.DirectoriesOnly && server == "" && searchOwner(r, local) {
+		b.search.load(b.dataDir)
+		b.search.mu.Lock()
+		tags := b.search.config.Tags // Updates publish a new map, leaving this snapshot immutable.
+		b.search.mu.Unlock()
+		if len(tags) > 0 {
+			for i := offset; i < end; i++ {
+				items[i].Tags = tags[items[i].Path]
+			}
+		}
+	}
 	response := map[string]any{"WatchStamp": stamp, "Path": current, "Parent": parent, "Entries": items[offset:end], "Total": total, "Offset": offset, "PageSize": req.PageSize, "Order": req.Order, "Truncated": truncated}
 	if advanced {
 		response["SearchInfo"] = progress
@@ -622,7 +670,7 @@ func (b *fileBrowser) transferConflict(w http.ResponseWriter, path string) bool 
 func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
 		Action, Path, Target, Name, Version string
-		Permanent                           bool
+		Permanent, AutoName                 bool
 	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil {
 		fail(w, errors.New("操作参数无效"))
@@ -642,6 +690,7 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 		return
 	}
 	var source string
+	var selectedRef *toolbox.BrowserItemRef
 	if !creating {
 		if b.transferConflict(w, p) {
 			return
@@ -658,6 +707,7 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			return
 		}
 		source = ref.Ref.SnapshotPath()
+		selectedRef = ref.Ref
 	}
 	var historyID string
 	switch req.Action {
@@ -666,29 +716,58 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			e = errors.New("名称不合法，请不要包含路径或特殊字符")
 			break
 		}
-		target := filepath.Join(req.Path, req.Name)
-		if !local {
-			target = strings.TrimSuffix(req.Path, "/") + "/" + req.Name
-			target = strings.TrimPrefix(target, "/")
-		}
-		dst, _, err := b.resolve(r, local, true, target)
-		if err != nil {
-			e = err
-			break
-		}
-		if b.transferConflict(w, dst) {
-			return
-		}
+		// Create before entering inline rename. Check the actual directory, including
+		// hidden entries and entries on other pages. Both writes refuse replacement.
+		ext := ""
 		if req.Action == "create" {
-			defer b.invalidateFileParents(filepath.Dir(dst))
-			e = toolbox.BrowserUpload(r.Context(), dst, strings.NewReader(""))
-			if e == nil {
-				send(w, map[string]any{"OK": true, "Path": target, "Kind": browserKind(req.Name)})
+			ext = filepath.Ext(req.Name)
+		}
+		for n := 1; ; n++ {
+			if r.Context().Err() != nil {
 				return
 			}
-		} else {
-			defer b.invalidateDirectoryListings(dst)
-			e = toolbox.BrowserMkdir(dst)
+			name := req.Name
+			if n > 1 {
+				name = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(req.Name, ext), n, ext)
+			}
+			target := filepath.Join(req.Path, name)
+			if !local {
+				target = strings.TrimPrefix(strings.TrimSuffix(req.Path, "/")+"/"+name, "/")
+			}
+			dst, _, err := b.resolve(r, local, true, target)
+			if err != nil {
+				e = err
+				break
+			}
+			if b.transferConflict(w, dst) {
+				return
+			}
+			canRetry := req.AutoName && n < 10000
+			if canRetry {
+				if _, err := os.Lstat(dst); err == nil {
+					continue
+				}
+			}
+			kind := "folder"
+			if req.Action == "create" {
+				e = toolbox.BrowserUpload(r.Context(), dst, strings.NewReader(""))
+				kind = browserKind(name)
+			} else {
+				e = toolbox.BrowserMkdir(dst)
+			}
+			if e != nil {
+				if canRetry && errors.Is(e, os.ErrExist) {
+					continue
+				}
+				break
+			}
+			if req.Action == "create" {
+				b.invalidateFileParents(filepath.Dir(dst))
+			} else {
+				b.invalidateDirectoryListings(dst)
+			}
+			send(w, map[string]any{"OK": true, "Name": name, "Path": target, "Kind": kind})
+			return
 		}
 	case "rename":
 		if !toolbox.BrowserName(req.Name) {
@@ -705,7 +784,7 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			return
 		}
 		defer b.invalidateDirectoryListings(source, dst)
-		e = toolbox.BrowserMove(p, dst)
+		e = renameBrowserItem(r.Context(), selectedRef, p, dst)
 		if e == nil && local {
 			historyID = b.rememberFileOperation(r.Context(), true, []toolbox.BrowserTransferChange{{Source: p, Target: dst}})
 		}

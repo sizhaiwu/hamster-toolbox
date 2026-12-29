@@ -94,7 +94,7 @@ function stopVideoHover(){
   if(active.objectURL)URL.revokeObjectURL(active.objectURL);
 }
 function videoHoverAllowed(){
-  return hoverPreviewEnabled&&!document.hidden&&!loading&&!mutating&&!selectionMode&&!document.querySelector('dialog[open]');
+  return hoverPreviewEnabled&&!document.hidden&&!loading&&!mutating&&!selectionMode&&!explorerBlockingDialog();
 }
 function updateHoverPreviewControl(){
   const toggle=$('hoverPreview');if(!toggle)return;

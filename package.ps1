@@ -18,7 +18,7 @@ if ($Installer) { $ISCC = Resolve-InnoCompiler $ISCC $repo }
 if (-not $Version) { $Version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$') { throw 'Version must look like 0.1.0 or 0.1.0-beta.1' }
 if ($UpdateSigningKey) {
-    if (-not $Installer -or $Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Update signing requires a stable Windows installer build.' }
+    if (-not $Installer -or $Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(rc|nightly)\.[1-9][0-9]{0,14})?$') { throw 'Update signing requires a stable, rc.N or nightly.N Windows installer build.' }
     $UpdateSigningKey = (Get-Item -LiteralPath $UpdateSigningKey -ErrorAction Stop).FullName
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Run this packaging script on Windows x64.' }
@@ -66,7 +66,7 @@ try {
     if ($UpdateSigningKey) {
         $updatePublicKey = (& go run ./cmd/hamster-update-sign -key $UpdateSigningKey | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $updatePublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { throw 'Could not read the public update key.' }
-        $flags += ' -X main.applicationUpdateKey=' + $updatePublicKey
+        $flags += ' -X main.applicationUpdateKey=' + $updatePublicKey + ' -X main.buildRevision=' + $stamp
     }
     @{Version=$Version;SHA256=$desktopComponent.SHA256;Bytes=$desktopComponent.Bytes;Runtime=$desktopComponent.Runtime}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $payload 'desktop-client-info.json') -Encoding UTF8
     & go build -buildvcs=false -trimpath -ldflags $flags -o $exe ./cmd/hamster-toolbox
@@ -114,7 +114,7 @@ try {
     }
     $releaseInfo = @{
         Product='Hamster Toolbox'; Version=$Version; BuiltUTC=$buildTime; Platform='windows/amd64'
-        ToolsManifestSHA256=$manifestHash
+        ToolsManifestSHA256=$manifestHash; Revision=$stamp
         ExecutableSHA256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
         DesktopExecutableSHA256=(Get-FileHash -LiteralPath $desktopExe -Algorithm SHA256).Hash
         DesktopClient=@{Bundled=$true;SHA256=$desktopComponent.SHA256;Bytes=$desktopComponent.Bytes;Runtime=$desktopComponent.Runtime;RemovedBytes=$desktopComponent.RemovedBytes}
@@ -150,6 +150,25 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Could not sign the automatic update manifest.' }
             $updateManifest = Join-Path $stage ('hamster-toolbox-'+$Version+'-windows-update.json')
             $artifacts += @($updateManifest, ($updateManifest+'.sig'))
+            # Keep the legacy installer manifest unchanged for older clients.
+            $notesFile = Join-Path $repo ('docs\releases\'+$Version+'.md')
+            $notesArgs = @()
+            if (Test-Path -LiteralPath $notesFile) { $notesArgs = @('-notes', $notesFile) }
+            & go run ./cmd/hamster-update-sign -key $UpdateSigningKey -version $Version -installer $updateZip -tools $manifestHash @notesArgs
+            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the component update manifest.' }
+            $components = Join-Path $stage ('hamster-toolbox-'+$Version+'-windows-bundle.json')
+            $artifacts += @($components, ($components+'.sig'))
+            $appOnly = Join-Path $stage 'application-only'
+            New-Item -ItemType Directory -Path (Join-Path $appOnly 'desktop-runtime\resources') -Force | Out-Null
+            Get-ChildItem -LiteralPath $update -File | Copy-Item -Destination $appOnly
+            Copy-Item -LiteralPath (Join-Path $update 'desktop-runtime\bundle.json') -Destination (Join-Path $appOnly 'desktop-runtime')
+            Copy-Item -LiteralPath (Join-Path $update 'desktop-runtime\resources\app') -Destination (Join-Path $appOnly 'desktop-runtime\resources') -Recurse
+            $appZip = Join-Path $stage ($packageName+'-app.zip')
+            [IO.Compression.ZipFile]::CreateFromDirectory($appOnly,$appZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+            & go run ./cmd/hamster-update-sign -key $UpdateSigningKey -version $Version -installer $appZip -tools $manifestHash -runtime $desktopComponent.Runtime @notesArgs
+            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the application-only archive.' }
+            $patchManifest = Join-Path $stage ('hamster-toolbox-'+$Version+'-windows-app.json')
+            $artifacts += @($appZip, $patchManifest, ($patchManifest+'.sig'))
         }
     }
     $published = @()

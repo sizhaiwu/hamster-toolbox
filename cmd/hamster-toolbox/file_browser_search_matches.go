@@ -16,7 +16,7 @@ type searchMatches struct {
 
 func newSearchMatches(req browserListRequest) searchMatches {
 	var m searchMatches
-	if req.ShowAll || req.RevealName != "" || req.Offset < 0 || req.Offset >= 100000 || !browserPageSizeValid(req.PageSize) {
+	if req.ShowAll || req.RevealName != "" || req.RevealPath != "" || req.Offset < 0 || req.Offset >= 100000 || !browserPageSizeValid(req.PageSize) {
 		return m
 	}
 	switch req.Sort {

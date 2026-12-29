@@ -1426,7 +1426,7 @@ test('Explorer properties and editor dock localize labels in place and keep user
     await wait(()=>!$('newFolder').disabled,'fixture directory');
     $('entries').querySelector('.entry-open').click();$('rename').click();
     assert.equal($('inlineRenameInput').getAttribute('aria-label'),'Rename');
-    assert(!$('nameDialog').open);
+    assert(!w.document.querySelector('dialog[open]'));
     $('inlineRenameInput').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     await w.eval('showResourceProperties()');
     assert.equal($('propertiesName').textContent,'隐藏');

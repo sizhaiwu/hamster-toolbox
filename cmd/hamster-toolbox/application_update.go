@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,23 +19,32 @@ import (
 
 // A public key is pinned by the release build. Unsigned and development builds
 // keep the existing release checker but cannot run an installer.
-var applicationUpdateKey string
+var applicationUpdateKey, buildRevision string
 
 const updateNotify = "notify"
 const updateDownload = "download"
 const updateOnExit = "on-exit"
+const updateIdleMode = "idle"
 
 const updateInstallerName = "setup.exe"
 const updatePreparedName = "prepared.json"
 const updateResultName = "result.json"
 
 type applicationUpdateState struct {
-	Supported, Ready, Busy        bool
-	Mode, State, Message, Version string
-	Size, Received                int64
+	updatePreferences
+	Scheduled, Fallback, Portable, CanInstall bool
+	Notes, Revision, Current, CurrentRevision string
+	RetryAt, Checked                          int64
+	Supported, Ready, Busy                    bool
+	Mode, State, Message, Version             string
+	Size, Received                            int64
 }
 
 type applicationUpdate struct {
+	retry                                  *time.Timer
+	failures                               int
+	generation                             int
+	portable                               bool
 	mu                                     sync.Mutex
 	state                                  applicationUpdateState
 	data, directory, installation, current string
@@ -48,7 +55,8 @@ type applicationUpdate struct {
 	prepared                               appupdate.Manifest
 	cancel                                 context.CancelFunc
 	lastFailure                            string
-	installing                             bool
+	installing, reserved                   bool
+	downloadIdle                           func() bool
 }
 
 type preparedUpdate struct {
@@ -57,22 +65,33 @@ type preparedUpdate struct {
 }
 
 type applicationUpdateResult struct {
-	Version, Message string
-	Success          bool
+	Version, Message, Asset string
+	Success                 bool
 }
 
 func newApplicationUpdate(data string, checker *releaseChecker) *applicationUpdate {
 	data, _ = filepath.Abs(data)
 	u := &applicationUpdate{data: data, directory: filepath.Join(data, "application-update"), current: appVersion, key: appupdate.PublicKey(applicationUpdateKey), checker: checker, assetBase: releasePageURL + "/download"}
 	u.state.Mode = updateNotify
+	u.state.Current = u.current
+	u.state.CurrentRevision = buildRevision
+	u.state.Channel = "stable"
+	if ch := appupdate.Channel(u.current); ch != "" {
+		u.state.Channel = ch
+	}
 	u.installation = applicationUpdateInstallation()
-	if u.installation == "" || !appupdate.StableVersion(u.current) || len(u.key) == 0 {
-		u.state.State, u.state.Message = "unsupported", "自动升级适用于启用了签名验证的 Windows 正式安装版。"
+	if u.installation == "" && len(u.key) > 0 {
+		u.installation = portableUpdateInstallation()
+		u.portable = u.installation != ""
+		u.state.Portable = u.portable
+	}
+	if u.installation == "" || appupdate.Channel(u.current) == "" || len(u.key) == 0 {
+		u.state.State, u.state.Message = "unsupported", "此构建仅支持手动更新。自动升级需要带签名验证的 Windows 安装版或完整便携版。"
 		return u
 	}
 	u.state.Supported = true
 	u.state.State, u.state.Message = "idle", "等待检查正式版本。"
-	u.client = &http.Client{CheckRedirect: func(req *http.Request, previous []*http.Request) error {
+	u.client = &http.Client{Transport: updateTransport(), CheckRedirect: func(req *http.Request, previous []*http.Request) error {
 		switch req.URL.Host {
 		case "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com":
 			if req.URL.Scheme == "https" && req.URL.User == nil && len(previous) <= 5 {
@@ -84,17 +103,29 @@ func newApplicationUpdate(data string, checker *releaseChecker) *applicationUpda
 	if raw, err := readUpdateFile(filepath.Join(u.directory, "mode"), 32); err == nil && validUpdateMode(string(raw)) {
 		u.state.Mode = string(raw)
 	}
+	var prefs updatePreferences
+	if raw, err := readUpdateFile(filepath.Join(u.directory, "preferences.json"), 2048); err == nil && json.Unmarshal(raw, &prefs) == nil && prefs.validate() == nil {
+		u.state.updatePreferences = prefs
+	}
 	if m, err := u.readPrepared(); err == nil {
 		u.prepared = m
+		u.state.Notes = m.Notes
+		u.state.Revision = m.Revision()
 		u.state.Ready, u.state.State, u.state.Version, u.state.Size = true, "ready", m.Version, m.Size
 		u.state.Message = "已验证安装包，等待安装。"
 	}
 	if raw, err := readUpdateFile(filepath.Join(u.directory, updateResultName), 4096); err == nil {
 		var result applicationUpdateResult
-		if json.Unmarshal(raw, &result) == nil && appupdate.StableVersion(result.Version) {
+		if json.Unmarshal(raw, &result) == nil && appupdate.Channel(result.Version) != "" {
 			if !result.Success {
-				u.lastFailure = result.Version
+				u.lastFailure = result.Asset
+				if u.lastFailure == "" {
+					u.lastFailure = result.Version
+				}
 				u.state.State = "error"
+				if u.prepared.Asset == result.Asset || u.prepared.Version == u.lastFailure {
+					u.state.Ready = false
+				}
 				u.state.Message = result.Message
 			} else if result.Version == u.current {
 				u.state.Message = "已升级至 v" + u.current + "。"
@@ -143,7 +174,7 @@ func writeUpdateFile(filename string, data []byte) error {
 }
 
 func validUpdateMode(mode string) bool {
-	return mode == updateNotify || mode == updateDownload || mode == updateOnExit
+	return mode == updateNotify || mode == updateDownload || mode == updateOnExit || mode == updateIdleMode
 }
 
 func (u *applicationUpdate) snapshot() applicationUpdateState {
@@ -155,13 +186,17 @@ func (u *applicationUpdate) snapshot() applicationUpdateState {
 func (u *applicationUpdate) setMode(mode string) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if !u.state.Supported || !validUpdateMode(mode) {
+	if !u.state.Supported || !validUpdateMode(mode) || u.installing || u.reserved {
 		return errors.New("当前版本不支持此升级模式")
 	}
 	if err := writeUpdateFile(filepath.Join(u.directory, "mode"), []byte(mode)); err != nil {
 		return err
 	}
+	if mode != u.state.Mode {
+		u.state.Scheduled = false
+	}
 	u.state.Mode = mode
+	u.resetRetry()
 	if mode == updateNotify && u.cancel != nil {
 		u.cancel()
 	}
@@ -172,7 +207,7 @@ func (u *applicationUpdate) run(ctx context.Context) {
 	if !u.snapshot().Supported {
 		return
 	}
-	timer := time.NewTicker(4 * time.Hour)
+	timer := time.NewTicker(time.Hour)
 	defer timer.Stop()
 	for {
 		u.check(ctx, false, true)
@@ -184,61 +219,98 @@ func (u *applicationUpdate) run(ctx context.Context) {
 	}
 }
 
+// All retry state is protected by mu. Changing the mode or starting a
+// manual check invalidates callbacks even if the old timer already fired.
+var retryDelays = []time.Duration{time.Minute, 10 * time.Minute, time.Hour}
+var errYieldDownload = errors.New("任务正在运行，已暂停后台下载。")
+
+func (u *applicationUpdate) resetRetry() {
+	if u.retry != nil {
+		u.retry.Stop()
+		u.retry = nil
+	}
+	u.state.RetryAt = 0
+	u.failures = 0
+	u.generation++
+}
 func (u *applicationUpdate) check(ctx context.Context, manual, download bool) {
+	u.startCheck(ctx, manual, download, -1)
+}
+func (u *applicationUpdate) startCheck(parent context.Context, manual, download bool, gen int) {
 	u.mu.Lock()
-	if !u.state.Supported || u.state.Busy || u.installing {
+	if parent.Err() != nil || !u.state.Supported || u.state.Busy || u.installing || u.reserved || gen >= 0 && gen != u.generation || gen < 0 && !manual && u.retry != nil {
 		u.mu.Unlock()
 		return
 	}
+	if gen < 0 {
+		u.resetRetry()
+	}
+	u.retry = nil
+	u.state.RetryAt = 0
+	u.state.Fallback = false
 	u.state.Busy, u.state.State, u.state.Message = true, "checking", "正在检查正式版本…"
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	u.cancel = cancel
 	u.mu.Unlock()
 	go func() {
-		checked, err := u.checker.check(ctx, u.current, manual)
+		checked, err := u.latest(ctx, manual)
 		if err == nil {
 			err = u.checkRelease(ctx, checked, manual, download)
 		}
-		cancel()
 		u.mu.Lock()
 		defer u.mu.Unlock()
+		defer cancel()
 		u.cancel = nil
 		u.state.Busy = false
+		if ctx.Err() == context.Canceled && !u.state.Ready {
+			u.state.State, u.state.Message = "idle", "等待检查正式版本。"
+			return
+		}
+		u.state.Checked = time.Now().Unix()
+		if errors.Is(err, errYieldDownload) {
+			// Yielding to work never spends the network retry budget.
+			u.state.State, u.state.Message = "available", err.Error()
+			u.retryAfter(parent, time.Minute)
+			return
+		}
+		if err != nil && !errors.Is(err, context.Canceled) && parent.Err() == nil && u.failures < len(retryDelays) && (!manual || download && u.state.Mode != updateNotify) {
+			delay := retryDelays[u.failures]
+			u.failures++
+			u.retryAfter(parent, delay)
+		}
 		if err != nil {
 			u.state.State, u.state.Message = "error", err.Error()
 		}
 	}()
 }
 
+func (u *applicationUpdate) retryAfter(ctx context.Context, delay time.Duration) {
+	u.generation++
+	id := u.generation
+	u.state.RetryAt = time.Now().Add(delay).Unix()
+	u.retry = time.AfterFunc(delay, func() { u.startCheck(ctx, false, true, id) })
+}
+
 func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpdate, manual, download bool) error {
-	if !checked.Available {
+	if checked.State == "unavailable" {
+		return errors.New(checked.Message)
+	}
+	if !checked.Available && !(buildRevision != "" && strings.TrimPrefix(checked.Latest, "v") == u.current) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		u.state.State, u.state.Message = checked.State, checked.Message
 		if checked.State == "current" || checked.State == "ahead" {
 			u.state.Ready = false
+			u.state.Scheduled = false
+			u.state.Notes = ""
+			u.state.Version = ""
 		}
 		return nil
 	}
 	version := strings.TrimPrefix(strings.TrimPrefix(checked.Latest, "v"), "V")
-	if !appupdate.StableVersion(version) || (checked.Latest != "v"+version && checked.Latest != version) {
+	if !appupdate.Allowed(u.snapshot().Channel, version) || (checked.Latest != "v"+version && checked.Latest != version) {
 		return errors.New("没有符合要求的正式升级版本")
 	}
-	u.mu.Lock()
-	already := u.prepared.Version == version && u.state.Ready && !(manual && download && u.lastFailure == version)
-	failed := u.lastFailure == version && !manual
-	if already && !failed {
-		u.state.State, u.state.Message = "ready", "已验证安装包，等待安装。"
-		u.mu.Unlock()
-		return nil
-	}
-	if failed {
-		u.state.State, u.state.Message = "error", "上次安装未完成，可在通用设置手动重试。"
-		u.mu.Unlock()
-		return nil
-	}
-	u.state.Ready, u.state.Version, u.state.Received = false, version, 0
-	u.mu.Unlock()
 	base := u.assetBase + "/" + checked.Latest + "/"
 	read := func(asset string) ([]byte, error) {
 		f, err := u.updateResponse(ctx, base+asset)
@@ -252,38 +324,123 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 		}
 		return data, err
 	}
+	load := func(name string) (appupdate.Manifest, preparedUpdate, error) {
+		var p preparedUpdate
+		var e error
+		if p.Manifest, e = read(name); e != nil {
+			return appupdate.Manifest{}, p, e
+		}
+		if p.Signature, e = read(name + ".sig"); e != nil {
+			return appupdate.Manifest{}, p, e
+		}
+		m, e := appupdate.Verify(p.Manifest, p.Signature, u.key)
+		if e == nil && m.Version != version {
+			e = errors.New("升级清单与发布版本不匹配")
+		}
+		return m, p, e
+	}
 	name := appupdate.ManifestName(version)
-	raw, err := read(name)
-	if err != nil {
-		return errors.New("此正式版尚无可验证的自动升级清单，可在发布页手动下载。")
+	if u.portable {
+		name = appupdate.BundleName(version)
 	}
-	sig, err := read(name + ".sig")
+	m, metadataBytes, err := load(name)
 	if err != nil {
-		return errors.New("无法读取升级清单签名。")
+		return fmt.Errorf("无法验证升级清单：%w", err)
 	}
-	m, err := appupdate.Verify(raw, sig, u.key)
-	if err != nil {
-		return err
+	if u.portable != (m.Schema == 2) {
+		return errors.New("升级清单的安装类型不匹配")
 	}
-	if m.Version != version {
-		return errors.New("升级清单与发布版本不匹配")
+	notes := m.Notes
+	if buildRevision != "" && u.newer(m) {
+		if !u.portable {
+			if bundle, _, e := load(appupdate.BundleName(version)); e == nil && bundle.Schema == 2 && bundle.Revision() == m.Revision() {
+				notes = bundle.Notes
+			}
+		} else if patch, meta, e := load(appupdate.PatchName(version)); e == nil && patch.Schema == 3 && patch.Revision() == m.Revision() && patch.Tools == m.Tools && patch.Size < m.Size {
+			u.mu.Lock()
+			failed := u.lastFailure == patch.Asset
+			u.mu.Unlock()
+			if bundle, e := newDesktopClientManager(filepath.Join(u.installation, "hamster-toolbox-desktop.exe")).inventory(); !failed && e == nil && bundle.Runtime == patch.Runtime {
+				m, metadataBytes = patch, meta
+			}
+		}
 	}
 	u.mu.Lock()
-	willDownload := download && (manual || u.state.Mode != updateNotify)
+	if !u.newer(m) {
+		u.state.State = "current"
+		u.state.Message = "当前版本已是最新。"
+		u.state.Ready = false
+		u.state.Scheduled = false
+		u.state.Version = ""
+		u.state.Notes = ""
+		u.mu.Unlock()
+		return nil
+	}
+	if u.state.Ready && (appupdate.Compare(u.prepared.Version, m.Version) > 0 || u.prepared.Version == m.Version && u.prepared.Revision() > m.Revision()) {
+		u.mu.Unlock()
+		return errors.New("已有更新的待安装构建")
+	}
+	u.state.Notes = notes
+	u.state.Revision = m.Revision()
+	failed := u.lastFailure == m.Asset || u.lastFailure == version
+	if failed && !manual {
+		u.state.State = "error"
+		u.state.Message = "上次安装未完成，请手动重试。"
+		u.state.Scheduled = false
+		u.mu.Unlock()
+		return nil
+	}
+	if u.prepared == m && u.state.Ready && !failed {
+		u.state.State = "ready"
+		u.state.Message = "已验证安装包，等待安装。"
+		u.mu.Unlock()
+		return nil
+	}
+	u.state.Ready = false
+	u.state.Scheduled = false
+	u.state.Version = version
+	u.state.Received = 0
+	if u.portable && !strings.EqualFold(m.Tools, toolsManifestSHA256) {
+		u.mu.Unlock()
+		return errors.New("媒体组件已变化，请从发布页下载完整便携版。")
+	}
+	explicitDownload := manual && download
+	willDownload := explicitDownload || u.state.Mode != updateNotify
 	u.state.Size = m.Size
+	checkCost := willDownload && !explicitDownload && !u.state.AllowMetered
+	u.mu.Unlock()
+	var idle func() bool
+	if willDownload && !explicitDownload {
+		idle = u.downloadIdle
+		if idle != nil && !idle() {
+			return errYieldDownload
+		}
+	}
+	metered := checkCost && meteredUpdateNetwork()
+	u.mu.Lock()
+	if ctx.Err() != nil {
+		u.mu.Unlock()
+		return ctx.Err()
+	}
+	if metered {
+		u.state.State = "available"
+		u.state.Message = "当前网络按流量计费，已暂停自动下载。"
+		u.mu.Unlock()
+		return nil
+	}
 	if willDownload {
 		u.state.State, u.state.Message = "downloading", "正在下载并校验安装包…"
 	} else {
-		u.state.State, u.state.Message = "available", "有可下载的已签名正式版。"
+		u.state.State, u.state.Message = "available", "有可下载的已签名版本。"
 	}
 	u.mu.Unlock()
 	if !willDownload {
 		return nil
 	}
-	if err = u.downloadInstaller(ctx, base+m.Asset, m); err != nil {
+	if err = u.receivePackage(ctx, base+m.Asset, m, idle); err != nil {
 		return err
 	}
-	metadata, _ := json.Marshal(preparedUpdate{Manifest: raw, Signature: sig})
+	metadata, _ := json.Marshal(metadataBytes)
 	if err = writeUpdateFile(filepath.Join(u.directory, updatePreparedName), metadata); err != nil {
 		return err
 	}
@@ -296,12 +453,7 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 }
 
 func (u *applicationUpdate) updateResponse(ctx context.Context, location string) (io.ReadCloser, error) {
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
-	if err != nil {
-		return nil, err
-	}
-	r.Header.Set("User-Agent", "HamsterToolbox-Update")
-	res, err := u.client.Do(r)
+	res, err := u.fetch(ctx, location, 0)
 	if err != nil {
 		return nil, errors.New("连接升级附件服务失败")
 	}
@@ -312,46 +464,32 @@ func (u *applicationUpdate) updateResponse(ctx context.Context, location string)
 	return res.Body, nil
 }
 
-type updateProgress struct{ u *applicationUpdate }
+type updateProgress struct {
+	u          *applicationUpdate
+	idle       func() bool
+	sinceCheck int
+	remaining  int64
+}
 
-func (p updateProgress) Write(data []byte) (int, error) {
+func (p *updateProgress) Write(data []byte) (int, error) {
 	p.u.mu.Lock()
 	p.u.state.Received += int64(len(data))
 	p.u.mu.Unlock()
+	p.sinceCheck += len(data)
+	p.remaining -= int64(len(data))
+	if p.idle != nil && p.remaining > 0 && p.sinceCheck >= 1<<20 {
+		p.sinceCheck = 0
+		if !p.idle() {
+			return len(data), errYieldDownload
+		}
+	}
 	return len(data), nil
 }
 
-func (u *applicationUpdate) downloadInstaller(ctx context.Context, url string, m appupdate.Manifest) error {
-	if err := os.MkdirAll(u.directory, 0700); err != nil {
-		return err
-	}
-	if disk := browserDriveUsage(filepath.VolumeName(u.directory) + string(filepath.Separator)); disk != nil && disk.Free < uint64(m.Size) {
-		return errors.New("升级缓存所在磁盘的可用空间不足")
-	}
-	body, err := u.updateResponse(ctx, url)
-	if err != nil {
-		return err
-	}
-	defer body.Close()
-	f, err := os.CreateTemp(u.directory, ".installer-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h, updateProgress{u}), io.LimitReader(body, m.Size+1))
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		return err
-	}
-	if n != m.Size || hex.EncodeToString(h.Sum(nil)) != m.SHA256 {
-		return errors.New("安装包大小或 SHA-256 校验不匹配")
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	return os.Rename(f.Name(), filepath.Join(u.directory, updateInstallerName))
+func (u *applicationUpdate) newer(m appupdate.Manifest) bool {
+	cmp := appupdate.Compare(m.Version, u.current)
+	return appupdate.Channel(u.current) != "" && (cmp > 0 || cmp == 0 && buildRevision != "" && m.Revision() > buildRevision)
 }
-
 func (u *applicationUpdate) readPrepared() (appupdate.Manifest, error) {
 	var p preparedUpdate
 	raw, err := readUpdateFile(filepath.Join(u.directory, updatePreparedName), 2*appupdate.MaxManifest)
@@ -365,10 +503,10 @@ func (u *applicationUpdate) readPrepared() (appupdate.Manifest, error) {
 	if err != nil {
 		return m, err
 	}
-	if cmp, ok := compareReleaseVersion(u.current, m.Version); !ok || cmp >= 0 {
+	if !u.newer(m) || u.portable != (m.Schema >= 2) || !appupdate.Allowed(u.state.Channel, m.Version) || u.portable && !strings.EqualFold(m.Tools, toolsManifestSHA256) {
 		return m, errors.New("待安装版本并不高于当前版本")
 	}
-	st, err := os.Lstat(filepath.Join(u.directory, updateInstallerName))
+	st, err := os.Lstat(filepath.Join(u.directory, packageFilename(m)))
 	if err != nil {
 		return m, err
 	}
@@ -378,19 +516,19 @@ func (u *applicationUpdate) readPrepared() (appupdate.Manifest, error) {
 	return m, nil
 }
 
-func (u *applicationUpdate) launchOnExit(explicit bool, clientPID uint32) error {
+func (u *applicationUpdate) launchOnExit(explicit bool, clientPID uint32, background bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.installing {
 		return nil
 	}
-	if !explicit && (!u.state.Ready || u.state.Mode != updateOnExit || u.prepared.Version == u.lastFailure) {
+	if !explicit && (!u.state.Ready || u.state.Mode != updateOnExit || u.prepared.Version == u.lastFailure || u.prepared.Asset == u.lastFailure) {
 		return nil
 	}
 	if !u.state.Ready || u.state.Busy {
 		return errors.New("没有已验证且可安装的升级包")
 	}
-	if err := launchApplicationUpdate(u, clientPID, explicit); err != nil {
+	if err := launchApplicationUpdate(u, clientPID, explicit, background); err != nil {
 		return err
 	}
 	u.installing = true
@@ -400,7 +538,7 @@ func (u *applicationUpdate) launchOnExit(explicit bool, clientPID uint32) error 
 func (u *applicationUpdate) recordLaunchFailure(err error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	result := applicationUpdateResult{Version: u.prepared.Version, Message: "启动安装失败：" + err.Error()}
+	result := applicationUpdateResult{Version: u.prepared.Version, Asset: u.prepared.Asset, Message: "启动安装失败：" + err.Error()}
 	raw, _ := json.Marshal(result)
 	_ = writeUpdateFile(filepath.Join(u.directory, updateResultName), raw)
 }
@@ -410,7 +548,10 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "自动升级仅限服务端电脑本机操作", http.StatusForbidden)
 		return
 	}
-	var input struct{ Action, Mode string }
+	var input struct {
+		Action, Mode string
+		updatePreferences
+	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	d.DisallowUnknownFields()
 	if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF {
@@ -428,6 +569,21 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	switch input.Action {
 	case "status":
+	case "preferences":
+		if err := u.preferences(input.updatePreferences); err != nil {
+			fail(w, err)
+			return
+		}
+		u.check(ctx, true, false)
+	case "schedule", "cancel-schedule":
+		u.mu.Lock()
+		if u.reserved || u.installing {
+			u.mu.Unlock()
+			fail(w, errors.New("当前无法修改升级设置"))
+			return
+		}
+		u.state.Scheduled = input.Action == "schedule" && u.state.Ready
+		u.mu.Unlock()
 	case "mode":
 		if err := u.setMode(input.Mode); err != nil {
 			fail(w, err)
@@ -437,12 +593,14 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 			u.check(ctx, false, true)
 		}
 	case "check":
-		u.check(ctx, true, u.snapshot().Mode != updateNotify)
+		u.check(ctx, true, false)
 	case "download":
 		u.check(ctx, true, true)
 	default:
 		fail(w, errors.New("未知的升级操作"))
 		return
 	}
-	send(w, u.snapshot())
+	state := u.snapshot()
+	state.CanInstall = state.Ready && !state.Busy && s.canUpdateNow()
+	send(w, state)
 }

@@ -57,6 +57,7 @@ async function ready(t,dir='E:\\demo'){await wait(()=>t.$('entries').children.le
  const prepare=w=>{w.hamsterDesktop={openTerminalWindow:async id=>terminalWindows.push(id)}};
  const terminalReply={ok:true,json:async()=>({Local:true,ID:terminalID})};
  const options=setup(true,{preferencesStore:prefs,prepare,requestHook:({route,body,signal})=>{
+  if(route==='text-open'&&body.Path===child.Path)return{ok:true,json:async()=>({Text:'child',Revision:'rev',Encoding:'UTF-8',Newline:'CRLF'})};
   if(route==='servers')return terminalReply;
   if(route==='list'&&body.Path===folder&&body.PageSize===50){inlineRead=signal;return{ok:true,json:async()=>({Path:folder,Entries:[child],Total:73})}}
   if(route==='list'&&body.Path===folder)return{ok:true,json:async()=>({Path:folder,Entries:[child],Total:1})};
@@ -106,9 +107,9 @@ async function ready(t,dir='E:\\demo'){await wait(()=>t.$('entries').children.le
  options.d.dispatchEvent(new options.w.KeyboardEvent('keydown',{key:'h',ctrlKey:true,bubbles:true,cancelable:true}));
  await wait(()=>options.calls.some(c=>c.route==='list'&&c.body.HideHidden)&&options.$('cancelSearch').hidden,'Ctrl+H filters the listing');
  options.$('entries').querySelector('.entry-folder-expand').click();await wait(()=>options.$('expandedFolder')?.querySelector('[aria-label="打开 child.txt"]'),'inline listing retains display filter');
- options.$('expandedFolder').querySelector('[aria-label="打开 child.txt"]').click();await wait(()=>options.$('viewer').open&&options.$('viewerTitle').textContent==='child.txt','inline file opens through the existing viewer');
+ options.$('expandedFolder').querySelector('[aria-label="打开 child.txt"]').click();await wait(()=>options.$('fileEditor').open&&options.$('fileEditorContent').value==='child','inline text file opens in the default editor');
  await wait(()=>prefs.value.showHidden===false&&prefs.value.showExtensions===false&&prefs.value.inlineFolders&&prefs.value.groupEntries&&prefs.value.folderLayouts?.some(r=>r.path==='E:\\demo'&&r.layout.listDensity==='spacious'),'display options are saved');
- options.$('viewerClose').click();options.$('entries').querySelector('.entry-more').click();
+ options.$('fileEditorClose').click();options.$('entries').querySelector('.entry-more').click();
  const findAction=(label,t=options)=>[...t.$('contextMenu').querySelectorAll('button')].find(button=>button.textContent===label);
  findAction('使用工具箱处理所在文件夹').click();assert(options.$('toolboxLaunchDialog').open);assert.equal(options.$('toolboxLaunchPath').textContent,folder);options.$('toolboxLaunchClose').click();
  options.$('entries').querySelector('.entry-more').click();findAction('将所在文件夹添加到快速访问').click();await wait(()=>prefs.value.favorites.includes(folder),'a file pins its containing folder');

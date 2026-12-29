@@ -116,6 +116,33 @@ window.explorerSearch=(()=>{
   el('findDefault').value=data.Default||'last';el('findRoots').value=(data.Roots||[]).join('\n');el('findExclude').value=(data.Exclude||[]).join('\n');
   el('findRank').checked=data.Rank;el('findAdd').disabled=!path;
  }
+ function badge(title,item){
+  title.querySelector('.entry-tags')?.remove();
+  let name=title.querySelector('.tagged-name');
+  if(!enabled()||!item.Tags?.length){
+   if(name)name.replaceWith(...name.childNodes);
+   return;
+  }
+  if(!name){
+   name=document.createElement('span');name.className='tagged-name';
+   name.append(...title.childNodes);title.append(name);
+  }
+  const mark=document.createElement('span');
+  mark.className='entry-tags';
+  mark.textContent=item.Tags[0]+(item.Tags.length>1?' +'+(item.Tags.length-1):'');
+  mark.title=translate('标签')+' · '+item.Tags.join(', ');
+  title.append(mark);
+ }
+ function tagLinks(node,tags){
+  node.replaceChildren();node.className='detail-tags';
+  for(const name of tags){
+   const term='tag:'+(/\s/.test(name)?'"'+name+'"':name);
+   const link=document.createElement('button');
+   link.type='button';link.textContent=name;link.title=term;
+   link.onclick=()=>setTokens([term]);
+   node.append(link);
+  }
+ }
  async function tag(items){
   tagPaths=items.map(x=>x.Path);const dlg=el('findTags');dlg.querySelector('.find-error').textContent='';
   el('findTagText').value='';dlg.showModal();el('findTagText').focus();
@@ -223,8 +250,24 @@ window.explorerSearch=(()=>{
   config.onclose=()=>clearTimeout(timer);
   document.querySelectorAll('.find-close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   el('findTagSave').onclick=async()=>{
-   const dlg=el('findTags'),Tags=el('findTagText').value.toLowerCase().split(/[,，;]/).map(x=>x.trim()).filter(Boolean);
-   try{await admin('tag',{Paths:tagPaths,Tags});dlg.close();if(value('tag'))run()}catch(e){dlg.querySelector('.find-error').textContent=e.message}
+   const dlg=el('findTags'),target=tagPaths;
+   const Tags=[...new Set(el('findTagText').value.toLowerCase().split(/[,，;；]/).map(x=>x.trim()).filter(Boolean))];
+   el('findTagSave').disabled=true;
+   try{
+    await admin('tag',{Paths:target,Tags});
+    if(tagPaths===target)dlg.close();
+    const paths=new Set(target);
+    for(const {card,open} of selectionCards){
+     const item=card.explorerEntry;
+     if(!paths.has(item.Path))continue;
+     item.Tags=Tags;
+     const title=open.querySelector('.entry-title');
+     if(title)badge(title,item);
+     if(detailsItem===item)updateExplorerDetailFields(item);
+    }
+    if(value('tag'))run();
+   }catch(e){if(tagPaths===target)dlg.querySelector('.find-error').textContent=e.message}
+   finally{el('findTagSave').disabled=false}
   };
   filter.onclick=()=>panel.matches(':popover-open')?hide():open();
   field.addEventListener('input',()=>{hide();sync();byScore=true});
@@ -245,7 +288,7 @@ window.explorerSearch=(()=>{
   el('findSimilar').onclick=()=>{change('similar',value('similar')?'':'on');run()};
  }
  document.addEventListener('DOMContentLoaded',initialize,{once:true});
- return {enabled,settings,tag,highlight,reveal,stream,complete,run,hide,sync,
+ return {enabled,settings,tag,badge,tagLinks,highlight,reveal,stream,complete,run,hide,sync,
   async ready(){if(!enabled())return;filter.hidden=false;
    try{const data=await admin('status');rank=data.Rank;defaultScope=data.Default||'last';saved=data.Saved||[]}catch{}
   },

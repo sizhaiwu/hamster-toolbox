@@ -6,6 +6,104 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
+async function moveHeading(page,from,to,cancel=false){
+  const a=await from.boundingBox(),b=await to.boundingBox();
+  await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
+  await page.mouse.down();
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:6});
+  assert(await page.isVisible('.column-ghost'),'header should follow the pointer');
+  assert.equal(await page.locator('.column-drop').count(),1,'one insertion marker');
+  if(cancel)await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert(!await page.isVisible('.column-ghost'));
+  assert.equal(await page.locator('.column-drop').count(),0);
+}
+
+async function checkListOrder(page,settle){
+  const heading=key=>page.locator('#listHeader [data-list-column="'+key+'"]');
+  const size=heading('size'),modified=heading('modified');
+  const active=()=>page.locator('#listHeader button.active').getAttribute('data-sort-key');
+  const sort=await active();
+  const left=async column=>(await column.boundingBox()).x;
+  await moveHeading(page,size,modified,true);
+  assert(await left(size)<await left(modified));
+  const saved=page.waitForResponse(r=>r.url().includes('/api/preferences')&&r.request().postDataJSON()?.listColumns?.at(-1)==='size'&&r.ok());
+  await moveHeading(page,size,modified);await saved;await settle();
+  assert(await left(size)>await left(modified));
+  const row=page.locator('#entries>.entry').first();
+  assert(Math.abs(await left(size)-await left(row.locator('[data-list-column=size]')))<2,'size follows header');
+  assert(Math.abs(await left(modified)-await left(row.locator('[data-list-column=modified]')))<2);
+  await moveHeading(page,size,page.locator('#listHeader [data-sort-key=name]'));
+  assert(await left(size)<await left(heading('duration')));
+  assert.equal(await active(),sort,'drag must not trigger sorting');
+}
+
+async function checkBinColumns(page,settle,appearance){
+  const handle=key=>page.locator('#binColumns [data-resize-column="'+key+'"]');
+  const heading=key=>page.locator('#binColumns [data-column="'+key+'"]');
+  const measure=async key=>(await heading(key).boundingBox()).width;
+  const aligned=async()=>{
+    await settle();
+    const offsets=await page.evaluate(()=>Array.from(document.querySelectorAll('#binColumns button'),(button,i)=>{
+      const a=button.getBoundingClientRect(),b=document.querySelector('#recycleList .bin-row').children[i].getBoundingClientRect();
+      return [a.left-b.left,a.right-b.right];
+    }));
+    assert(offsets.flat().every(n=>Math.abs(n)<1.5),'bin header misaligned '+JSON.stringify(offsets));
+  };
+  const drag=async(key,delta,cancel=false)=>{
+    const {x,y,width,height}=await handle(key).boundingBox();
+    await page.mouse.move(x+width/2,y+height/2);
+    await page.mouse.down();
+    await page.mouse.move(x+width/2+delta,y+height/2,{steps:5});
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await aligned();
+  };
+  await aligned();
+  for(const key of ['Name','Location','DeletedAt','Bytes']){
+    const before=await measure(key);
+    await drag(key,-20);
+    assert(Math.abs(await measure(key)-before+20)<2,'resize '+key);
+    await handle(key).dblclick();
+    assert(Math.abs(await measure(key)-before)<1,'reset '+key);
+  }
+  assert.equal(await page.inputValue('#recycleSort'),'DeletedAt');
+  await heading('Name').click();assert.equal(await page.inputValue('#recycleSort'),'Name');
+  await heading('DeletedAt').click();
+  const initial=await measure('Name');
+  await drag('Name',-50,true);
+  assert.equal(await measure('Name'),initial);
+  await handle('Name').press('ArrowLeft');
+  assert(Math.abs(await measure('Name')-initial+8)<1);
+  await handle('Name').press('Home');
+  await appearance('scale','125');
+  const zoomed=await measure('Name');
+  await drag('Name',-50);
+  assert(Math.abs(await measure('Name')-zoomed+50)<2,'bin column drag follows the pointer at 125%');
+  await handle('Name').dblclick();
+  await appearance('scale','100');
+  await moveHeading(page,heading('Bytes'),heading('Name'),true);
+  assert((await heading('Bytes').boundingBox()).x>(await heading('Location').boundingBox()).x);
+  await moveHeading(page,heading('Bytes'),heading('Name'));
+  assert((await heading('Bytes').boundingBox()).x<(await heading('Location').boundingBox()).x);
+  await aligned();
+  assert.equal(await page.inputValue('#recycleSort'),'DeletedAt');
+  const saved=page.waitForResponse(r=>r.url().includes('/api/preferences')&&r.request().postDataJSON()?.binLayout?.Widths?.Location&&r.ok());
+  await drag('Location',100);
+  await saved;
+  await page.locator('#recycleList').evaluate(el=>el.scrollLeft=el.scrollWidth);
+  await aligned();
+  assert(await page.locator('#binHeadingScroll').evaluate(el=>el.scrollLeft>50&&el.scrollLeft<el.scrollWidth));
+  const width=await measure('Location');
+  await moveHeading(page,heading('Location'),heading('DeletedAt'));
+  assert((await heading('Location').boundingBox()).x>(await heading('DeletedAt').boundingBox()).x);
+  assert.equal(await measure('Location'),width,'column width travels with the heading');
+  await aligned();
+  await page.locator('#recycleList').evaluate(el=>el.scrollLeft=0);
+  await aligned();
+  return measure('Location');
+}
+
 async function checkListWhitespace(page,settle,out){
   const handle=page.locator('[data-resize-column=name]');
   const row=page.locator('#entries>.entry').first();
@@ -91,7 +189,15 @@ async function checkSidebarActions(page,mobile){
   assert(bounds && bounds.height<=54 && Math.abs(bounds.y+bounds.height-page.viewportSize().height)<12,
     'compact icon strip stays at the bottom of the sidebar');
   assert.equal((await bar.innerText()).trim(),'');
-  for(const action of [settings,home]){
+  const actions=[settings,home];
+  if(await page.isVisible('#recycleBin')){
+    const bin=bar.getByRole('button',{name:'回收站'});
+    // The drawer may still be sliding. Measure both edges in the same frame.
+    const gap=await bin.evaluate(el=>el.parentElement.getBoundingClientRect().right-el.getBoundingClientRect().right);
+    assert(Math.abs(gap)<2,'recycle bin right gap: '+gap);
+    actions.push(bin);
+  }
+  for(const action of actions){
     const box=await action.boundingBox();
     assert(box && box.width>=(mobile?43.5:32) && Math.abs(box.width-box.height)<1,'square sidebar action');
     assert(await action.getAttribute('title'));
@@ -248,6 +354,7 @@ async function check(page,folder,out){
     await page.keyboard.press('Escape');
     if(mode!=='list')continue;
     await checkListWhitespace(page,settle,out);
+    await checkListOrder(page,settle);
     await checkTabGeometry(page,settle);
     const ratios=await page.evaluate(()=>{
       // Canvas resolves color-mix and theme variables to sRGB across engines.
@@ -384,6 +491,7 @@ async function check(page,folder,out){
     }
     await page.waitForSelector('.bin-preview.ready');
     await page.click('#recycleDetails');
+    const savedBinWidth=await checkBinColumns(page,settle,appearance);
     const binTab=page.locator('#fileTabs .bin-tab [role=tab]');
     assert.equal(await binTab.getAttribute('aria-selected'),'true');
     await page.fill('#recycleSearch','Trip 3');
@@ -407,11 +515,28 @@ async function check(page,folder,out){
     await rows.first().click();
     await rows.nth(2).click({modifiers:['Shift']});
     assert.equal(await page.locator('#recycleList [aria-selected=true]').count(),3);
+    const firstKey=await rows.first().evaluate(row=>row.binItem.Key);
+    for(let i=0;i<2;i++){
+      await page.click('#binColumns [data-column=DeletedAt]');
+      await settle();
+      const visible=await page.evaluate(key=>{
+        const row=[...document.querySelectorAll('#recycleList [aria-selected=true]')].find(el=>el.binItem.Key===key);
+        if(!row)return false;
+        const box=row.getBoundingClientRect(),style=getComputedStyle(row);
+        return box.top>=document.querySelector('.bin-bar').getBoundingClientRect().bottom-1&&box.bottom<=innerHeight+1&&
+          style.boxShadow==='none'&&style.borderRadius==='8px';
+      },firstKey);
+      assert(visible,'Recycle Bin sort should reveal the selected row');
+    }
     for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:860});
       for(const mode of ['Icons','Details']){
         await page.click('#recycle'+mode);await settle();
         assert(await binTab.isVisible(),'tab strip must stay visible in Recycle Bin');
+        if(width<=390||mode==='Icons'){
+          assert(!await page.isVisible('#binColumns'));
+          assert(await page.locator('#recycleList').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'saved widths must not widen compact or icon rows');
+        }
         assert.equal(await rows.first().locator(':scope > span').first().isVisible(),mode==='Details');
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Recycle Bin overflow: '+width+' '+mode);
       }
@@ -514,6 +639,11 @@ async function check(page,folder,out){
     await page.fill('#recycleSearch','Trip 4');
     await page.reload();
     await page.waitForSelector('#recycleList .bin-row');
+    await page.click('#recycleDetails');
+    assert.equal((await page.locator('#binColumns [data-column=Location]').boundingBox()).width,savedBinWidth);
+    assert((await page.locator('#binColumns [data-column=Location]').boundingBox()).x>
+      (await page.locator('#binColumns [data-column=DeletedAt]').boundingBox()).x);
+    await page.click('#recycleIcons');
     assert.equal(await binTab.getAttribute('aria-selected'),'true');
     assert.equal(await page.inputValue('#recycleSearch'),'');
     // Empty targets the entire reviewed snapshot, not the selection or the current page.

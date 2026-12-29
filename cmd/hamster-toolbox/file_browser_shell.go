@@ -98,11 +98,12 @@ func binKeyIndex(keys []string) (map[string]int, error) {
 }
 
 type explorerShellResult struct {
-	Cover  []byte                `json:",omitempty"` // Private response from the read-only thumbnail worker.
-	Drives []explorerDriveStatus `json:",omitempty"`
-	Menu   []explorerShellItem   `json:",omitempty"`
-	Bin    []explorerBinItem     `json:",omitempty"`
-	Error  string                `json:",omitempty"`
+	Preview bool                  `json:",omitempty"`
+	Cover   []byte                `json:",omitempty"` // Private response from the read-only thumbnail worker.
+	Drives  []explorerDriveStatus `json:",omitempty"`
+	Menu    []explorerShellItem   `json:",omitempty"`
+	Bin     []explorerBinItem     `json:",omitempty"`
+	Error   string                `json:",omitempty"`
 }
 
 // Property sheets can modify the selected item. Accept only one locally

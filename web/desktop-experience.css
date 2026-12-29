@@ -32,7 +32,7 @@ html[data-desktop-caption=bar] .desktop-caption{
   app-region:drag;user-select:none
 }
 html[data-desktop-caption] :is(.tabs-row,header,.brand) :is(button,a,input,select,textarea,summary,[role=button],#fileTabs,.browser-tab,.header-actions),
-html[data-desktop-caption] body:is(:has(dialog[open]),.nav-open,.explorer-resource-dragging,.explorer-marquee-active) :is(.desktop-caption,.tabs-row,header,.brand){
+html[data-desktop-caption] body:is(:has(dialog[open]:not(#fileEditor:not(.editor-expanded))),.nav-open,.explorer-resource-dragging,.explorer-marquee-active) :is(.desktop-caption,.tabs-row,header,.brand){
   app-region:no-drag!important
 }
 /* #fileTabs already reserves its visible rectangle. Electron also subtracts

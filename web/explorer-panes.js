@@ -32,10 +32,12 @@ window.explorerPanes=(()=>{
    clipboard(clip){resourceClipboard=clip;syncResourceClipboard()},
    clipboardKey(action,event){explorerClipboardShortcut(action,event)},
    update(){updateMutationActions(selected())},
+   driveSpace(progress){if(!child)scheduleDriveSpace(progress)},
+   applySpace(spaces){applyDriveSpace(spaces)},
    refresh(){$('refresh').click()},
    setFocused(value){document.querySelector('#app>main').classList.toggle('pane-focused',value)},
    navigate(folder,options){
-     if(document.querySelector('dialog[open]')||inlineRename)return false;
+     if(explorerBlockingDialog()||inlineRename)return false;
      return navigate(folder,options);
    },
    appearance(options){Object.assign(explorerOptions,options);applyExplorerAppearance()},
@@ -221,7 +223,7 @@ window.explorerPanes=(()=>{
    reset();return false;
  }
  function paneShortcut(id,key){
-   if(mutating||document.querySelector('dialog[open]'))return;
+   if(mutating||explorerBlockingDialog())return;
    const current=fileTabs.findIndex(t=>t.id===id);
    if(current<0)return;
    if(key==='closeTab')return closeFileTab(id);

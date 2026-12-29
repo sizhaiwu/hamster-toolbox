@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
@@ -15,6 +16,55 @@ type browserSortMetadata struct {
 	Attributes uint8                  `json:",omitempty"`
 	Width      int                    `json:",omitempty"`
 	Height     int                    `json:",omitempty"`
+	Duration   float64                `json:",omitempty"`
+	Bitrate    float64                `json:",omitempty"`
+}
+
+// Probe only when explicitly sorting by media properties. Reuse the preview
+// cache and its two probe slots. Never launch a subprocess per row concurrently.
+func (b *fileBrowser) populateMediaSort(ctx context.Context, items []browserEntry) error {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	jobs := make(chan *browserEntry)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for item := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				f, err := toolbox.BrowseOpen(item.Path)
+				if err != nil {
+					continue
+				}
+				st, err := f.Stat()
+				if err == nil && st.Mode().IsRegular() && st.Size() == item.Size && st.ModTime().Equal(item.Modified) {
+					info, err := b.probeBrowserMedia(ctx, f, st)
+					if err == nil && info.Duration > 0 {
+						item.SortMetadata = &browserSortMetadata{Duration: info.Duration, Bitrate: float64(st.Size()) * 8 / info.Duration}
+					}
+				}
+				f.Close()
+			}
+		}()
+	}
+dispatch:
+	for i := range items {
+		item := &items[i]
+		if item.Dir || item.Kind != "video" && item.Kind != "audio" {
+			continue
+		}
+		select {
+		case jobs <- item:
+		case <-ctx.Done():
+			break dispatch
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	return ctx.Err()
 }
 
 const (

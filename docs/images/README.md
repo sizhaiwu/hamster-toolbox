@@ -2,11 +2,12 @@
 
 [文档目录](../README.md) · [仓库首页](../../README.md)
 
-以下截图使用演示素材。[手机访客网格](explorer-mobile-grid.jpg)展示了 v0.3.4 的只读共享界面。部分桌面截图取自 v0.3.3，标签栏、侧栏和底部状态栏与新版略有不同。具体操作见[资源管理器指南](../file-browser.md)。
+工作台、通用设置、资源管理器和共享访问截图来自 v0.3.6 开发及候选构建。目录、磁盘、最近记录、任务预览和更新状态均使用演示数据。具体操作见[资源管理器指南](../file-browser.md)和[更新与卸载](../installation.md#更新与卸载)。
 
 | 场景 | 截图 |
 | --- | --- |
-| 工具分组和处理工作台 | [当前工作台](toolbox-current.jpg) |
+| 工具分组和处理工作台 | [当前工作台](toolbox-current.jpg) · [展开工具分组](toolbox-groups.png) · [目录统计命名预览](overview.jpg) |
+| Windows 更新 | [发布渠道、升级方式与下载线路](settings-update-current.png) |
 | 通用设置分类、语言和主题 | [桌面语言设置](settings-language-current.png) · [韩语深色外观](settings-appearance-current.png) · [手机设置](settings-mobile-current.png) |
 | Docker 手机导航，单列与纵向滚动 | [手机侧栏](docker-sidebar-mobile-current.png) |
 | 当前富文本与实时预览 | [笔记电脑界面](private-notes-desktop-current.jpg) |
@@ -19,7 +20,10 @@
 | 刷新恢复、空闲锁定与备份入口 | [安全与备份](private-notes-settings.png) |
 | 笔记库锁定后的入口 | [解锁页](private-notes-lock.png) |
 | 笔记保护范围与限制 | [安全说明](private-notes-security.png) |
-| 本机资源管理器 | [此电脑与网络位置](explorer-computer-current.jpg) · [照片瀑布流](explorer-photos-current.jpg) · [手机侧栏](explorer-mobile.jpg) |
+| 此电脑 | [收藏夹、驱动器和最近使用的文件](explorer-computer-current.jpg) · [移除与清空记录](explorer-recent-menu.jpg) · [文件浏览设置](explorer-browse-settings.png) |
+| 本机资源管理器 | [详细列表与多选](explorer.jpg) · [照片瀑布流](explorer-photos-current.jpg) · [并排分栏](explorer-split-current.jpg) · [手机侧栏](explorer-mobile.jpg) |
+| 排序与文件操作 | [排序和分组](explorer-sort-current.jpg) · [更多操作](explorer-more-current.jpg) · [批量改名](explorer-batch-rename.jpg) · [Windows 文件属性](explorer-properties.png) |
+| 文本和代码 | [窗口化编辑器与多文件标签](explorer-editor-current.jpg) |
 | Windows 回收站 | [详细列表与选中大小](explorer-recycle-current.jpg) · [大图标与缩略图](explorer-recycle-icons-current.jpg) |
 | 当前只读共享浏览 | [桌面访客网格](explorer-current.jpg) · [手机访客网格](explorer-mobile-grid.jpg) |
 | 当前计划任务与远程管理员入口 | [计划任务列表](schedules-current.jpg) |

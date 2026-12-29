@@ -218,7 +218,7 @@ function rememberFileChange(tokens){
 }
 function updateFileHistory(){
   for(const [id,stack] of [['undoFile',fileUndo],['redoFile',fileRedo]]){
-    $(id).hidden=!local;
+    $(id).hidden=!local||!stack.length;
     $(id).disabled=mutating||transferBusy()||loading||!stack.length;
   }
   explorerOperations.render();
@@ -961,7 +961,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
   // A user editing another item in the destination owns focus and selection.
   // Do not let a late transfer result replace a rename's explicit selection.
   const editingHere=root===requestRoot&&sameBrowserPath(path,target)&&
-    (mutating||inlineRename||$('deleteDialog').open||$('nameDialog').open||runningTransfer.keepSelection);
+    (mutating||inlineRename||$('deleteDialog').open||runningTransfer.keepSelection);
   if(move)rememberMovedSelection(requestRoot,target,editingHere?[]:movedNames);
   explorerOperations.finish(task,{failed:bad,cancelled:signal.aborted,done:donePaths.length,skipped,tokens,details:interrupted});
   await refreshTransferResult(message,values,bad,details);
@@ -986,7 +986,7 @@ function bindExplorerMarquee(container,{enabled,blank,items,selection,apply,top=
  container.addEventListener('dblclick',swallow,true);
  container.addEventListener('pointerdown',down=>{
   cancel?.();suppressClick=false;
-  const allowed=()=>enabled()&&!document.querySelector('dialog[open]')&&!document.body.classList.contains('nav-open');
+  const allowed=()=>enabled()&&!explorerBlockingDialog()&&!document.body.classList.contains('nav-open');
   if(down.defaultPrevented||down.pointerType!=='mouse'||down.isPrimary===false||down.button!==0||down.altKey||!allowed()||!blank(down))return;
   const box=container.getBoundingClientRect();
   const zoom=container.currentCSSZoom||(container.offsetWidth?box.width/container.offsetWidth:1);
@@ -1135,7 +1135,7 @@ function explorerDragSources(items){
  });
 }
 function beginExplorerResourceDrag(item,kind){
- if(!item||loading||mutating||inlineRename||!writable()||document.querySelector('dialog[open]'))return false;
+ if(!item||loading||mutating||inlineRename||!writable()||explorerBlockingDialog())return false;
  const items=selection.has(item.Path)?selected():[item];
  if(!items.length||items.some(entry=>!entry.Version||['drive','network-share'].includes(entry.Kind)))return false;
  const sources=explorerDragSources(items);
@@ -1146,7 +1146,7 @@ function beginExplorerResourceDrag(item,kind){
   kind,root,path,tab:activeFileTab,preview:sources.includes(item)?item:sources[0],
   items:sources.map(({Path,Name,Dir,Version,Size,Network})=>({Path,Name,Dir,Version,Size,Network})),
   current:()=>explorerResourceDrag===drag&&!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path&&
-    !loading&&!mutating&&!inlineRename&&writable()&&!document.querySelector('dialog[open]'),
+    !loading&&!mutating&&!inlineRename&&writable()&&!explorerBlockingDialog(),
   cancel(){if(explorerResourceDrag===drag)cancelExplorerResourceDrag()},
   recheck(){if(!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path)scheduleLiveDirectory(true,60)}
  };
@@ -1176,7 +1176,7 @@ function cancelExplorerResourceDrag(){
 }
 function planExplorerResourceDrop(element,event,drag=activeExplorerDrag()){
  if(!drag?.current()||root!==drag.root||loading||mutating||inlineRename||viewingRecycleBin()||
-    !writable()||$('app').hidden||document.querySelector('dialog[open]'))return null;
+    !writable()||$('app').hidden||explorerBlockingDialog())return null;
  const tagged=element?.closest?.('[data-drop-folder]');
  // A file row is part of the containing directory's drop surface. A folder
  // that cannot receive drops (e.g. a locked drive) must never fall through.

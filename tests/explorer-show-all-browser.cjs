@@ -57,6 +57,45 @@ async function check(page,root){
   assert.equal(queries.at(-1).Offset,50);
   console.log('PASS page size in settings updates the footer and advances by 50');
 
+  const sortName=()=>page.click('#listHeader [data-sort-key=name]');
+  async function checkSelection(expected,focus){
+    assert.deepEqual(await selected.allTextContents(),expected);
+    const state=await page.evaluate(()=>{
+      const open=document.activeElement,card=open.closest('.entry.selected');
+      if(!card)return null;
+      const box=open.getBoundingClientRect(),style=getComputedStyle(card);
+      return {name:card.querySelector('.entry-title').textContent,top:box.top,bottom:box.bottom,
+        header:document.querySelector('#listHeader').getBoundingClientRect().bottom,
+        footer:document.querySelector('.explorer-footer').getBoundingClientRect().top,
+        radius:style.borderRadius,shadow:style.boxShadow,border:style.borderBottomColor};
+    });
+    assert.equal(state?.name,focus,'keyboard focus follows the selected file');
+    assert(state.top>=state.header-1&&state.bottom<=state.footer+1,JSON.stringify(state));
+    assert.equal(state.radius,'8px');
+    assert.equal(state.shadow,'none');
+    assert.equal(state.border,'rgba(0, 0, 0, 0)');
+  }
+  await cards.nth(8).locator('.entry-open').click();
+  await cards.nth(9).locator('.entry-open').click({modifiers:['Control']});
+  await sortName();
+  await listing(50,names[104]);
+  await checkSelection([names[59],names[58]],names[59]);
+  await sortName();
+  await listing(50,names[50]);
+  await checkSelection([names[58],names[59]],names[59]);
+  await page.keyboard.press('Escape');
+  await page.click('.layout-shortcut[data-layout=grid]');
+  await cards.nth(8).locator('.entry-open').click();
+  for(const [order,first] of [['desc',104],['asc',50]]){
+    await page.click('#sortTrigger');
+    await page.click('#sortOptions [data-order-value='+order+']');
+    await listing(50,names[first]);
+    await checkSelection([names[58]],names[58]);
+  }
+  await page.keyboard.press('Escape');
+  await page.click('.layout-shortcut[data-layout=list]');
+  console.log('PASS sorting locates the active file on a different page and retains multi-selection');
+
   await settings();
   // After a failed full read the old page must never look like a complete listing.
   const rejectFullList=route=>route.request().postDataJSON()?.ShowAll
@@ -81,6 +120,16 @@ async function check(page,root){
   assert(!await pager.isVisible(),'hide the entire pager but keep the footer');
   assert(await page.isVisible('#summary'));
   assert.deepEqual(await cards.locator('.entry-title').allTextContents(),names);
+  await cards.nth(3).locator('.entry-open').click();
+  await sortName();
+  await listing(count,names.at(-1));
+  await checkSelection([names[3]],names[3]);
+  await sortName();
+  await listing(count,names[0]);
+  await checkSelection([names[3]],names[3]);
+  await page.keyboard.press('ArrowDown');
+  await checkSelection([names[4]],names[4]);
+  console.log('PASS selected item stays visible across a 1005-row reversal and arrow navigation');
   await cards.first().locator('.entry-open').click();
   await page.keyboard.press('Control+a');
   assert.equal(await selected.count(),count);

@@ -88,3 +88,21 @@
  .find-pair select{max-width:68%}
  .find-bottom{gap:2px}
 }
+
+/* Keep tags distinct from the filename and out of the rename field. */
+#entries .entry-tags,#detailsFields .detail-tags button{
+  border:0;border-radius:5px;background:var(--ui-accent-soft);color:var(--ui-link,var(--ui-accent));
+  font-size:calc(12px * var(--user-font-scale,1));font-weight:500;line-height:1.5;padding:0 6px;
+}
+#entries .entry-tags{
+  display:inline-block;flex:none;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+#entries:is(.list,.columns,.photos) .entry-title:has(.entry-tags){display:flex;align-items:center;gap:7px}
+#entries:is(.list,.columns,.photos) .tagged-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#entries.grid:not(.photos) .entry-tags{
+  position:absolute;top:calc(var(--grid-preview) - 14px);left:50%;transform:translateX(-50%);
+  max-width:calc(100% - 12px);box-shadow:0 1px 3px #1625361c;
+}
+#detailsFields .detail-tags{display:flex;flex-wrap:wrap;gap:5px}
+#detailsFields .detail-tags button{min-height:25px;white-space:normal;overflow-wrap:anywhere}
+#detailsFields .detail-tags button:hover{background:var(--ui-accent);color:white}

@@ -50,7 +50,7 @@
 /* Drawer backdrops are dismiss buttons. Keep their translucent fills on hover and tap. */
 .nav-backdrop,.toolbox-nav-backdrop{-webkit-tap-highlight-color:transparent}
 :root[data-ui-font]:not([data-ui-font=default]) :is(body,button,input,select,textarea):not(.xterm *,.cm-editor *){font-family:var(--ui-font)}
-:root[data-ui-accent]:not([data-ui-accent=green]) :is(.primary,#fileActions #upload,.file-actions #upload){
+:root[data-ui-accent]:not([data-ui-accent=green]) :is(.primary,#fileActions #upload,.file-actions>#upload){
   background-color:var(--button-accent,var(--ui-accent));border-color:var(--button-accent,var(--ui-accent));
 }
 :root[data-ui-accent]:not([data-ui-accent=green]) :is(#nav button.active,#dockerNav button[aria-pressed=true],.browser-tab.active,.workspace-back.active,.entry.selected){

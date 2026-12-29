@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -81,6 +82,42 @@ func TestPropertySheetRequiresCurrentLocalSnapshot(t *testing.T) {
 	}
 }
 
+func TestExplorerDriveSpaceLocalOnly(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows drive inventory")
+	}
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	for _, tc := range []struct{ owner, proxy bool }{{false, false}, {true, true}, {true, false}} {
+		r := httptest.NewRequest("POST", "/files/api/drive-space", strings.NewReader("{}"))
+		r.RemoteAddr = "[::1]:5500"
+		r.Header.Set("X-Hamster-Browser", "1")
+		if tc.proxy {
+			r = r.WithContext(context.WithValue(r.Context(), serverOwnerKey{}, true))
+		}
+		w := httptest.NewRecorder()
+		b.dispatch(w, r, tc.owner, "api/drive-space")
+		if !tc.owner || tc.proxy {
+			if w.Code != 404 {
+				t.Fatalf("drive inventory exposed: %d", w.Code)
+			}
+			continue
+		}
+		var spaces map[string]*browserDiskUsage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &spaces) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		for _, root := range explorerSystemDrives() {
+			space, exists := spaces[root]
+			if !exists || space != nil && (space.Total == 0 || space.Free > space.Total) {
+				t.Fatal("bad drive space", root, space)
+			}
+			if root == os.Getenv("SystemDrive")+string(filepath.Separator) && space == nil {
+				t.Fatal("system drive missing capacity")
+			}
+		}
+	}
+}
+
 func TestExplorerShellLocalOnly(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "shell")
 	for _, tc := range []struct{ local, remote, loop bool }{{false, false, true}, {true, true, true}, {true, false, false}} {
@@ -129,10 +166,23 @@ func TestExplorerRecycleLayoutAndShellPins(t *testing.T) {
 	if err := save(`{"binLayout":{"View":"icons","Size":3,"Sort":"Bytes","Order":"desc"},"shellPins":["` + pin + `"]}`); err != nil {
 		t.Fatal(err)
 	}
+	if err := save(`{"binLayout":{"View":"icons","Size":3,"Sort":"Bytes","Order":"desc","Widths":{"Name":320,"Location":290,"DeletedAt":180,"Bytes":92},"Columns":["Bytes","DeletedAt","Location"]}}`); err != nil {
+		t.Fatal(err)
+	}
 	if err := save(`{"view":"list"}`); err != nil {
 		t.Fatal(err)
 	}
-	for _, body := range []string{`{"binLayout":{"View":"icons","Size":3,"Sort":"Bad","Order":"desc"}}`, `{"shellPins":["invalid"]}`} {
+	for _, body := range []string{
+		`{"binLayout":{"View":"icons","Size":3,"Sort":"Bad","Order":"desc"}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Widths":{"Bad":210}}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Widths":{"Bytes":63}}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Widths":{"Name":1201}}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Columns":["Name","Bytes","Location"]}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Columns":["Bytes","Bytes","Location"]}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Columns":["Bytes","Location"]}}`,
+		`{"binLayout":{"View":"details","Size":3,"Sort":"Name","Order":"asc","Columns":["Bytes","Bad","Location"]}}`,
+		`{"shellPins":["invalid"]}`,
+	} {
 		if save(body) == nil {
 			t.Fatal("invalid preferences accepted", body)
 		}
@@ -141,6 +191,12 @@ func TestExplorerRecycleLayoutAndShellPins(t *testing.T) {
 	p, err := b.loadExplorerPreferences()
 	if err != nil || p == nil || p.BinLayout == nil || p.BinLayout.View != "icons" || p.BinLayout.Sort != "Bytes" || p.BinLayout.Size != 3 || p.BinLayout.Order != "desc" || len(p.ShellPins) != 1 || p.ShellPins[0] != pin || p.View != "list" {
 		t.Fatal("lost shell preferences", p, err)
+	}
+	if widths := p.BinLayout.Widths; widths["Name"] != 320 || widths["Location"] != 290 || widths["DeletedAt"] != 180 || widths["Bytes"] != 92 || len(p.ListColumnWidths) != 0 {
+		t.Fatal("incorrect recycle bin widths", widths, p.ListColumnWidths)
+	}
+	if strings.Join(p.BinLayout.Columns, ",") != "Bytes,DeletedAt,Location" {
+		t.Fatal("lost recycle bin column order", p.BinLayout.Columns)
 	}
 }
 

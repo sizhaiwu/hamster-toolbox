@@ -14,10 +14,14 @@ func transferSameVolume(src, dst string) bool {
 
 func browserDriveUsage(path string) *browserDiskUsage {
 	name, err := windows.UTF16PtrFromString(path)
-	if err != nil || windows.GetDriveType(name) != windows.DRIVE_FIXED {
+	if err != nil {
 		return nil
 	}
-	return transferDiskUsage(path)
+	switch windows.GetDriveType(name) {
+	case windows.DRIVE_FIXED, windows.DRIVE_REMOVABLE, windows.DRIVE_RAMDISK:
+		return transferDiskUsage(path)
+	}
+	return nil
 }
 
 func transferDiskUsage(path string) *browserDiskUsage {

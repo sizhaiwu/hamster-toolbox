@@ -23,6 +23,8 @@ import (
 type explorerBinLayout struct {
 	View, Sort, Order string
 	Size              int
+	Widths            map[string]int `json:"Widths,omitempty"`
+	Columns           []string       `json:"Columns,omitempty"`
 }
 
 type explorerPreferences struct {
@@ -207,7 +209,7 @@ func validDisplaySetting(key, value string) bool {
 		return value == "short" || value == "full"
 	case "units":
 		return value == "binary" || value == "decimal"
-	case "dotfiles", "protected", "network", "sizes", "single", "hover", "checks", "status", "across", "swipe", "tabs", "tools", "toolsFirst":
+	case "dotfiles", "protected", "network", "sizes", "single", "hover", "checks", "status", "across", "swipe", "tabs", "tools", "toolsFirst", "recent":
 		return value == "on" || value == "off"
 	}
 	return false
@@ -219,13 +221,16 @@ type explorerFolderLayout struct {
 }
 
 type explorerLayoutSnapshot struct {
-	View        string `json:"view"`
-	Sort        string `json:"sort"`
-	Order       string `json:"order"`
-	TileSize    int    `json:"tileSize"`
-	TileGap     int    `json:"tileGap"`
-	PhotoGap    int    `json:"photoGap"`
-	ListDensity string `json:"listDensity,omitempty"`
+	SortGroup    string `json:"sortGroup,omitempty"`
+	SortFolders  string `json:"sortFolders,omitempty"`
+	SortChildren bool   `json:"sortChildren,omitempty"`
+	View         string `json:"view"`
+	Sort         string `json:"sort"`
+	Order        string `json:"order"`
+	TileSize     int    `json:"tileSize"`
+	TileGap      int    `json:"tileGap"`
+	PhotoGap     int    `json:"photoGap"`
+	ListDensity  string `json:"listDensity,omitempty"`
 }
 
 // Store overrides only. The UI owns the command catalog and default bindings.
@@ -258,6 +263,16 @@ func updateExplorerFolderLayout(p *explorerPreferences, change explorerFolderLay
 	}
 	change.Path = filepath.Clean(change.Path)
 	if layout := change.Layout; layout != nil {
+		switch layout.SortGroup {
+		case "", "none", "sort", "name", "type", "modified", "size", "extension":
+		default:
+			return errors.New("分组依据无效")
+		}
+		switch layout.SortFolders {
+		case "", "first", "always", "mixed":
+		default:
+			return errors.New("文件夹顺序无效")
+		}
 		if _, _, _, err := browserListOptions(layout.Sort, layout.Order, 0); err != nil {
 			return err
 		}
@@ -434,12 +449,28 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 		if !explorerLocationsAllowed(r, true) || layout.View != "icons" && layout.View != "details" || layout.Size < 1 || layout.Size > 4 || layout.Order != "asc" && layout.Order != "desc" {
 			return nil, errors.New("操作参数无效")
 		}
-		switch layout.Sort {
-		case "Name", "Location", "Bytes", "DeletedAt":
-			p.BinLayout = layout
-		default:
+		minimum := map[string]int{"Name": 116, "Location": 90, "DeletedAt": 96, "Bytes": 64}
+		for column, width := range layout.Widths {
+			if minWidth, ok := minimum[column]; !ok || width < minWidth || width > 1200 {
+				return nil, errors.New("操作参数无效")
+			}
+		}
+		if _, ok := minimum[layout.Sort]; !ok {
 			return nil, errors.New("操作参数无效")
 		}
+		if layout.Columns != nil {
+			seen := map[string]bool{"Name": true}
+			for _, column := range layout.Columns {
+				if seen[column] || minimum[column] == 0 {
+					return nil, errors.New("回收站列设置无效")
+				}
+				seen[column] = true
+			}
+			if len(seen) != len(minimum) {
+				return nil, errors.New("回收站列设置无效")
+			}
+		}
+		p.BinLayout = layout
 	}
 	if change.ShellPins != nil {
 		if !explorerLocationsAllowed(r, true) || len(*change.ShellPins) > 12 {

@@ -62,6 +62,7 @@ type scheduleManager struct {
 	wg         sync.WaitGroup
 	err        string
 	closed     bool
+	updateHold bool
 	queue      []string
 	live       map[string]*scheduleOutput
 	lastConfig []byte
@@ -344,7 +345,7 @@ func (m *scheduleManager) stop() {
 func (m *scheduleManager) tick(now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.err != "" || m.closed {
+	if m.err != "" || m.closed || m.updateHold {
 		return
 	}
 	m.flushLiveLogs()
@@ -373,7 +374,7 @@ func (m *scheduleManager) tick(now time.Time) {
 
 // Called with the mutex held; durable claim before side effects, never overlap a job.
 func (m *scheduleManager) launch(id string, now time.Time) error {
-	if m.closed {
+	if m.closed || m.updateHold {
 		return errors.New("服务正在退出")
 	}
 	if m.active[id] != nil {

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/appupdate"
 )
@@ -23,6 +24,9 @@ func run() error {
 	keyPath := flag.String("key", "", "path to the private seed file")
 	generate := flag.Bool("generate", false, "create a new seed without overwriting an existing file")
 	installer := flag.String("installer", "", "installer to sign; omit to print only the public key")
+	tools := flag.String("tools", "", "SHA-256 of tools-manifest.json for the portable component archive")
+	notes := flag.String("notes", "", "optional release notes file")
+	runtimeVersion := flag.String("runtime", "", "runtime reused by application-only archive")
 	version := flag.String("version", "", "stable application version")
 	flag.Parse()
 	if *keyPath == "" {
@@ -64,6 +68,31 @@ func run() error {
 		return err
 	}
 	manifest := appupdate.Manifest{Schema: 1, Version: *version, Platform: appupdate.Platform, Asset: filepath.Base(*installer), Size: size, SHA256: hex.EncodeToString(hash.Sum(nil))}
+	name := appupdate.ManifestName(*version)
+	if *tools != "" {
+		name = appupdate.BundleName(*version)
+		manifest.Schema = 2
+		if *runtimeVersion != "" {
+			manifest.Schema = 3
+			manifest.Runtime = *runtimeVersion
+			name = appupdate.PatchName(*version)
+		}
+		manifest.Tools = strings.ToLower(*tools)
+		if *notes != "" {
+			b, err := os.ReadFile(*notes)
+			if err != nil {
+				return err
+			}
+			manifest.Notes = strings.TrimSpace(strings.TrimPrefix(string(b), "\ufeff"))
+			if len(manifest.Notes) > 2400 {
+				manifest.Notes = manifest.Notes[:2397]
+				for !utf8.ValidString(manifest.Notes) {
+					manifest.Notes = manifest.Notes[:len(manifest.Notes)-1]
+				}
+				manifest.Notes += "…"
+			}
+		}
+	}
 	if err := manifest.Validate(); err != nil {
 		return err
 	}
@@ -71,7 +100,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	base := filepath.Join(filepath.Dir(*installer), appupdate.ManifestName(*version))
+	if len(raw) > appupdate.MaxManifest {
+		return errors.New("signed notes too large")
+	}
+	base := filepath.Join(filepath.Dir(*installer), name)
 	if err := os.WriteFile(base, raw, 0644); err != nil {
 		return err
 	}

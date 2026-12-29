@@ -65,6 +65,8 @@ type loginWindow struct {
 	Count int
 }
 type fileBrowser struct {
+	homeRecent                       homeRecentFiles
+	updateGate                       *updateActivity
 	search                           searchIndex
 	binMedia                         map[string]string // guarded by listingMu
 	workspace                        *remoteWorkspace
@@ -105,6 +107,7 @@ type fileBrowser struct {
 	listen                           func(string, string) (net.Listener, error)
 	openDirectory                    func(string) error
 	openFileWith                     func(context.Context, string, string) error
+	openDefaultFile                  func(context.Context, string) error
 	openFileWithMu                   sync.Mutex
 	media                            *browserMediaState
 	native                           *nativePlayerManager
@@ -114,6 +117,13 @@ func newFileBrowser(dataDir, ownerToken string) (*fileBrowser, error) {
 	b := &fileBrowser{dataDir: dataDir, ownerToken: ownerToken, localCookie: randomID(), config: sharingConfig{Port: defaultSharingPort, Roots: []sharedFolder{}}, scopes: map[string]*toolbox.BrowserScope{}, sessions: map[string]guestSession{}, logins: map[string]loginWindow{}, thumbSlots: make(chan struct{}, 2), loginSlots: make(chan struct{}, 2)}
 	b.listen = net.Listen
 	b.openDirectory = openNativeDirectory
+	b.openDefaultFile = func(ctx context.Context, path string) error {
+		result, err := runExplorerShell(ctx, explorerShellInput{Action: "open-default", Paths: []string{path}})
+		if err == nil && result.Preview {
+			return errPreviewInstead
+		}
+		return err
+	}
 	b.openFileWith = func(ctx context.Context, file, program string) error {
 		return openNativeFileWith(ctx, file, program, readNativeLanguage(dataDir))
 	}
@@ -268,7 +278,7 @@ func sameSharedPath(a, b string) bool {
 }
 
 func (b *fileBrowser) serveSharing(listener net.Listener) {
-	srv := &http.Server{Handler: http.HandlerFunc(b.remote), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	srv := &http.Server{Handler: b.updateGate.track(http.HandlerFunc(b.remote), true), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	b.mu.Lock()
 	b.server = srv
 	b.mu.Unlock()

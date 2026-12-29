@@ -57,6 +57,7 @@ async function check(page,theme,accent){
  const selected=(await colors(page,row)).bg;
  const upload=await colors(page,'#upload');
  assert(contrast(upload)>=4.5,'upload button text remains readable');
+ assert.deepEqual(upload,await colors(page,'#uploadFolder'),'file and folder uploads share a neutral menu style');
  for(const selector of ['#favorites button.active','.system-favorite.active','#selectMode','.search-scope-control','.layout-shortcut[aria-pressed=true]','.browser-tab.active']){
   const state=await colors(page,selector);
   same(state.bg,selected,selector+' uses the selected tint');
@@ -86,7 +87,7 @@ async function check(page,theme,accent){
  assert.equal(await close.evaluate(el=>getComputedStyle(el).opacity),'1');
  await idle.locator('.tab-more').hover();
  assert.deepEqual(await badge.boundingBox(),before,'drive badge stays put as actions appear');
- return {selected,hover,selectedHover,upload};
+ return {selected,hover,selectedHover};
 }
 async function compactTabs(page){
  await render(page,'default');

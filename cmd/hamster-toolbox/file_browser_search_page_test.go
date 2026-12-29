@@ -2,12 +2,43 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 )
+
+func TestExplorerSearchRevealsSelectedPathAfterSort(t *testing.T) {
+	b, err := newFileBrowser(t.TempDir(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for i := range 105 {
+		dir := filepath.Join(root, fmt.Sprintf("folder-%03d", i))
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "match.txt"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := filepath.Join(root, "folder-103", "match.txt")
+	w := explorerSettingsRequest(b, "list", map[string]any{
+		"Path": root, "Recursive": true, "Search": "match", "Sort": "name",
+		"Order": "asc", "PageSize": 50, "RevealPath": target,
+	}, true)
+	var page struct {
+		Entries []browserEntry
+		Total   int
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != 105 ||
+		!slices.ContainsFunc(page.Entries, func(item browserEntry) bool { return item.Path == target }) {
+		t.Fatalf("selected search result missing: status %d, total %d", w.Code, page.Total)
+	}
+}
 
 func TestExplorerSearchPageMatchesCompleteSort(t *testing.T) {
 	b, err := newFileBrowser(t.TempDir(), "test")

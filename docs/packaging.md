@@ -41,7 +41,9 @@ go run ./cmd/hamster-update-sign -generate -key 'E:\release-secrets\hamster-upda
 .\package.ps1 -Installer -UpdateSigningKey 'E:\release-secrets\hamster-update.key'
 ```
 
-打包会将公钥编入程序，并给最终的安装包生成 `hamster-toolbox-<版本>-windows-update.json` 和同名 `.sig`。发布时把安装包、清单和签名放在同一个正式版本标签下。签名完成后如果重新生成了安装器，需要用同一把密钥重新签清单。私钥文件只用于发布端签名。
+打包会将公钥和构建编号编入程序。签名支持正式版、`-rc.N` 和 `-nightly.N`。候选版和每日构建应在 GitHub 标为预发布。签名附件分别使用 `hamster-toolbox-<版本>-windows-update.json`（安装器）、`*-windows-bundle.json`（便携程序包）和 `*-windows-app.json`（小包）。后两份清单可附带该版本说明开头的 2400 字节，按 UTF-8 字符边界截断。
+
+发布时使用同一轮构建的安装器、完整便携版、两种更新 ZIP、三份清单及同名 `.sig` 和全部 `.sha256`。先上传程序附件，核对下载内容，再发布对应清单及签名。重新打包同一版本也应同步更换这些附件，确保构建编号一致。签名私钥只保存在发布端。
 
 ## 分发文件
 
@@ -50,6 +52,7 @@ go run ./cmd/hamster-update-sign -generate -key 'E:\release-secrets\hamster-upda
 | `*-setup.exe` | 完整安装包，支持快捷方式、卸载和可选登录自启 |
 | 完整 `.7z`，可选完整 `.zip` | 两个启动 EXE、桌面运行时、媒体组件、字体与说明 |
 | `*-update.zip` | 程序、桌面运行时和说明，不含媒体 `tools` |
+| `*-app.zip` | 供自动升级复用匹配的桌面运行时，不能独立运行或手动覆盖 |
 | `.sha256` | 对应附件的文件完整性校验值 |
 
 完整包内置 Electron 桌面界面，用户无需另选组件或联网下载。构建过程会验证固定媒体组件和桌面运行时的来源、哈希及许可证；只裁剪非必要翻译和上游演示资源，保留编解码及图形回退组件。
@@ -57,6 +60,8 @@ go run ./cmd/hamster-update-sign -generate -key 'E:\release-secrets\hamster-upda
 更新包只适用于已有匹配媒体组件的完整目录。组件清单变化时应提供新版完整包，不能仅覆盖程序。组件与许可证说明见[依赖说明](dependencies.md)。
 
 ## 检查产物
+
+Windows 上可用 `pwsh -NoProfile -File .\tests\auto-update-check.ps1` 复测升级。需本地有 `v0.3.5` 标签、构建环境、Inno Setup 和已校验的工具组件。脚本使用本机回环服务、临时签名密钥和独立安装标识，通过接口验证连续安装升级、任务保护、设置和加密笔记保留、便携小包、损坏包回退、空闲升级及退出时安装。测试中的 0.3.6 和 0.3.7 都由当前源码构建，仅用于模拟版本变化。测试目录 `work\HamsterQA*` 会保留日志和数 GB 测试文件，验收后可删除本次生成的目录。
 
 打包脚本会执行 Go、界面、分发脚本及安全检查，失败时停止。安全检查固定使用当前仓库选定的 Go 工具链、govulncheck 和 npm 官方审计接口；Go 检查失败、高危/严重 JavaScript 告警或无法完成审计时不会继续打包。可先独立运行：
 

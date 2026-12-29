@@ -59,6 +59,11 @@ func prepareDesktop(data string, tray, noOpen bool) (func(), bool, error) {
 		return nil, false, fmt.Errorf("无法创建程序运行标记：%w", err)
 	}
 	cleanup := func() { windows.CloseHandle(running) }
+	if lock, e := windows.OpenMutex(windows.SYNCHRONIZE, false, desktopUTF16(`Local\HamsterToolbox.Updating`)); e == nil {
+		windows.CloseHandle(lock)
+		cleanup()
+		return nil, false, fmt.Errorf("工具箱正在升级，请稍后打开")
+	}
 	if !tray {
 		return cleanup, false, nil
 	}
@@ -221,8 +226,11 @@ func runDesktopTray(url string, s *server, service *http.Server, listener net.Li
 			return
 		}
 		// Recheck after the modal: another browser tab may have started a task.
-		if s.beginDesktopExit() {
-			_ = s.prepareDesktopUpdate(false, 0)
+		upgrading := s.installOnExit()
+		if s.commitExit(upgrading) {
+			if upgrading {
+				_ = s.prepareDesktopUpdate(false, 0, false)
+			}
 			desktopCall("DestroyWindow", hwnd)
 		} else {
 			desktopMessage(hwnd, "有新任务正在执行，请先完成或取消。", 0x40)

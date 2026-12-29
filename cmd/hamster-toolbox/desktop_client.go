@@ -181,11 +181,13 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action, Mode, ClientID string
-		Paths                  []string
-		Items                  []struct{ Path, Version string }
-		InstallUpdate          bool
-		ClientPID              uint32
+		Action, Mode, ClientID    string
+		UpdateLease, UpdateIntent string
+		Paths                     []string
+		Items                     []struct{ Path, Version string }
+		InstallUpdate             bool
+		BackgroundUpdate          bool
+		ClientPID                 uint32
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 	d := json.NewDecoder(r.Body)
@@ -287,23 +289,44 @@ func (s *server) desktopClientAPI(w http.ResponseWriter, r *http.Request) {
 			fail(w, errors.New("升级包还没有准备好"))
 			return
 		}
-		send(w, map[string]bool{"CanExit": s.desktopCanExit()})
+		upgrading := req.InstallUpdate || s.installOnExit()
+		send(w, map[string]bool{"CanExit": s.desktopCanExit() && (!upgrading || s.updateIdle(false)), "Updating": upgrading})
+		return
+	case "reserve-update":
+		u := s.applicationUpdates
+		if u == nil {
+			fail(w, errors.New("升级不可用"))
+			return
+		}
+		if !u.reserve(req.UpdateIntent) {
+			fail(w, errors.New("升级已取消或安装包未就绪"))
+			return
+		}
+		id := s.reserveUpgrade()
+		if id == "" {
+			u.unreserve()
+		}
+		send(w, map[string]string{"Lease": id})
+		return
+	case "cancel-update-exit":
+		send(w, map[string]bool{"OK": s.finishReservation(req.UpdateLease, false)})
 		return
 	case "exit":
 		if s.desktopShutdown == nil {
 			fail(w, errors.New("此服务暂不支持桌面退出，请从启动终端退出"))
 			return
 		}
-		if !s.beginDesktopExit() {
+		upgrading := req.InstallUpdate || s.installOnExit() || req.UpdateLease != ""
+		if req.UpdateLease != "" && !s.finishReservation(req.UpdateLease, true) || req.UpdateLease == "" && !s.commitExit(upgrading) {
 			fail(w, errors.New("工具箱任务仍在执行，请等待完成或取消；可先退出到系统托盘"))
 			return
 		}
-		if err := s.prepareDesktopUpdate(req.InstallUpdate, req.ClientPID); err != nil {
-			s.mu.Lock()
-			s.desktopClosing = false
-			s.mu.Unlock()
-			fail(w, err)
-			return
+		if upgrading {
+			if err := s.prepareDesktopUpdate(req.InstallUpdate, req.ClientPID, req.BackgroundUpdate); err != nil {
+				s.abortUpgrade()
+				fail(w, err)
+				return
+			}
 		}
 		send(w, map[string]bool{"OK": true})
 		time.AfterFunc(150*time.Millisecond, s.desktopShutdown)

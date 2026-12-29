@@ -65,6 +65,12 @@ async function check(page,root){
     await settle();
     await page.mouse.wheel(0,640);
     await scope.locator('#backTop').waitFor();
+    const back=scope.locator('#backTop');
+    assert.equal((await back.textContent()).trim(),'');
+    assert(await back.getAttribute('aria-label'));
+    assert(await back.locator('svg').isVisible());
+    const button=await back.boundingBox();
+    assert(button.width===button.height&&button.width<=44,'compact round return button');
     await settle();
   }
   await wheel(page);

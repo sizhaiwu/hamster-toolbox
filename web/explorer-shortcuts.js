@@ -214,7 +214,7 @@
   api.desktopFind=()=>{
     const focus=document.activeElement;
     if(focus?.matches('iframe.explorer-pane')&&focus.contentWindow?.explorerShortcuts)return focus.contentWindow.explorerShortcuts.desktopFind();
-    if($('app').hidden||window.toolboxDesktopMedia?.standalone||!capture&&document.querySelector('dialog[open]'))return false;
+    if($('app').hidden||window.toolboxDesktopMedia?.standalone||!capture&&explorerBlockingDialog())return false;
     (focus||document).dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',ctrlKey:true,cancelable:true,bubbles:true}));
     return true;
   };

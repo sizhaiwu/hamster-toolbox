@@ -40,10 +40,10 @@ test('paused move protects only its subtrees and reserved names, leaving sibling
  for(const location of ['E:\\demo\\相册2','E:\\demo\\a.png','F:\\archive\\sibling','E:\\demo2'])assert(!api.transferPathBusy(location),location);
  select('相册');assert($('rename').disabled&&$('remove').disabled&&$('removePermanent').disabled);
  key('Delete');assert(!$('deleteDialog').open);assert.equal($('notice').textContent,notice);
- $('newFolder').click();$('newName').value='相册';$('nameSave').click();
- assert.equal($('nameError').textContent,notice);assert.equal(writes().length,0);
- $('newName').value='相册2';$('nameSave').click();
- await wait(()=>!$('nameDialog').open&&!$('newFolder').disabled,'create sibling');
+ $('newFolder').click();await wait(()=>$('inlineRenameInput'),'create sibling');
+ $('inlineRenameInput').value='相册';key('Enter');
+ assert.equal($('inlineRenameError').textContent,notice);assert.equal(writes().length,1);
+ key('Escape');
  select('演示.jpg');key('F2');
  const input=$('inlineRenameInput');input.value='相册';key('Enter');
  assert.equal($('inlineRenameError').textContent,notice);assert.equal(writes().length,1);

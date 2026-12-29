@@ -73,7 +73,15 @@
 #generalSettingsStatus:empty{display:none}
 #generalUpdate progress{width:100%;margin:8px 0;accent-color:var(--ui-accent)}
 #generalUpdate .desktop-client-actions{align-items:center;margin-top:10px}
-#generalUpdate .desktop-client-actions a{color:#276c51;font-size:calc(14px * var(--user-font-scale,1))}
+#generalUpdate .desktop-client-actions a{color:var(--ui-accent);font-size:calc(14px * var(--user-font-scale,1))}
+#generalUpdate .desktop-client-actions,#generalUpdate .update-route{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#generalUpdate .update-route,#generalUpdate .update-controls,#generalUpdate details{padding:0 14px 12px;min-width:0}
+#generalUpdate .update-route input{min-width:0;flex:1 1 170px;padding:8px;border:1px solid var(--ui-line);background:var(--ui-surface);color:var(--ui-text);border-radius:6px;font:inherit}
+#generalUpdate .update-controls button{max-width:100%;white-space:normal}
+#generalUpdate summary{cursor:pointer;color:var(--ui-accent)}
+#updateNotesText{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;padding-top:10px;line-height:1.55}
+#updateLastChecked,#updateDetail{color:var(--ui-muted);font-size:calc(12px * var(--user-font-scale,1));overflow-wrap:anywhere;margin:0}
+#applicationUpdateStatus{overflow-wrap:anywhere}
 #explorerLayoutSettings #layoutSettingsStatus{overflow-wrap:anywhere}
 .version-entry,#sidebar .sidebar-bottom>button.version-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;width:100%;min-height:36px;margin-top:8px;padding:7px 10px;border:1px solid #e2e7eb;border-radius:8px;background:#fff;color:#526570;font-size:calc(13px * var(--user-font-scale,1));line-height:1.5;text-align:left}
 .version-entry #sidebarVersion{display:inline;font-size:calc(12px * var(--user-font-scale,1));color:#78877f;font-weight:400;overflow-wrap:anywhere}.version-entry #versionBadge{font-size:calc(11px * var(--user-font-scale,1));color:#206b4e;background:#e6f4eb;border-radius:4px;padding:1px 5px;font-weight:600}

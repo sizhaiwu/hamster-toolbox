@@ -20,6 +20,7 @@ import (
 )
 
 var shell32Explorer = windows.NewLazySystemDLL("shell32.dll")
+var shellAssociationRisk = windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocIsDangerous")
 var shellUser = windows.NewLazySystemDLL("user32.dll")
 var shellFree = shortcutOLE.NewProc("CoTaskMemFree")
 var shellParseName = shell32Explorer.NewProc("SHParseDisplayName")
@@ -76,6 +77,32 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 	}
 	defer shortcutUninitialize.Call()
 	switch input.Action {
+	case "open-default":
+		if len(input.Paths) != 1 || !filepath.IsAbs(input.Paths[0]) || !defaultApplicationDocument(input.Paths[0]) {
+			return result, errShellRead
+		}
+		// Windows also flags some third-party archive associations (notably RAR and 7z).
+		// Keep recognized data formats usable, and consult the Shell for unknown types.
+		if browserKind(input.Paths[0]) == "file" {
+			ext, err := windows.UTF16PtrFromString(filepath.Ext(input.Paths[0]))
+			if err != nil || shellAssociationRisk.Find() != nil {
+				return explorerShellResult{Preview: true}, nil
+			}
+			risk, _, _ := shellAssociationRisk.Call(uintptr(unsafe.Pointer(ext)))
+			if risk != 0 {
+				return explorerShellResult{Preview: true}, nil
+			}
+		}
+		file, err := windows.UTF16PtrFromString(input.Paths[0])
+		if err != nil {
+			return result, err
+		}
+		// Let Windows resolve the association. Never build a command line from the file name.
+		err = windows.ShellExecute(0, nil, file, nil, nil, windows.SW_SHOWNORMAL)
+		if errors.Is(err, windows.ERROR_NO_ASSOCIATION) || errors.Is(err, syscall.Errno(31)) {
+			return explorerShellResult{Preview: true}, nil
+		}
+		return result, err
 	case "properties", "permissions":
 		if len(input.Paths) != 1 {
 			return result, errShellRead

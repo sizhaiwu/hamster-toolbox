@@ -9,7 +9,6 @@
       <div class="explorer-sidebar-heading"><h2 id="systemLocationsHeading"><button class="sidebar-group-toggle" type="button" data-sidebar-group="system" aria-expanded="true" aria-controls="systemFavorites" data-ui-copy>系统收藏夹</button></h2><button type="button" id="refreshSystemFavorites" title="刷新系统收藏夹" aria-label="刷新系统收藏夹" data-ui-copy data-ui-title="刷新系统收藏夹" data-ui-aria-label="刷新系统收藏夹"></button></div>
       <div id="systemFavorites" class="system-favorites"></div>
     </section>
-    <div class="explorer-sidebar-heading"><h2><button id="recycleBin" type="button" class="sidebar-group-toggle" hidden data-ui-copy>回收站</button></h2></div>
     <section id="explorerRoots" aria-labelledby="explorerRootsTitle">
       <div class="explorer-sidebar-heading">
         <h2 id="explorerRootsTitle">
@@ -44,6 +43,7 @@
         <svg class="ui-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M8 11.5v3M16 11.5v3"/></svg>
       </a>
     </nav>
+    <button id="recycleBin" type="button" hidden title="回收站" aria-label="回收站" data-ui-copy data-ui-title="回收站" data-ui-aria-label="回收站"></button>
   </div>
 </aside>
 <main><h1 id="heading" class="sr-only" data-ui-copy>资源管理器</h1><button id="toggleNav" aria-label="打开目录导航" aria-expanded="false" hidden data-ui-copy data-ui-aria-label="打开目录导航">☰</button><span id="permission" class="sr-only" data-ui-copy>本机管理</span>
@@ -92,20 +92,41 @@
     <details id="moreActions" class="toolbar-dropdown">
       <summary title="更多文件操作" aria-label="更多文件操作" data-ui-copy data-ui-title="更多文件操作" data-ui-aria-label="更多文件操作">更多</summary>
       <div class="toolbar-menu" role="group" aria-label="更多文件操作" data-ui-copy data-ui-aria-label="更多文件操作">
-        <button type="button" id="moreSort" class="icon-label-button" hidden data-ui-copy>排序</button>
-        <button id="undoFile" type="button" hidden disabled title="Ctrl+Z" data-ui-copy>撤销文件操作</button>
-        <button id="lastTransferDetails" type="button" hidden data-ui-copy>上次中断的传输</button>
-        <button id="redoFile" type="button" hidden disabled title="Ctrl+Y / Ctrl+Shift+Z" data-ui-copy>重做文件操作</button>
-        <button id="openSelected" hidden title="打开选中的项目；也可双击或按 Enter" data-ui-copy data-ui-title="打开选中的项目；也可双击或按 Enter">打开</button>
-        <button id="newFile" type="button" title="在当前目录创建空文件，文本文件创建后打开编辑器" data-ui-copy data-ui-title="在当前目录创建空文件，文本文件创建后打开编辑器">新建文件</button>
-        <button id="uploadFolder" type="button" title="上传整个文件夹；中断后重新选择相同文件夹继续" data-ui-copy data-ui-title="上传整个文件夹；中断后重新选择相同文件夹继续">上传文件夹</button><input id="uploadFolderInput" type="file" multiple webkitdirectory hidden>
-        <button id="openLocal" hidden title="在运行工具箱的这台电脑上打开当前目录" data-ui-copy data-ui-title="在运行工具箱的这台电脑上打开当前目录">在本地打开</button>
-        <button id="copy" type="button" hidden disabled title="复制所选项目（Ctrl+C）" data-ui-copy data-ui-title="复制所选项目（Ctrl+C）">复制</button>
-        <button id="cut" type="button" hidden disabled title="剪切所选项目（Ctrl+X）" data-ui-copy data-ui-title="剪切所选项目（Ctrl+X）">剪切</button>
-        <button id="copyTo" title="把所选项目复制到其他目录；同名时选择处理方式" disabled data-ui-copy data-ui-title="把所选项目复制到其他目录；同名时选择处理方式">复制到</button>
-        <button id="move" disabled data-ui-copy>移动</button><button id="rename" disabled data-ui-copy>改名</button><button id="remove" disabled data-ui-copy>移入回收站</button><button id="download" disabled data-ui-copy>下载</button>
-        <button id="removePermanent" type="button" data-action-icon="trash" disabled data-ui-copy>永久删除</button>
-        <button id="openFolderTab" hidden data-ui-copy>新标签打开</button><button id="selectAll" hidden data-ui-copy>全选本页</button><button id="clearSelection" hidden data-action-icon="close" data-ui-copy>清空</button><button id="browserHelp" type="button" title="查看单击、双击和多选的操作说明" data-ui-copy data-ui-title="查看单击、双击和多选的操作说明">操作提示</button>
+        <div id="moreNavigation" class="more-group"></div>
+        <div id="moreView" class="more-group">
+          <button type="button" id="moreSort" class="icon-label-button" hidden data-ui-copy>排序</button>
+        </div>
+        <div id="moreSelected" class="more-group">
+          <button id="openSelected" hidden title="打开选中的项目；也可双击或按 Enter" data-ui-copy data-ui-title="打开选中的项目；也可双击或按 Enter">打开</button>
+          <button id="openFolderTab" hidden data-ui-copy>在新标签页打开</button>
+          <button id="cut" type="button" hidden disabled title="剪切所选项目（Ctrl+X）" data-ui-copy data-ui-title="剪切所选项目（Ctrl+X）">剪切</button>
+          <button id="copy" type="button" hidden disabled title="复制所选项目（Ctrl+C）" data-ui-copy data-ui-title="复制所选项目（Ctrl+C）">复制</button>
+          <button id="rename" disabled data-ui-copy>改名</button>
+          <button id="copyTo" title="把所选项目复制到其他目录；同名时选择处理方式" disabled data-ui-copy data-ui-title="把所选项目复制到其他目录；同名时选择处理方式">复制到</button>
+          <button id="move" disabled data-ui-copy>移动到</button>
+          <button id="download" disabled data-ui-copy>下载</button>
+        </div>
+        <div id="moreHistory" class="more-group">
+          <button id="undoFile" type="button" hidden disabled title="Ctrl+Z" data-ui-copy>撤销文件操作</button>
+          <button id="redoFile" type="button" hidden disabled title="Ctrl+Y / Ctrl+Shift+Z" data-ui-copy>重做文件操作</button>
+          <button id="lastTransferDetails" type="button" hidden data-ui-copy>上次中断的传输</button>
+        </div>
+        <div id="moreCreate" class="more-group">
+          <button id="newFile" type="button" title="在当前目录创建空文件" data-ui-copy data-ui-title="在当前目录创建空文件">新建文件</button>
+          <button id="uploadFolder" type="button" title="上传整个文件夹；中断后重新选择相同文件夹继续" data-ui-copy data-ui-title="上传整个文件夹；中断后重新选择相同文件夹继续">上传文件夹</button><input id="uploadFolderInput" type="file" multiple webkitdirectory hidden>
+        </div>
+        <div id="moreSelection" class="more-group">
+          <button id="selectAll" hidden data-ui-copy>全选本页</button>
+          <button id="clearSelection" hidden data-action-icon="close" data-ui-copy>取消选择</button>
+        </div>
+        <div id="moreTools" class="more-group">
+          <button id="openLocal" hidden title="在运行工具箱的这台电脑上打开当前目录" data-ui-copy data-ui-title="在运行工具箱的这台电脑上打开当前目录">在本地打开</button>
+          <button id="browserHelp" type="button" title="查看单击、双击和多选的操作说明" data-ui-copy data-ui-title="查看单击、双击和多选的操作说明">操作提示</button>
+        </div>
+        <div id="moreDelete" class="more-group">
+          <button id="remove" disabled data-ui-copy>移入回收站</button>
+          <button id="removePermanent" type="button" data-action-icon="trash" disabled data-ui-copy>永久删除</button>
+        </div>
       </div>
     </details>
     <span id="clipboardStatus" class="sr-only" role="status" hidden></span>
@@ -114,7 +135,13 @@
     <details id="sortOptions" class="toolbar-dropdown sort-options">
       <summary id="sortTrigger" data-ui-copy>排序</summary>
       <div class="toolbar-menu sort-menu" role="group" aria-label="目录排序" data-ui-copy data-ui-aria-label="目录排序">
-        <span class="sort-section-label" id="sortKeyLabel" data-ui-copy>排序方式</span>
+        <div class="sort-heading">
+          <span id="sortKeyLabel" data-ui-copy>排序方式</span>
+          <div class="sort-section sort-direction" role="group" aria-label="排序方向" data-ui-copy data-ui-aria-label="排序方向">
+            <button type="button" data-order-value="asc" aria-label="升序" title="升序" data-ui-copy data-ui-title="升序" data-ui-aria-label="升序"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3m-4 4 4-4 4 4"/></svg></button>
+            <button type="button" data-order-value="desc" aria-label="降序" title="降序" data-ui-copy data-ui-title="降序" data-ui-aria-label="降序"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10m-4-4 4 4 4-4"/></svg></button>
+          </div>
+        </div>
         <div class="sort-section" role="group" aria-labelledby="sortKeyLabel">
           <button type="button" data-sort-value="name" data-ui-copy>名称</button>
           <button type="button" data-sort-value="modified" data-ui-copy>修改时间</button>
@@ -123,14 +150,32 @@
           <button type="button" data-sort-value="created" data-ui-copy>创建时间</button>
           <button type="button" data-sort-value="extension" data-ui-copy>扩展名</button>
           <button type="button" data-sort-value="attributes" data-ui-copy>属性</button>
+          <button type="button" data-sort-value="image-size" title="按图像像素总数排序，首次读取可能需要一些时间" data-ui-copy data-ui-title="按图像像素总数排序，首次读取可能需要一些时间">图像尺寸</button>
+          <button type="button" data-sort-value="duration" data-ui-copy>时长</button>
+          <button type="button" data-sort-value="bitrate" data-ui-copy>比特率</button>
           <button type="button" data-sort-value="count" title="仅统计当前目录下的文件，不含子目录" data-ui-copy data-ui-title="仅统计当前目录下的文件，不含子目录">数量</button>
           <button type="button" data-sort-value="total-count" title="文件总数（含子目录）" data-ui-copy data-ui-title="文件总数（含子目录）">总数量</button>
-          <button type="button" data-sort-value="image-size" title="按图像像素总数排序，首次读取可能需要一些时间" data-ui-copy data-ui-title="按图像像素总数排序，首次读取可能需要一些时间">图像尺寸</button>
         </div>
-        <div class="sort-section sort-direction" role="group" aria-label="排序方向" data-ui-copy data-ui-aria-label="排序方向">
-          <button type="button" data-order-value="asc" data-ui-copy>升序</button>
-          <button type="button" data-order-value="desc" data-ui-copy>降序</button>
+        <span class="sort-section-label" id="sortGroupLabel" data-ui-copy>分组依据</span>
+        <div class="sort-section sort-segments" role="group" aria-labelledby="sortGroupLabel">
+          <button type="button" data-group-value="none" data-ui-copy>不分组</button>
+          <button type="button" data-group-value="sort" data-ui-copy>与排序相同</button>
+          <button type="button" id="sortGroupOther" data-keep-open aria-expanded="false" aria-controls="sortGroupFields"><span data-ui-copy>其他</span></button>
         </div>
+        <div id="sortGroupFields" class="sort-section" role="group" aria-labelledby="sortGroupLabel" hidden>
+          <button type="button" data-group-value="name" data-ui-copy>名称</button>
+          <button type="button" data-group-value="modified" data-ui-copy>修改时间</button>
+          <button type="button" data-group-value="type" data-ui-copy>类型</button>
+          <button type="button" data-group-value="size" data-ui-copy>文件大小</button>
+          <button type="button" data-group-value="extension" data-ui-copy>扩展名</button>
+        </div>
+        <span class="sort-section-label" id="sortFolderLabel" data-ui-copy>文件夹</span>
+        <div class="sort-section sort-segments" role="group" aria-labelledby="sortFolderLabel">
+          <button type="button" data-folder-order="first" data-ui-copy>跟随排序</button>
+          <button type="button" data-folder-order="always" data-ui-copy>始终置顶</button>
+          <button type="button" data-folder-order="mixed" data-ui-copy>混在一起</button>
+        </div>
+        <label class="sort-children"><input type="checkbox" id="sortChildren"><span data-ui-copy>也应用到子文件夹</span></label>
       </div>
     </details>
     <div class="layout-actions" role="group" aria-label="目录布局" data-ui-copy data-ui-aria-label="目录布局">
@@ -211,9 +256,11 @@
         </select>
       </div>
     </div>
-    <div id="binColumns" class="bin-row">
-      <button data-column="Name" data-ui-copy>名称</button><button data-column="Location" data-ui-copy>原位置</button>
-      <button data-column="DeletedAt" data-ui-copy>删除时间</button><button data-column="Bytes" data-ui-copy>大小</button>
+    <div id="binHeadingScroll">
+      <div id="binColumns" class="bin-row">
+        <button data-column="Name" data-ui-copy>名称</button><button data-column="Location" data-ui-copy>原位置</button>
+        <button data-column="DeletedAt" data-ui-copy>删除时间</button><button data-column="Bytes" data-ui-copy>大小</button>
+      </div>
     </div>
   </div>
   <div id="recycleList" role="listbox" aria-labelledby="recycleHeading" aria-multiselectable="true"></div>
@@ -238,6 +285,11 @@
     </details>
   </section>
   <div class="explorer-listing">
+    <section id="homeFavorites" hidden>
+      <button class="home-heading" type="button" aria-expanded="true" aria-controls="homeFolders" data-ui-copy>收藏夹</button>
+      <div id="homeFolders"></div>
+    </section>
+    <button id="homeDrives" class="home-heading" type="button" hidden aria-expanded="true" aria-controls="listHeadingBar listingScroll" data-ui-copy>驱动器</button>
     <div id="listHeadingBar" hidden>
       <div id="listHeadingScroll">
         <div id="listHeader" class="list-header" aria-label="文件列标题" hidden data-ui-copy data-ui-aria-label="文件列标题"><button type="button" data-sort-key="name" title="按名称排序" data-ui-copy data-ui-title="按名称排序">名称 <span class="sort-mark"></span></button></div>
@@ -247,6 +299,10 @@
     <div id="listingScroll">
       <section id="entries" class="entries grid" aria-label="文件列表" data-ui-copy data-ui-aria-label="文件列表"></section>
     </div>
+    <section id="homeRecent" hidden>
+      <button class="home-heading" type="button" aria-expanded="true" aria-controls="homeRecentList" data-ui-copy>最近使用的文件</button>
+      <div id="homeRecentList"></div>
+    </section>
   </div>
 </div>
 <footer class="explorer-footer"><span id="summary" data-ui-copy></span><button id="findSimilar" hidden></button><div class="pagination"><label data-ui-copy>每页 <select id="pageSize" aria-label="每页显示条数" data-ui-copy data-ui-aria-label="每页显示条数"><option value="50" data-ui-copy>50 条</option><option value="100" data-ui-copy>100 条</option><option value="200" selected data-ui-copy>200 条</option><option value="500" data-ui-copy>500 条</option><option value="1000" data-ui-copy>1000 条</option></select></label><button id="previous" data-ui-copy>上一页</button><span id="page"></span><button id="next" data-ui-copy>下一页</button></div></footer></main>
@@ -273,7 +329,7 @@
     <button id="cancelUpload" type="button" data-ui-copy>取消</button>
   </div>
 </section>
-<button id="backTop" class="back-top" title="返回列表顶部" aria-label="返回顶部" hidden data-ui-copy data-ui-title="返回列表顶部" data-ui-aria-label="返回顶部"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg><span class="back-top-label" data-ui-copy>返回顶部</span></button>
+<button id="backTop" class="back-top" title="返回列表顶部" aria-label="返回顶部" hidden data-ui-copy data-ui-title="返回列表顶部" data-ui-aria-label="返回顶部"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 </div>
 <div id="contextMenu" class="context-menu" role="menu" aria-label="文件操作" hidden data-ui-copy data-ui-aria-label="文件操作"></div></div>
 <div id="listColumnsMenu" class="context-menu list-columns-menu" role="menu" aria-label="详细列表显示列" hidden data-ui-copy data-ui-aria-label="详细列表显示列"></div>
@@ -365,7 +421,7 @@
   <section id="viewerFilmstrip" class="viewer-filmstrip" aria-label="预览缩略图" hidden data-ui-copy data-ui-aria-label="预览缩略图"><span id="viewerPosition" class="filmstrip-position" aria-live="polite"></span><div id="viewerThumbnails" class="viewer-thumbnails" role="group" aria-label="点击缩略图切换资源" data-ui-copy data-ui-aria-label="点击缩略图切换资源"></div></section>
 </div></dialog>
 <dialog id="quickExtractDialog" class="explorer-dialog quick-extract-dialog" aria-label="解压压缩包" data-ui-copy data-ui-aria-label="解压压缩包"><div class="dialog-heading"><h2 data-ui-copy>解压压缩包 · 7-Zip</h2><button id="quickExtractClose" type="button" aria-label="关闭解压窗口" data-ui-copy data-ui-aria-label="关闭解压窗口">✕</button></div><p id="quickExtractName" class="quick-extract-name"></p><label data-ui-copy>输出目录<input id="quickExtractOutput" autocomplete="off" placeholder="留空：当前目录下的解压资源" data-ui-copy data-ui-placeholder="留空：当前目录下的解压资源"></label><div class="quick-extract-options"><label data-ui-copy>目录结构<select id="quickExtractLayout"><option value="separate" data-ui-copy>单独创建同名文件夹</option><option value="merge" data-ui-copy>直接放到输出目录</option></select></label><label data-ui-copy>同名文件<select id="quickExtractConflict"><option value="rename" data-ui-copy>自动改名，保留两份</option><option value="skip" data-ui-copy>跳过已有文件</option></select></label></div><label data-ui-copy>常用密码<select id="quickExtractSaved"><option value="" data-ui-copy>手动输入或不使用密码</option></select></label><label data-ui-copy>解压密码（没有可留空）<span class="quick-extract-password"><input id="quickExtractPassword" aria-label="解压密码" type="text" data-secret-hidden="true" autocomplete="off" spellcheck="false" autocapitalize="off" data-lpignore="true" data-1p-ignore data-ui-copy data-ui-aria-label="解压密码"><button id="quickExtractEye" type="button" aria-label="显示解压密码" aria-pressed="false" data-ui-copy data-ui-aria-label="显示解压密码">显示</button></span></label><label class="quick-extract-remember" data-ui-copy><input id="quickExtractRemember" type="checkbox">记住解压密码（当前账户加密）</label><details><summary data-ui-copy>7-Zip 程序位置</summary><label data-ui-copy>程序文件<input id="quickExtractProgram" autocomplete="off" placeholder="完整版自动检测 7z.exe" data-ui-copy data-ui-placeholder="完整版自动检测 7z.exe"></label><p class="hint" data-ui-copy>使用工具箱中已设置的 7-Zip。常用密码管理、覆盖和删除原包等高级选项可打开完整工具。</p></details><p class="hint" data-ui-copy>只处理所选压缩包及其分卷，保留原包。同名文件默认自动改名；关闭窗口后已开始的任务继续运行。</p><p id="quickExtractStatus" role="status"></p><progress id="quickExtractProgress" max="100" hidden></progress><pre id="quickExtractPreview" class="quick-extract-terminal" hidden></pre><details id="quickExtractLogDetails" hidden><summary data-ui-copy>运行日志</summary><pre id="quickExtractLogs" class="quick-extract-terminal"></pre></details><p id="quickExtractError" class="error" role="alert"></p><div class="dialog-actions quick-extract-actions"><button id="quickExtractAdvanced" type="button" data-ui-copy>完整工具…</button><button id="quickExtractOpenOutput" type="button" hidden data-ui-copy>查看解压结果</button><button id="quickExtractCancel" type="button" hidden data-ui-copy>停止任务</button><button id="quickExtractScan" type="button" data-ui-copy>扫描预览</button><button id="quickExtractRun" type="button" class="primary" disabled data-ui-copy>开始解压</button></div></dialog>
-<dialog id="toolboxLaunchDialog" class="explorer-dialog"><div class="dialog-heading"><h2 data-ui-copy>使用工具箱处理目录</h2><button id="toolboxLaunchClose" type="button" data-ui-copy>关闭</button></div><p id="toolboxLaunchPath"></p><p data-ui-copy>选择工具后自动填入目录；仍需扫描预览并确认执行。</p><div id="toolboxLaunchTools" class="toolbox-launch-tools"></div></dialog><dialog id="nameDialog" class="explorer-dialog"><h2 id="nameTitle"></h2><label data-ui-copy>名称（文件请保留需要的扩展名）<input id="newName" maxlength="255"></label><p id="nameError" class="error"></p><div class="dialog-actions"><button id="nameCancel" data-ui-copy>取消</button><button id="nameSave" class="primary" data-ui-copy>确定</button></div></dialog>
+<dialog id="toolboxLaunchDialog" class="explorer-dialog"><div class="dialog-heading"><h2 data-ui-copy>使用工具箱处理目录</h2><button id="toolboxLaunchClose" type="button" data-ui-copy>关闭</button></div><p id="toolboxLaunchPath"></p><p data-ui-copy>选择工具后自动填入目录；仍需扫描预览并确认执行。</p><div id="toolboxLaunchTools" class="toolbox-launch-tools"></div></dialog>
 <dialog id="moveDialog" class="explorer-dialog"><h2 data-ui-copy>选择移动目标文件夹</h2><p data-ui-copy>同名项目会要求选择保留两份、跳过或替换并备份。跨盘移动先校验副本再移除源文件；共享操作限于当前授权范围。</p><div class="navigation"><button id="moveHome" data-ui-copy>根目录</button><button id="moveUp">↑</button><input id="movePath" aria-label="移动目标地址" data-ui-copy data-ui-aria-label="移动目标地址"><button id="moveGo" data-ui-copy>前往</button></div><div id="moveFolders" class="folder-picker"></div><div class="picker-pages"><button id="movePrevious" data-ui-copy>上一页</button><span id="movePage"></span><button id="moveNext" data-ui-copy>下一页</button></div><p id="moveError" class="error"></p><div class="dialog-actions"><button id="moveCancel" data-ui-copy>取消</button><button id="moveSave" class="primary" data-ui-copy>移动到这里</button></div></dialog>
 <dialog id="deleteDialog" class="explorer-dialog" aria-labelledby="deleteHeading"><h2 id="deleteHeading"></h2><p id="deleteNames"></p><p id="deleteError" class="error"></p><div class="dialog-actions"><button id="deleteCancel" autofocus data-ui-copy>取消</button><button id="deleteSave" class="danger" data-ui-copy>永久删除</button></div></dialog>
 <dialog id="openWithDialog" class="explorer-dialog"><h2 data-ui-copy>打开方式</h2><p id="openWithName" class="open-with-name"></p><p data-ui-copy>使用运行工具箱这台电脑上的程序查看或编辑此文件。编辑保存会直接修改原文件。</p><button id="openWithNative" class="primary" data-ui-copy>选择系统应用…</button><details id="openWithCustom" class="open-with-custom"><summary data-ui-copy>指定程序文件</summary><label data-ui-copy>程序位置<input id="openWithProgram" spellcheck="false" autocomplete="off"></label><p class="hint" data-ui-copy>可从软件快捷方式的属性中复制程序路径，无需附加命令参数。</p><button id="openWithSave" class="primary" data-ui-copy>使用此程序打开</button></details><p id="openWithMessage" role="status"></p><p id="openWithError" class="error" role="alert"></p><div class="dialog-actions"><button id="openWithCancel" data-ui-copy>关闭</button></div></dialog>
@@ -374,12 +430,24 @@
 
 
 <dialog id="fileEditor" class="file-editor" aria-label="文件编辑器" data-ui-copy data-ui-aria-label="文件编辑器">
-<div id="fileEditorTitlebar" class="file-editor-titlebar" tabindex="0" aria-label="编辑器标题栏，可拖动或用方向键移动" title="拖动移动窗口，双击最大化或还原" data-ui-copy data-ui-title="拖动移动窗口，双击最大化或还原" data-ui-aria-label="编辑器标题栏，可拖动或用方向键移动"><strong id="fileEditorWindowTitle" data-ui-copy>文件编辑器</strong><span class="file-editor-window-actions"><button id="fileEditorMinimize" type="button" title="最小化到页面底部，保留所有文件与草稿" aria-label="最小化编辑器" data-ui-copy data-ui-title="最小化到页面底部，保留所有文件与草稿" data-ui-aria-label="最小化编辑器">最小化</button><button id="fileEditorFullscreen" type="button" title="最大化或还原编辑器" data-ui-copy data-ui-title="最大化或还原编辑器">还原</button><button id="fileEditorClose" type="button" title="关闭整个编辑器，未保存时先询问" data-ui-copy data-ui-title="关闭整个编辑器，未保存时先询问">关闭</button></span></div>
-<header class="file-editor-header compact-editor-toolbar"><b id="fileEditorName" class="sr-only"></b><button id="fileEditorSave" class="primary" type="button" title="保存当前文件（Ctrl / ⌘ + S）" data-ui-copy data-ui-title="保存当前文件（Ctrl / ⌘ + S）">保存</button><button id="fileEditorSaveAll" type="button" title="保存全部已修改文件（Ctrl / ⌘ + Shift + S）" data-ui-copy data-ui-title="保存全部已修改文件（Ctrl / ⌘ + Shift + S）">全部保存</button><button id="fileEditorTreeToggle" type="button" aria-expanded="true" aria-controls="fileEditorSidebar" title="显示或收起目录栏" data-ui-copy data-ui-title="显示或收起目录栏">目录</button><button id="fileEditorReload" type="button" title="重新读取当前文件，未保存时会先询问" data-ui-copy data-ui-title="重新读取当前文件，未保存时会先询问">重读</button><button id="fileEditorSearchToggle" type="button" aria-expanded="false" aria-controls="fileEditorSearchPanel" title="显示查找和替换（Ctrl / ⌘ + F）" data-ui-copy data-ui-title="显示查找和替换（Ctrl / ⌘ + F）">查找/替换</button><button id="fileEditorComplete" type="button" title="当前文件的代码提示（Ctrl + Space）；可用方向键选择、Enter 或 Tab 采纳" data-ui-copy data-ui-title="当前文件的代码提示（Ctrl + Space）；可用方向键选择、Enter 或 Tab 采纳">代码提示</button><details id="fileEditorSettings" class="file-editor-settings"><summary title="语言、字号、缩进和主题设置" data-ui-copy data-ui-title="语言、字号、缩进和主题设置">设置</summary><div class="file-editor-options"><label data-ui-copy>语言<select id="fileEditorLanguage" aria-label="代码语言" data-ui-copy data-ui-aria-label="代码语言"><option value="auto" data-ui-copy>自动识别</option><option value="text" data-ui-copy>纯文本</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="json">JSON</option><option value="html">HTML</option><option value="css">CSS</option><option value="markdown">Markdown</option><option value="python">Python</option><option value="yaml">YAML</option><option value="sql">SQL</option><option value="xml">XML</option><option value="go">Go</option><option value="php">PHP</option><option value="shell">Shell</option><option value="powershell">PowerShell</option><option value="ini" data-ui-copy>INI / 配置</option><option value="toml">TOML</option><option value="cpp">C / C++</option><option value="java">Java</option></select></label><label data-ui-copy>字号<select id="fileEditorFont"><option>14</option><option selected>16</option><option>18</option><option>20</option></select></label><label data-ui-copy>缩进<select id="fileEditorIndent" aria-label="缩进空格数" data-ui-copy data-ui-aria-label="缩进空格数"><option value="2" selected data-ui-copy>2 个空格</option><option value="4" data-ui-copy>4 个空格</option></select></label><label data-ui-copy>主题<select id="fileEditorTheme" aria-label="编辑器主题" data-ui-copy data-ui-aria-label="编辑器主题"><option value="dark" selected data-ui-copy>深色</option><option value="light" data-ui-copy>浅色</option></select></label></div></details></header>
+<div class="file-editor-chrome">
+<div id="fileEditorTitlebar" class="file-editor-titlebar" tabindex="0" aria-label="编辑器标题栏，可拖动或用方向键移动" title="拖动移动窗口，双击最大化或还原" data-ui-copy data-ui-title="拖动移动窗口，双击最大化或还原" data-ui-aria-label="编辑器标题栏，可拖动或用方向键移动"><strong id="fileEditorWindowTitle" data-ui-copy>文件编辑器</strong></div>
+<header class="file-editor-header compact-editor-toolbar"><b id="fileEditorName" class="sr-only"></b>
+<button id="fileEditorTreeToggle" type="button" aria-expanded="true" aria-controls="fileEditorSidebar" title="显示或收起目录栏" data-ui-copy data-ui-title="显示或收起目录栏">目录</button>
+<button id="fileEditorSave" class="primary" type="button" title="保存当前文件（Ctrl / ⌘ + S）" data-ui-copy data-ui-title="保存当前文件（Ctrl / ⌘ + S）">保存</button>
+<button id="fileEditorSaveAll" type="button" title="保存全部已修改文件（Ctrl / ⌘ + Shift + S）" data-ui-copy data-ui-title="保存全部已修改文件（Ctrl / ⌘ + Shift + S）">全部保存</button>
+<button id="fileEditorReload" type="button" title="重新读取当前文件，未保存时会先询问" data-ui-copy data-ui-title="重新读取当前文件，未保存时会先询问">重读</button>
+<button id="fileEditorSearchToggle" type="button" aria-expanded="false" aria-controls="fileEditorSearchPanel" title="显示查找和替换（Ctrl / ⌘ + F）" data-ui-copy data-ui-title="显示查找和替换（Ctrl / ⌘ + F）">查找/替换</button>
+<button id="fileEditorComplete" type="button" title="当前文件的代码提示（Ctrl + Space）；可用方向键选择、Enter 或 Tab 采纳" data-ui-copy data-ui-title="当前文件的代码提示（Ctrl + Space）；可用方向键选择、Enter 或 Tab 采纳">代码提示</button>
+<details id="fileEditorSettings" class="file-editor-settings"><summary title="语言、字号、缩进和主题设置" data-ui-copy data-ui-title="语言、字号、缩进和主题设置">设置</summary><div class="file-editor-options"><label data-ui-copy>语言<select id="fileEditorLanguage" aria-label="代码语言" data-ui-copy data-ui-aria-label="代码语言"><option value="auto" data-ui-copy>自动识别</option><option value="text" data-ui-copy>纯文本</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="json">JSON</option><option value="html">HTML</option><option value="css">CSS</option><option value="markdown">Markdown</option><option value="python">Python</option><option value="yaml">YAML</option><option value="sql">SQL</option><option value="xml">XML</option><option value="go">Go</option><option value="php">PHP</option><option value="shell">Shell</option><option value="powershell">PowerShell</option><option value="ini" data-ui-copy>INI / 配置</option><option value="toml">TOML</option><option value="cpp">C / C++</option><option value="java">Java</option></select></label><label data-ui-copy>字号<select id="fileEditorFont"><option>14</option><option selected>16</option><option>18</option><option>20</option></select></label><label data-ui-copy>缩进<select id="fileEditorIndent" aria-label="缩进空格数" data-ui-copy data-ui-aria-label="缩进空格数"><option value="2" selected data-ui-copy>2 个空格</option><option value="4" data-ui-copy>4 个空格</option></select></label><label data-ui-copy>主题<select id="fileEditorTheme" aria-label="编辑器主题" data-ui-copy data-ui-aria-label="编辑器主题"><option value="dark" selected data-ui-copy>深色</option><option value="light" data-ui-copy>浅色</option></select></label></div></details></header>
+<span class="file-editor-window-actions"><button id="fileEditorMinimize" type="button" title="最小化到页面底部，保留所有文件与草稿" aria-label="最小化编辑器" data-ui-copy data-ui-title="最小化到页面底部，保留所有文件与草稿" data-ui-aria-label="最小化编辑器">最小化</button><button id="fileEditorFullscreen" type="button" title="最大化或还原编辑器" data-ui-copy data-ui-title="最大化或还原编辑器">还原</button><button id="fileEditorClose" type="button" title="关闭整个编辑器，未保存时先询问" data-ui-copy data-ui-title="关闭整个编辑器，未保存时先询问">关闭</button></span>
+</div>
 <div id="fileEditorSearchPanel" class="file-editor-search" hidden><input id="fileEditorFind" placeholder="查找文字" aria-label="查找文字" autocomplete="off" data-ui-copy data-ui-placeholder="查找文字" data-ui-aria-label="查找文字"><button id="fileEditorFindNext" type="button" title="查找下一处" data-ui-copy data-ui-title="查找下一处">下一个</button><input id="fileEditorReplacement" placeholder="替换为" aria-label="替换为" autocomplete="off" data-ui-copy data-ui-placeholder="替换为" data-ui-aria-label="替换为"><button id="fileEditorReplace" type="button" data-ui-copy>替换</button><button id="fileEditorReplaceAll" type="button" data-ui-copy>全部替换</button><button id="fileEditorSearchClose" type="button" title="收起查找与替换" aria-label="收起查找与替换" data-ui-copy data-ui-title="收起查找与替换" data-ui-aria-label="收起查找与替换">×</button></div>
-<div class="file-editor-workspace"><aside id="fileEditorSidebar" class="file-editor-sidebar" aria-label="编辑器目录" data-ui-copy data-ui-aria-label="编辑器目录"><div class="file-tree-toolbar"><b id="fileEditorDirectory" data-ui-copy>当前目录</b><button id="fileEditorTreeUp" title="切换到上级目录" aria-label="目录栏上一级" data-ui-copy data-ui-title="切换到上级目录" data-ui-aria-label="目录栏上一级">↑</button><button id="fileEditorTreeRefresh" title="刷新目录栏" aria-label="刷新目录栏" data-ui-copy data-ui-title="刷新目录栏" data-ui-aria-label="刷新目录栏">↻</button></div><div id="fileEditorTree" class="file-editor-tree" role="tree" aria-label="文件目录树" data-ui-copy data-ui-aria-label="文件目录树"></div></aside><div class="file-editor-main"><div id="fileEditorTabs" class="file-editor-tabs" role="tablist" aria-label="已打开文件" data-ui-copy data-ui-aria-label="已打开文件"></div><div class="file-editor-code"><div id="fileCodeMount"></div><textarea id="fileEditorContent" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="文件内容" data-ui-copy data-ui-aria-label="文件内容"></textarea></div></div></div>
+<div class="file-editor-workspace"><aside id="fileEditorSidebar" class="file-editor-sidebar" aria-label="编辑器目录" data-ui-copy data-ui-aria-label="编辑器目录"><div class="file-tree-toolbar"><b id="fileEditorDirectory" data-ui-copy>当前目录</b><button id="fileEditorTreeUp" title="切换到上级目录" aria-label="目录栏上一级" data-ui-copy data-ui-title="切换到上级目录" data-ui-aria-label="目录栏上一级">↑</button><button id="fileEditorTreeRefresh" title="刷新目录栏" aria-label="刷新目录栏" data-ui-copy data-ui-title="刷新目录栏" data-ui-aria-label="刷新目录栏">↻</button></div><div id="fileEditorTree" class="file-editor-tree" role="tree" aria-label="文件目录树" data-ui-copy data-ui-aria-label="文件目录树"></div></aside>
+<div id="fileTreeDivider" role="separator" aria-orientation="vertical" aria-labelledby="fileEditorDirectory" aria-controls="fileEditorSidebar" tabindex="0"></div>
+<div class="file-editor-main"><div id="fileEditorTabs" class="file-editor-tabs" role="tablist" aria-label="已打开文件" data-ui-copy data-ui-aria-label="已打开文件"></div><div class="file-editor-code"><div id="fileCodeMount"></div><textarea id="fileEditorContent" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="文件内容" data-ui-copy data-ui-aria-label="文件内容"></textarea></div></div></div>
 <footer class="file-editor-footer compact-editor-status"><span id="fileEditorPath" class="file-editor-path"></span><span id="fileEditorFormat"></span><span id="fileEditorCursor"></span><span id="fileEditorStatus" role="status"></span><span id="fileEditorBatchStatus" role="status"></span></footer>
-<p id="fileEditorError" class="error" role="alert"></p><button id="fileEditorResize" class="file-editor-resize" type="button" aria-label="调整编辑器大小，拖动或使用方向键" title="拖动调整窗口大小，方向键也可调整" data-ui-copy data-ui-title="拖动调整窗口大小，方向键也可调整" data-ui-aria-label="调整编辑器大小，拖动或使用方向键">◢</button>
+<p id="fileEditorError" class="error" role="alert"></p><button id="fileEditorResize" class="file-editor-resize" type="button" aria-label="调整编辑器大小，拖动或使用方向键" title="拖动调整窗口大小，方向键也可调整" data-ui-copy data-ui-title="拖动调整窗口大小，方向键也可调整" data-ui-aria-label="调整编辑器大小，拖动或使用方向键"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 11l8-8m-3 8 3-3"/></svg></button>
 </dialog>
 <button id="fileEditorDock" class="file-editor-dock" type="button" aria-label="恢复文件编辑器" hidden data-ui-copy data-ui-aria-label="恢复文件编辑器"><span aria-hidden="true">▤</span><span id="fileEditorDockLabel" data-ui-copy>编辑器</span><span aria-hidden="true">↗</span></button>
 <dialog id="restoreDialog" aria-labelledby="restoreHeading" class="explorer-dialog">
@@ -421,6 +489,7 @@
 <dialog id="findTags" class="find-dialog">
  <header><strong data-ui-copy>设置标签</strong><button class="find-close" data-ui-copy data-ui-aria-label="关闭" aria-label="关闭">×</button></header>
  <p class="find-note" data-ui-copy>使用逗号分隔。保存会替换所选路径的标签，留空会清除。标签只保存在本机，文件移动后需重新设置。</p>
+ <p class="find-note" data-ui-copy>示例：输入「待处理」，保存后可搜索 tag:待处理，或点击详情中的标签。</p>
  <input id="findTagText" aria-label="标签" data-ui-copy data-ui-aria-label="标签"><p class="find-error" role="alert"></p>
  <div class="find-bottom"><button class="find-close" data-ui-copy>取消</button><button id="findTagSave" class="find-primary" data-ui-copy>保存</button></div>
 </dialog><link rel="stylesheet" href="explorer-search.css"><script src="explorer-search.js" defer></script><script src="explorer.js" defer></script></body></html>

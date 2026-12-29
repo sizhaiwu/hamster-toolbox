@@ -12,7 +12,7 @@ import (
 
 func validBrowserSort(key string) bool {
 	switch key {
-	case "name", "modified", "type", "size", "created", "extension", "attributes", "image-size", "count", "total-count":
+	case "name", "modified", "type", "size", "created", "extension", "attributes", "image-size", "count", "total-count", "duration", "bitrate":
 		return true
 	}
 	return false
@@ -34,7 +34,7 @@ func browserListOptions(key, order string, size int) (string, string, int, error
 	}
 	if order == "" {
 		order = "asc"
-		if key == "modified" || key == "created" || key == "size" || key == "image-size" || key == "count" || key == "total-count" {
+		if key == "modified" || key == "created" || key == "size" || key == "image-size" || key == "count" || key == "total-count" || key == "duration" || key == "bitrate" {
 			order = "desc"
 		}
 	}
@@ -73,7 +73,7 @@ func browserEntryLess(key, order, folders string, nameLess func(string, string) 
 				return knownA
 			}
 		}
-		if key == "created" || key == "image-size" || key == "count" {
+		if key == "created" || key == "image-size" || key == "count" || key == "duration" || key == "bitrate" {
 			if (a.SortMetadata == nil) != (b.SortMetadata == nil) {
 				return a.SortMetadata != nil
 			}
@@ -126,12 +126,16 @@ func compareBrowserSortMetadata(a, b browserEntry, key string) int {
 		}
 	case "extension":
 		return strings.Compare(browserSortExtension(a), browserSortExtension(b))
-	case "created", "attributes", "image-size", "count":
+	case "created", "attributes", "image-size", "count", "duration", "bitrate":
 		if a.SortMetadata == nil || b.SortMetadata == nil {
 			return 0
 		}
 		left, right := a.SortMetadata, b.SortMetadata
 		switch key {
+		case "duration":
+			return cmp.Compare(left.Duration, right.Duration)
+		case "bitrate":
+			return cmp.Compare(left.Bitrate, right.Bitrate)
 		case "created":
 			return left.Created.Compare(*right.Created)
 		case "attributes":

@@ -26,17 +26,18 @@ const languages = ['en','zh-TW','ja','ko','de','fr','es','zh-CN'];
     }
     $('location').value='E:\\demo';$('go').click();
     await wait(()=>d.querySelectorAll('#entries .entry').length===5,'demo listing');
-    const card=[...d.querySelectorAll('#entries .entry')].find(c=>c.textContent.includes('取消{name}'));
-    const open=card.querySelector('.entry-open'),more=card.querySelector('.entry-more');
     for(const language of languages){
       ui.apply({language},false);
+      await w.navigate('E:\\demo',{remember:false});
       assert.ok($('notice').textContent.includes(ui.text('单击选中，双击打开；也可选中后在“更多”中打开。')));
-      $('newFile').click();
-      assert.equal($('newName').value,ui.text('新建文件.txt'));
-      assert.ok($('newName').value.endsWith('.txt'));
-      if(!/^(zh|ja)/.test(language))assert.doesNotMatch($('newName').value+$('notice').textContent,/\p{Script=Han}/u);
-      $('nameCancel').click();
+      $('newFile').click();await wait(()=>$('inlineRenameInput'),'inline name');
+      assert.equal($('inlineRenameInput').value,ui.text('新建文件.txt'));
+      assert.ok($('inlineRenameInput').value.endsWith('.txt'));
+      if(!/^(zh|ja)/.test(language))assert.doesNotMatch($('inlineRenameInput').value+$('notice').textContent,/\p{Script=Han}/u);
+      $('inlineRenameInput').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     }
+    const card=[...d.querySelectorAll('#entries .entry')].find(c=>c.textContent.includes('取消{name}'));
+    const open=card.querySelector('.entry-open'),more=card.querySelector('.entry-more');
     for(const language of languages){
       ui.apply({language},false);
       assert.equal(open.title,ui.text('选择 {name}，双击打开',{name:'取消{name}.jpg'}));

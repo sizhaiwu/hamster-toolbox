@@ -100,6 +100,7 @@ const explorerOperations=(()=>{
  }
  function finish(op,{failed=false,cancelled=false,done=op.total,skipped=0,tokens,error='',details=false}={}){
    if(!op||op.result)return;
+   scheduleDriveSpace();
    delete op.cancelPending;
    op.result=cancelled?'已取消':failed?'未完成':'已完成';
    if(records.length>40){
@@ -123,6 +124,7 @@ const explorerOperations=(()=>{
    timer=0;
    const op=active;
    if(!op)return;
+   scheduleDriveSpace(true);
    const {rate,summary}=metric(op);
    if(transientPhase(op)&&!pausedTransfer&&!cancelRequested)schedule();
    const caption=title(op);
@@ -255,7 +257,7 @@ const explorerOperations=(()=>{
      if(!$('operationsPanel').hidden&&!event.target.closest?.('#operationsPanel,#operationsButton,#operationOpen'))open(false);
    });
    document.addEventListener('keydown',event=>{
-     if(event.key==='Escape'&&!$('operationsPanel').hidden&&!document.querySelector('dialog[open]')){
+     if(event.key==='Escape'&&!$('operationsPanel').hidden&&!explorerBlockingDialog()){
        event.preventDefault();event.stopPropagation();open(false);$('operationsButton').focus();
      }
    },true);

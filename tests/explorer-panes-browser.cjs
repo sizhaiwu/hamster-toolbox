@@ -163,11 +163,12 @@ async function check(page,root){
   await page.click('#paneToggle');
   await checkSplit(page,'source.txt',[b2]);
   const secondary=page.frameLocator(panes).first();
-  await secondary.locator('#newFolder').click();
-  await secondary.locator('dialog[open]').waitFor();
+  await entry(secondary,'target.txt').click();
+  await page.keyboard.press('Alt+Enter');
+  await secondary.locator('#propertiesDialog[open]').waitFor();
   await page.click('#paneToggle');
   assert.equal(await page.locator(panes).count(),1,'do not tear down an unfinished dialog');
-  await secondary.locator('dialog[open]').evaluate(dialog=>dialog.close());
+  await secondary.locator('#propertiesClose').click();
   await tab(page,'Charlie').click();
   await entry(page,'three.txt').waitFor();
   await page.click('#paneToggle');

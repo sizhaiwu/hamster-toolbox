@@ -222,7 +222,7 @@ func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cf
 	}
 	// A remote browser cannot display windows on the host computer.
 	switch r.URL.Path {
-	case "/files/api/system-favorites":
+	case "/files/api/system-favorites", "/files/api/recent-files":
 		http.NotFound(w, r)
 		return true
 	case "/files/api/native-player", "/files/api/open-local", "/files/api/open-with", "/api/dedupe-open":

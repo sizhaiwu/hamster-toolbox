@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {setup,wait,activateEntry}=require('./explorer-check.cjs');
+const {setup,wait,activateEntry,previewEntry}=require('./explorer-check.cjs');
 (async()=>{
  const t=setup(true,{prepare(w){w.innerWidth=390},extraEntries:[{Name:'长文件名用于手机预览测试.mp4',Path:'E:\\demo\\sample.mp4',Kind:'video',Size:20000}]}),{$,d,w}=t;
  try{
@@ -16,7 +16,7 @@ const {setup,wait,activateEntry}=require('./explorer-check.cjs');
   assert(heading.contains($('viewerInfo')));assert.equal(download.parentElement,d.querySelector('.viewer-header'));assert.equal(zoom,$('zoomIn'),'responsive layout preserves original handlers');assert(!panel.contains(zoom));
   w.innerWidth=320;w.dispatchEvent(new w.Event('resize'));assert(panel.contains(zoom));
   $('viewerNext').click();assert.equal($('viewerMoreName').textContent,'第二张.png');assert(!more.open);
-  $('viewerClose').click();activateEntry(d.querySelectorAll('.entry-open')[4]);await wait(()=>$('viewerBody').querySelector('video'),'video');
+  $('viewerClose').click();previewEntry(d.querySelectorAll('.entry-open')[4]);await wait(()=>$('viewerBody').querySelector('video'),'video');
   assert(panel.contains($('videoTools')));assert(d.querySelector('.viewer-header').contains($('viewerQuality')));
   assert(!$('viewerQuality').hidden&&$('viewerQuality').querySelector('select'));
   w.innerWidth=980;w.dispatchEvent(new w.Event('resize'));assert(panel.contains($('videoTools')));
@@ -24,7 +24,7 @@ const {setup,wait,activateEntry}=require('./explorer-check.cjs');
   more.open=true;$('viewerVideoOptions').click();assert(!more.open);assert(!$('videoPreviewOptions').hidden);
   $('viewerClose').click();assert($('viewerQuality').hidden&&!$('viewerQuality').querySelector('select'));
   w.innerWidth=390;w.dispatchEvent(new w.Event('resize'));
-  activateEntry(d.querySelectorAll('.entry-open')[3]);await wait(()=>$('viewerBody').querySelector('pre')?.textContent.includes('script'),'text');assert(panel.contains($('viewerTextActions')));assert(!$('viewerTextActions').hidden);
+  previewEntry(d.querySelectorAll('.entry-open')[3]);await wait(()=>$('viewerBody').querySelector('pre')?.textContent.includes('script'),'text');assert(panel.contains($('viewerTextActions')));assert(!$('viewerTextActions').hidden);
   w.innerWidth=1024;w.dispatchEvent(new w.Event('resize'));assert.equal($('viewerTextActions').parentElement,d.querySelector('.viewer-header'));
   assert.equal(t.errors.length,0,String(t.errors));
   console.log('PASS compact mobile preview: shared actions retain identity, file information, outside/Escape/action dismissal, responsive restoration, image/video/text switching');

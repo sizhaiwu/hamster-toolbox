@@ -223,14 +223,23 @@ async function checkIndependentMoves(){
  const state={Supported:true,Mode:'notify',State:'idle',Message:'等待检查'};let installations=0;
  const update=setup(true,{globalFeedback:true,prepare(w){w.hamsterDesktop={installUpdate:async()=>{installations++}}},requestHook:({route,body})=>{
   if(route!=='application-update')return null;
+  if(body.Action==='preferences')Object.assign(state,{Channel:body.Channel,Route:body.Route,AllowMetered:body.AllowMetered,Notes:'<b>Release</b>'});
+  if(body.Action==='schedule'||body.Action==='cancel-schedule')state.Scheduled=body.Action==='schedule';
   if(body.Action==='mode')Object.assign(state,{Mode:body.Mode,State:'downloading',Busy:true,Version:'0.3.1',Size:1024,Received:512});
   if(body.Action==='check')Object.assign(state,{State:'ready',Busy:false,Ready:true,Received:1024,Message:'已验证安装包'});
   return {ok:true,json:async()=>({...state})};
  }});await wait(()=>!update.$('openGeneralSettings').hidden,'owner settings open');update.$('openGeneralSettings').click();update.$('generalTabUpdate').click();
  await wait(()=>!update.$('applicationUpdateMode').disabled,'signed installed build supports mode choice');assert.equal(update.$('applicationUpdateMode').value,'notify');
- update.$('applicationUpdateMode').value='on-exit';update.$('applicationUpdateMode').dispatchEvent(new update.w.Event('change'));
+ update.$('updateRoute').value=' https://mirror.example/ ';update.$('updateChannel').value='rc';update.$('updateMetered').checked=false;update.$('updateSaveRoute').click();
+ await wait(()=>!update.$('updateNotes').hidden,'signed changelog');assert.equal(state.Route,'https://mirror.example/');assert.equal(state.Channel,'rc');assert.equal(state.AllowMetered,true);
+ assert.equal(update.$('updateNotesText').textContent,'<b>Release</b>');assert(!update.$('updateNotesText').querySelector('b'));
+ update.$('applicationUpdateMode').value='idle';update.$('applicationUpdateMode').dispatchEvent(new update.w.Event('change'));
  await wait(()=>!update.$('applicationUpdateProgress').hidden,'download progress');assert.equal(update.$('applicationUpdateProgress').value,512);
- Object.assign(state,{State:'ready',Busy:false,Ready:true,Received:1024,Message:'已验证安装包'});
+ assert(!update.$('updateIdleHint').hidden);
+ Object.assign(state,{State:'ready',Busy:false,Ready:true,Received:1024,Message:'已验证安装包',CanInstall:false});
+ await wait(()=>!update.$('updateSchedule').hidden,'busy task offers scheduling',2500);assert(update.$('applicationUpdateInstall').hidden);
+ update.$('updateSchedule').click();await wait(()=>update.$('updateSchedule').textContent.includes('取消预约'),'scheduled');
+ state.CanInstall=true;update.$('updateSchedule').click();assert(!state.Scheduled);assert.equal(installations,0);
  await wait(()=>!update.$('applicationUpdateInstall').hidden,'ready installer follows status polling',2500);update.$('applicationUpdateInstall').click();assert.equal(installations,1);update.$('closeGeneralSettings').click();update.dom.window.close();
  console.log('PASS: cross-page previews, recursive search, folder-to-tool links, copy/paste, resumable folder uploads, settings, signed upgrade controls and Explorer task completion');
 })().catch(error=>{console.error(error);process.exit(1)});

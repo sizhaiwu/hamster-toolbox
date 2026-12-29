@@ -26,6 +26,9 @@ async function check(page){
     const Drives=Action==='drive-status'?[{Path:drives[8].Path,State:'locked'}]:[];
     return route.fulfill({json:{Drives}});
   });
+  await page.route('**/api/drive-space*',route=>route.fulfill({
+    json:Object.fromEntries(drives.map(d=>[d.Path,d.Disk||null]))
+  }));
   await page.reload();
   await page.waitForSelector('#entries .symbol-lockedDrive');
   async function layout(mode){
@@ -98,6 +101,19 @@ async function check(page){
   await other.locator('#entries .symbol-lockedDrive').waitFor();
   await verify(page);
   await verify(other);
+  const free=async gib=>{
+    drives[0].Disk.Free=gib*2**30;
+    await other.locator('body').evaluate(()=>window.scheduleDriveSpace());
+    await page.waitForFunction(expected=>document.querySelector('#roots .computer-drive progress')?.value===expected,100-gib);
+    for(const scope of [page,other]){
+      const bar=scope.locator('#entries .entry progress').first();
+      await bar.evaluate((el,value)=>{
+        if(el.value!==value)throw Error('stale pane capacity '+el.value);
+      },100-gib);
+    }
+  };
+  await free(40);await free(5);
+  console.log('PASS secondary pane signals update the sidebar and both drive listings');
   await page.click('#paneToggle');
   await page.locator(panes).first().waitFor({state:'hidden'});
   await page.click('#moreActions > summary');

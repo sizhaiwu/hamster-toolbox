@@ -109,8 +109,9 @@
       <h2 class="settings-page-heading" data-ui-copy>媒体预览</h2>
       <h3 class="settings-group-heading" data-ui-copy>打开方式</h3>
       <div class="settings-card">
-        <label class="settings-row"><span class="settings-copy" data-ui-copy>图片默认预览</span><select id="ImagePreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option></select></label>
-        <label class="settings-row"><span class="settings-copy" data-ui-copy>视频默认预览</span><select id="VideoPreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option></select></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>文本和代码默认打开方式</span><select id="TextOpenMode"><option value="editor" data-ui-copy>文件编辑器</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>图片默认预览</span><select id="ImagePreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>视频默认预览</span><select id="VideoPreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
         <p class="settings-card-note" data-ui-copy>右键「打开方式」可为单个文件临时选择。独立窗口和 mpv 不可用时回到当前页预览。</p>
       </div>
       <h3 class="settings-group-heading" data-ui-copy>网页播放</h3>
@@ -138,10 +139,21 @@
     <section id="generalUpdate" role="tabpanel" aria-labelledby="generalTabUpdate" hidden>
       <h2 class="settings-page-heading" data-ui-copy>关于与更新</h2>
       <div class="settings-card">
-        <label class="settings-row"><span class="settings-copy" data-ui-copy>升级方式</span><select id="applicationUpdateMode" disabled><option value="notify" data-ui-copy>检查并提示</option><option value="download" data-ui-copy>自动下载，确认后安装</option><option value="on-exit" data-ui-copy>自动下载，正常退出时安装</option></select></label>
+        <div class="settings-row"><strong id="updateCurrentVersion"></strong><small id="updateLastChecked"></small></div>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>更新渠道</span><select id="updateChannel" disabled><option value="stable" data-ui-copy>正式版</option><option value="rc" data-ui-copy>候选版和正式版</option><option value="nightly" data-ui-copy>每日构建及全部版本</option></select></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>升级方式</span><select id="applicationUpdateMode" disabled><option value="notify" data-ui-copy>检查并提示</option><option value="download" data-ui-copy>自动下载，确认后安装</option><option value="on-exit" data-ui-copy>自动下载，正常退出时安装</option><option value="idle" data-ui-copy>自动下载，托盘空闲时安装</option></select></label>
+        <p id="updateIdleHint" class="settings-card-note" hidden data-ui-copy>所有窗口隐藏到托盘至少 1 分钟且任务结束后安装，完成后留在托盘。</p>
         <p id="applicationUpdateStatus" class="settings-card-note" role="status" data-ui-copy>正在读取升级状态…</p>
-        <div class="settings-row"><progress id="applicationUpdateProgress" hidden></progress><div class="desktop-client-actions"><button id="applicationUpdateCheck" type="button" data-action-icon="refresh" disabled data-ui-copy>检查升级</button><button id="applicationUpdateDownload" type="button" data-action-icon="download" hidden data-ui-copy>下载安装包</button><button id="applicationUpdateInstall" type="button" data-action-icon="power" hidden data-ui-copy>安装并重启</button><a href="https://github.com/sizhaiwu/hamster-toolbox/releases" target="_blank" rel="noopener noreferrer" data-ui-copy>发布页</a></div></div>
+        <div class="update-controls"><progress id="applicationUpdateProgress" hidden></progress><p id="updateDetail"></p><div class="desktop-client-actions"><button id="applicationUpdateCheck" type="button" data-action-icon="refresh" disabled data-ui-copy>检查升级</button><button id="applicationUpdateDownload" type="button" data-action-icon="download" hidden data-ui-copy>下载安装包</button><button id="applicationUpdateInstall" type="button" data-action-icon="power" hidden data-ui-copy>安装并重启</button><button type="button" id="updateSchedule" hidden data-ui-copy>任务结束后安装并重启</button><a href="https://github.com/sizhaiwu/hamster-toolbox/releases" target="_blank" rel="noopener noreferrer" data-ui-copy>发布页</a></div></div>
+        <details id="updateNotes" hidden><summary data-ui-copy>查看更新说明</summary><div id="updateNotesText"></div></details>
         <p class="settings-card-note" data-ui-copy>安装前请保存内容。工具箱退出期间，终端和文件共享会暂时中断。</p>
+      </div>
+      <h3 class="settings-group-heading" data-ui-copy>更新下载</h3>
+      <div class="settings-card">
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>按流量计费时暂停自动下载</span><input type="checkbox" id="updateMetered" role="switch" checked disabled></label>
+        <label class="settings-row" for="updateRoute" data-ui-copy>下载线路</label>
+        <div class="update-route"><input id="updateRoute" type="text" maxlength="400" spellcheck="false" placeholder="https://mirror.example/ · 127.0.0.1:7890" disabled><button id="updateSaveRoute" type="button" data-ui-copy disabled>保存线路</button></div>
+        <p class="settings-card-note" data-ui-copy>留空直连 GitHub。支持 HTTPS 镜像前缀或 HTTP 代理，连接失败时回退直连。</p>
       </div>
     </section>
     <p id="generalSettingsStatus" class="hint" role="status" data-ui-copy></p>
