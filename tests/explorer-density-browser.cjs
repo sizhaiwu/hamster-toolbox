@@ -391,6 +391,8 @@ async function check(page,folder,out){
     const binReads=()=>calls.filter(c=>c.Action==='bin').length;
     await page.route('**/api/explorer-shell*',async route=>{
       const body=route.request().postDataJSON();
+      // Reload also prefetches the Windows New menu independently of the bin.
+      if(body.Action==='new-types')return route.fulfill({json:{Types:[]}});
       calls.push(body);
       if(body.Action==='bin')return route.fulfill({json:{Bin:records}});
       if(body.Action==='bin-delete'||body.Action==='restore'){
@@ -677,7 +679,7 @@ async function check(page,folder,out){
       assert.match(heading,/无法撤销/);
       assert.equal(await page.innerText('#restoreConfirm.danger'),'清空回收站');
       assert(await page.locator('#restoreCancel').evaluate(node=>document.activeElement===node),'start on Cancel');
-      assert.deepEqual(calls.slice(start),[],'opening or cancelling must never send a shell request');
+      assert.deepEqual(calls.slice(start),[],'opening or cancelling must never send a recycle bin request');
     }
     for(const cancel of ['button','escape']){
       await openEmptyDialog();

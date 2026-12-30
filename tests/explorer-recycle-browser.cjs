@@ -14,6 +14,8 @@ async function check(page){
   let records=[],defer,deferRead;
   await page.route('**/api/explorer-shell*',async route=>{
     const body=route.request().postDataJSON();
+    // Windows may prefetch the New menu during the snapshot and cancel checks.
+    if(body.Action==='new-types')return route.fulfill({json:{Types:[]}});
     calls.push(body);
     if(body.Action==='bin'){
       if(deferRead)await deferRead;
