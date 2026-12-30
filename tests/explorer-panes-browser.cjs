@@ -206,7 +206,9 @@ async function check(page,root){
 async function runPaneTest(test,chromeOptions={}){
   const [, ,exe='hamster-toolbox.exe',engine='chrome']=process.argv;
   assert(['chrome','firefox','webkit'].includes(engine));
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'hamster-panes-'));
+  // Windows Shell expands 8.3 aliases in shortcut targets, even when TEMP uses a short name.
+  const tempRoot=await fs.realpath(os.tmpdir());
+  const root=await fs.mkdtemp(path.join(tempRoot,'hamster-panes-'));
   const profile=path.join(root,'profile');
   await fs.mkdir(profile);
   const server=spawn(path.resolve(exe),['-no-open','-tray=false','-port','0','-data',profile],{windowsHide:true,stdio:['ignore','pipe','inherit']});
@@ -233,7 +235,7 @@ async function runPaneTest(test,chromeOptions={}){
       const closed=new Promise(resolve=>server.once('close',resolve));
       server.kill();await closed;
     }
-    assert.equal(path.dirname(root),path.resolve(os.tmpdir()));
+    assert.equal(path.dirname(root),tempRoot);
     assert(path.basename(root).startsWith('hamster-panes-'));
     await fs.rm(root,{recursive:true,force:true,maxRetries:3});
   }
