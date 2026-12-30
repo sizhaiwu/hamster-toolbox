@@ -53,8 +53,19 @@ func TestFollowListedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	found, status := list(child, first.FolderRef, true, true)
-	if status != 200 || found.Gone || found.Redirect != filepath.Join(after, "sub folder") {
+	if status != 200 || found.Gone || !filepath.IsAbs(found.Redirect) {
 		t.Fatal(status, found)
+	}
+	// GetFinalPathNameByHandle returns the long, on-disk spelling even when
+	// TEMP uses an 8.3 alias or different casing. Verify directory identity.
+	want := filepath.Join(after, "sub folder")
+	expected, err := os.Stat(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.Stat(found.Redirect)
+	if err != nil || !actual.IsDir() || !os.SameFile(actual, expected) {
+		t.Fatalf("redirect %q does not identify %q: %v", found.Redirect, want, err)
 	}
 	if _, status = list(child, first.FolderRef, false, true); status == 200 {
 		t.Fatal("manual path redirected")
