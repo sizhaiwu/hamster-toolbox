@@ -30,6 +30,10 @@ func shortcutHRESULT(result uintptr) error {
 }
 
 func readDirectoryShortcut(path string) (string, error) {
+	return readStoredShortcut(path, nil)
+}
+
+func readStoredShortcut(path string, iconLocation *string) (string, error) {
 	// ShellLink/IPersistFile reads stored data. Never call ShellExecute, Resolve,
 	// Save, or launch the stored target/arguments. No PowerShell dependency.
 	runtime.LockOSThread()
@@ -61,6 +65,15 @@ func readDirectoryShortcut(path string) (string, error) {
 		return "", err
 	}
 	buffer := make([]uint16, 32768)
+	if iconLocation != nil {
+		var index int32
+		hr, _, _ = syscall.SyscallN(link.table[16], uintptr(unsafe.Pointer(link)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), uintptr(unsafe.Pointer(&index))) // GetIconLocation
+		if err = shortcutHRESULT(hr); err != nil {
+			return "", err
+		}
+		*iconLocation = windows.UTF16ToString(buffer)
+		buffer[0] = 0
+	}
 	hr, _, _ = syscall.SyscallN(link.table[3], uintptr(unsafe.Pointer(link)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0, 0)
 	if err = shortcutHRESULT(hr); err != nil {
 		return "", err

@@ -35,6 +35,11 @@ var shellMenu2IID = windows.GUID{Data1: 0x000214f4, Data4: [8]byte{0xc0, 0, 0, 0
 var errShellChanged = errors.New("系统选项已变化，请重新打开菜单")
 
 func init() {
+	doubleClickTime := shellUser.NewProc("GetDoubleClickTime")
+	explorerDoubleClickMS = func() uint32 {
+		ms, _, _ := doubleClickTime.Call()
+		return uint32(ms)
+	}
 	configureExplorerShell = func(cmd *exec.Cmd) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	}
@@ -47,7 +52,7 @@ func init() {
 		os.Exit(2)
 	}
 	encoder := json.NewEncoder(os.Stdout)
-	if input.Action == "menu" || input.Action == "video-cover" {
+	if input.Action == "menu" || input.Action == "video-cover" || input.Action == "shortcut-icons" {
 		serveShellReads(input, decoder, encoder, handleExplorerShell)
 		os.Exit(0)
 	}
@@ -77,6 +82,19 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 	}
 	defer shortcutUninitialize.Call()
 	switch input.Action {
+	case "shortcut-icons":
+		if len(input.Paths) > 16 {
+			return result, errShellRead
+		}
+		for _, path := range input.Paths {
+			result.Icons = append(result.Icons, windowsShortcutIcon(path))
+		}
+		return result, nil
+	case "open-shortcut":
+		if len(input.Paths) != 1 {
+			return result, errShellRead
+		}
+		return openWindowsShortcut(input.Paths[0])
 	case "open-default":
 		if len(input.Paths) != 1 || !filepath.IsAbs(input.Paths[0]) || !defaultApplicationDocument(input.Paths[0]) {
 			return result, errShellRead
@@ -122,8 +140,8 @@ func handleExplorerShell(input explorerShellInput, onInvoked func()) (result exp
 		}
 		cmd := exec.Command(filepath.Join(system, "explorer.exe"), "shell:RecycleBinFolder")
 		return result, cmd.Start()
-	case "bin", "restore", "bin-delete":
-		result.Bin, err = readShellBin(input)
+	case "bin", "bin-snapshot", "restore", "bin-delete":
+		result, err = readShellBin(input)
 	case "menu", "invoke":
 		result.Menu, err = readShellMenu(input, onInvoked)
 	default:

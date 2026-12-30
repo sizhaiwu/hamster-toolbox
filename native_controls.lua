@@ -4,16 +4,33 @@ local overlay = mp.create_osd_overlay('ass-events')
 local boxes, dragging, pressed = {}, nil, nil
 local w, h, dpi, bar, extra = 0, 0, 1, 48, false
 local volume_until, volume_open = 0, false
-local accent = 'F5A513'
+local accent = 'FFBD55'
+local white = 'FFFFFF'
 local top_until, bottom_until = 0, 0
 local top_visible, bottom_visible = false, false
 local force_visible = false
 local mouse_inside = false
+local last_layout
+local pending_seek, pending_until = nil, 0
 local draw
 local tick
 
-local options = {language = 'zh-CN', mode = 'full'}
+local options = {language = 'zh-CN', mode = 'full', area = 0}
 require('mp.options').read_options(options, 'hamster', function() if draw then draw() end end)
+local function fit_video_area()
+    if options.area <= 0 then return end
+    local track = mp.get_property_native('current-tracks/video')
+    if not track or track.image or track.albumart then return end
+    local width, height, par = track['demux-w'], track['demux-h'], track['demux-par'] or 1
+    if not width or not height or width <= 0 or height <= 0 then return end
+    local ratio = width * (par > 0 and par or 1) / height
+    -- A square fit with the calculated long edge works for either rotation.
+    -- mpv still applies its 90% screen cap and preserves the display aspect.
+    local edge = math.floor(math.sqrt(options.area * math.max(ratio, 1/ratio)) + 0.5)
+    if edge > 0 and edge <= 65535 then
+        mp.set_property('autofit', string.format('%dx%d', edge, edge))
+    end
+end
 local languages = {['zh-CN']=1, en=2, ['zh-TW']=3, ja=4, ko=5, de=6, fr=7, es=8}
 local messages = {
     player = {'仓鼠播放器','Hamster Player','倉鼠播放器','Hamster プレーヤー','Hamster 플레이어','Hamster Player','Lecteur Hamster','Reproductor Hamster'},
@@ -57,17 +74,49 @@ local function rect(a, x, y, width, height, color, alpha)
     a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H' .. color .. string.format('&\\1a&H%02X&}', alpha or 0))
     a:draw_start(); a:rect_cw(x, y, x + width, y + height); a:draw_stop()
 end
-local function text(a, value, x, y, width, size, color)
-    if width <= 0 then return end
-    local escaped = mp.command_native({'escape-ass', tostring(value or '')}) or ''
-    a:new_event(); a:append(string.format('{\\an7\\pos(%.2f,%.2f)\\clip(%.2f,%.2f,%.2f,%.2f)\\fnsans-serif\\fs%d\\bord0\\shad0\\1c&H%s&}%s',
-        x, y, x, y - 2, x + width, y + size + 8, size, color or 'F4F1EB', escaped))
+-- Measure with the same libass font and resolution that paint the title.
+-- Never use a byte offset as a character count for a UTF-8 filename.
+local measure = mp.create_osd_overlay('ass-events')
+measure.hidden, measure.compute_bounds = true, true
+local title_cache = {}
+local function title_label(name, width)
+    if width < 20 then return '' end
+    if title_cache.name == name and title_cache.width == width and title_cache.dpi == dpi then
+        return title_cache.label
+    end
+    local clean = name:gsub('%c', ' ')
+    measure.res_x, measure.res_y = overlay.res_x, overlay.res_y
+    local function fits(value)
+        measure.data = '{\\an7\\pos(0,0)\\q2\\fnsans-serif\\fs17\\bord0\\shad0}' ..
+            mp.command_native({'escape-ass', value})
+        local ok, bounds = pcall(measure.update, measure)
+        if ok and type(bounds)=='table' and bounds.x1 then return bounds.x1 <= width - 3 end
+        -- Older players without overlay bounds still use single-line clipping.
+        return #value * 9 <= width
+    end
+    local label = clean
+    if not fits(clean) then
+        local ext = clean:match('(%.[%w]+)$') or ''
+        if #ext > 10 or not fits('… ' .. ext) then ext = '' end
+        local stem = clean:sub(1, #clean - #ext)
+        local suffix = ext == '' and '…' or '… ' .. ext
+        local offsets = {0}
+        for i in stem:gmatch('[%z\1-\127\194-\244][\128-\191]*()') do offsets[#offsets+1] = i-1 end
+        local lo, hi = 1, #offsets
+        while lo < hi do
+            local mid = math.ceil((lo + hi) / 2)
+            if fits(stem:sub(1, offsets[mid]) .. suffix) then lo = mid else hi = mid-1 end
+        end
+        label = stem:sub(1, offsets[lo]):gsub('%s+$', '') .. suffix
+    end
+    title_cache = {name=name, width=width, dpi=dpi, label=label}
+    return label
 end
 local function box_text(a, value, x, y, width, height, size, color, centered)
-    if width <= 0 or height <= 0 then return end
+    if width <= 0 or height <= 0 or value == '' then return end
     local escaped = mp.command_native({'escape-ass', tostring(value or '')}) or ''
     -- Anchor labels to their actual box instead of estimating a font baseline.
-    a:new_event(); a:append(string.format('{\\an%d\\pos(%.2f,%.2f)\\clip(%.2f,%.2f,%.2f,%.2f)\\fnsans-serif\\fs%d\\bord0\\shad0\\1c&H%s&}%s',
+    a:new_event(); a:append(string.format('{\\an%d\\q2\\pos(%.2f,%.2f)\\clip(%.2f,%.2f,%.2f,%.2f)\\fnsans-serif\\fs%d\\bord0\\shad0\\1c&H%s&}%s',
         centered and 5 or 4, centered and x + width / 2 or x, y + height / 2,
         x, y, x + width, y + height, size, color or 'F4F1EB', escaped))
 end
@@ -75,8 +124,27 @@ local function button(a, id, label, x, y, width, action)
     local b = {id = id, x = x, y = y, w = width, h = 28, action = action}
     boxes[#boxes + 1] = b
     local mx, my = pointer()
-    if contains(b, mx, my) then rect(a, x, y, width, 28, '46392B') end
-    box_text(a, label, x, y, width, b.h, 15, nil, true)
+    if mouse_inside and contains(b, mx, my) then rect(a, x, y, width, 28, id=='close' and '4040D3' or '574737') end
+    box_text(a, label, x, y, width, b.h, 16, white, true)
+end
+local function cross(a, x, y, r)
+    a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&HFFFFFF&}')
+    a:draw_start()
+    for i, p in ipairs({{-r,1-r},{1-r,-r},{0,-1},{r-1,-r},{r,1-r},{1,0},
+                       {r,r-1},{r-1,r},{0,1},{1-r,r},{-r,r-1},{-1,0}}) do
+        if i==1 then a:move_to(x+p[1],y+p[2]) else a:line_to(x+p[1],y+p[2]) end
+    end
+    a:draw_stop()
+end
+local function window_controls(a)
+    button(a, 'minimize', '', w-102, 2, 32, function() command('cycle', 'window-minimized') end)
+    button(a, 'maximize', '', w-68, 2, 32, function() command('cycle', 'window-maximized') end)
+    button(a, 'close', '', w-34, 2, 32, function() command('quit') end)
+    rect(a,w-92,16,12,2,white)
+    local x = w-58
+    rect(a,x,10,12,1.75,white); rect(a,x,20.25,12,1.75,white)
+    rect(a,x,11.75,1.75,8.5,white); rect(a,x+10.25,11.75,1.75,8.5,white)
+    cross(a,w-18,16,6.5)
 end
 local function circle(a, x, y, radius, color, outline)
     a:new_event()
@@ -150,16 +218,17 @@ local function loop_markers(a, y, duration)
         end
     end
 end
+local function toggle_play()
+    if mp.get_property_bool('eof-reached', false) then
+        command('seek', 0, 'absolute+exact')
+        mp.set_property_bool('pause', false)
+    else
+        command('cycle', 'pause')
+    end
+end
 local function play_button(a, x, y)
-    button(a, 'play', '', x, y, 30, function()
-        if mp.get_property_bool('eof-reached', false) then
-            command('seek', 0, 'absolute+exact')
-            mp.set_property_bool('pause', false)
-        else
-            command('cycle', 'pause')
-        end
-    end)
-    circle(a, x + 15, y + 14, 14, accent, true)
+    button(a, 'play', '', x, y, 30, toggle_play)
+    circle(a, x + 15, y + 14, 13, accent, true)
     if mp.get_property_bool('pause') or mp.get_property_bool('eof-reached', false) then
         a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1a&H00&\\1c&H' .. accent .. '&}')
         a:draw_start(); a:move_to(x + 11, y + 7); a:line_to(x + 22, y + 14); a:line_to(x + 11, y + 22); a:draw_stop()
@@ -169,10 +238,10 @@ local function play_button(a, x, y)
 end
 local function speaker(a, x, y, muted)
     button(a, 'mute', '', x, y, 28, function() command('cycle', 'mute') end)
-    local color = muted and 'B3A89D' or accent
+    local color = white
     a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1a&H00&\\1c&H' .. color .. '&}')
     a:draw_start();a:move_to(x + 4,y + 10);a:line_to(x + 9,y + 10);a:line_to(x + 15,y + 5);a:line_to(x + 15,y + 23);a:line_to(x + 9,y + 18);a:line_to(x + 4,y + 18);a:draw_stop()
-    if muted then box_text(a, '×', x + 16, y, 12, 28, 16, color, true)
+    if muted then cross(a,x+22,y+14,4.5)
     else
         for _, r in ipairs({6, 10}) do
             a:new_event();a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1a&H00&\\1c&H' .. color .. '&}')
@@ -187,13 +256,43 @@ local function fullscreen_button(a, x, y)
     button(a, 'fullscreen', '', x, y, 32, function() command('cycle', 'fullscreen') end)
     for _, offset in ipairs({{6,5,1,1},{25,5,-1,1},{6,23,1,-1},{25,23,-1,-1}})do
         local xx,yy=x+offset[1],y+offset[2]
-        rect(a, math.min(xx,xx+offset[3]*7), yy, 8, 1.5, 'F4F1EB')
-        rect(a, xx, math.min(yy,yy+offset[4]*7), 1.5, 8, 'F4F1EB')
+        rect(a, math.min(xx,xx+offset[3]*6), yy, 8, 2, white)
+        rect(a, xx, math.min(yy,yy+offset[4]*6), 2, 8, white)
     end
 end
-local function seek(b, x)
-    local duration = number('duration')
-    if duration > 0 then command('seek', clamp((x - b.x) / b.w, 0, 1) * duration, 'absolute+exact') end
+local function target_time(b, x, duration)
+    return clamp((x - b.x) / b.w, 0, 1) * duration
+end
+local function scrub(b, x, final)
+    local duration, now = number('duration'), mp.get_time()
+    if duration <= 0 or not mp.get_property_bool('seekable', false) then return end
+    local target = target_time(b, x, duration)
+    if final then
+        -- Keep the thumb at release until the decoder supplies the precise frame.
+        pending_seek, pending_until = target, now + 0.6
+        command('seek', target, 'absolute+exact')
+    elseif now >= b.next_preview and b.preview ~= target then
+        -- Prefer responsive pointer feedback to decoding a full GOP per mouse event.
+        b.next_preview, b.preview = now + 0.12, target
+        command('seek', target, 'absolute+keyframes')
+    end
+end
+local function reveal_controls()
+    bottom_until = mp.get_time() + 1.2
+    draw()
+end
+local function step(seconds)
+    if not dragging and mp.get_property_bool('seekable', false) then
+        pending_seek = nil
+        command('seek', seconds, 'relative+exact')
+        reveal_controls()
+    end
+end
+local function change_speed(delta)
+    local value = delta == 0 and 1 or clamp(number('speed',1)+delta,0.25,4)
+    mp.set_property_number('speed',value)
+    mp.osd_message(string.format('%gx',value),0.8)
+    reveal_controls()
 end
 local function volume(b, x, y)
     mp.set_property_number('volume', clamp((b.y + b.h - y) / b.h, 0, 1) * 100)
@@ -202,12 +301,21 @@ local function pointer_move()
     mouse_inside = true
     if w <= 0 or h <= 0 then return end
     local x, y, hover = pointer()
-    if not hover then dragging, pressed = nil, nil; top_until, bottom_until = 0, 0
+    if not hover then
+        if dragging and dragging.id == 'seek' then scrub(dragging, dragging.last_x, true) end
+        dragging, pressed = nil, nil; top_until, bottom_until = 0, 0
     else
         local now = mp.get_time()
         if y <= 40 then top_until = now + 1 end
         if y >= h - bar - 8 or dragging then bottom_until = now + 1 end
-        if dragging then if dragging.id == 'seek' then seek(dragging, x) else volume(dragging, x, y) end end
+        if dragging then
+            if dragging.id == 'seek' then
+                dragging.last_x = x
+                scrub(dragging, x, false)
+            else volume(dragging, x, y) end
+        elseif not top_visible and not bottom_visible and now >= top_until and now >= bottom_until then
+            return
+        end
     end
     draw()
 end
@@ -215,25 +323,28 @@ local function down()
     local x, y = pointer(); local b = hit(x, y); pressed = b
     if b and (b.id == 'seek' or b.id == 'volume') then
         dragging = b
-        if b.id == 'seek' then seek(b, x) else volume(b, x, y) end
+        if b.id == 'seek' then
+            b.next_preview, b.last_x = mp.get_time() + 0.08, x
+        else volume(b, x, y) end
     end
     draw()
 end
 local function up()
     local x, y = pointer(); local b = hit(x, y)
+    if dragging and dragging.id == 'seek' then scrub(dragging, x, true) end
     if pressed and b and pressed.id == b.id and pressed.action then pressed.action() end
     dragging, pressed = nil, nil; draw()
 end
 local function wheel(delta)
     local x, y = pointer(); local b = hit(x, y)
-    if b and b.id == 'seek' then command('seek', delta * 5, 'relative')
+    if b and b.id == 'seek' then step(delta * 5)
     else mp.set_property_number('volume', clamp(number('volume', 100) + delta * 5, 0, 100)) end
     draw()
 end
 draw = function()
     local width, height = mp.get_osd_size()
     if not width or not height or width <= 0 or height <= 0 then return end
-    dpi = clamp(number('display-hidpi-scale', 1), 1, 2.5)
+    dpi = math.min(clamp(number('display-hidpi-scale', 1), 1, 5), math.max(1, math.min(width/200, height/110)))
     w, h = width / dpi, height / dpi
     local image = mp.get_property_bool('current-tracks/video/image', false)
     extra = not image and w >= 220
@@ -243,27 +354,27 @@ draw = function()
     local mute_x = w - (extra and 134 or 40)
     local popup_h = math.min(116, h - bar - 8)
     local popup = {x=clamp(mute_x-8,6,w-50),y=h-bar-popup_h-4,w=44,h=popup_h}
-    local over_volume = inside and contains({x=mute_x,y=h-31,w=28,h=28},mx,my)
+    local over_volume = inside and contains({x=mute_x-4,y=h-32,w=36,h=32},mx,my)
     local over_popup = inside and volume_open and contains(popup,mx,my)
     if over_volume or over_popup or (dragging and dragging.id=='volume') then volume_until=now+0.35 end
     volume_open = not image and popup_h>=40 and now<volume_until
     top_visible = force_visible or (inside and my <= 32) or now < top_until
     bottom_visible = force_visible or dragging ~= nil or volume_open or (inside and my >= h - bar) or now < bottom_until
-    overlay.res_x, overlay.res_y = math.floor(w + 0.5), math.floor(h + 0.5)
+    local res_x, res_y = math.floor(w + 0.5), math.floor(h + 0.5)
+    local resized = overlay.res_x ~= res_x or overlay.res_y ~= res_y
+    overlay.res_x, overlay.res_y = res_x, res_y
     boxes = {}
     local a = assdraw.ass_new()
     if top_visible then
-        rect(a, 0, 0, w, 32, '201710', 90)
+        rect(a, 0, 0, w, 32, '201710', 44)
         -- Match the window title even when the file contains a malformed title tag.
         local title = mp.get_property('filename', tr('player'))
-        text(a, title, 9, 6, math.max(0, w - 116), 15, 'D9D3CC')
-        button(a, 'minimize', '−', w - 102, 2, 32, function() command('cycle', 'window-minimized') end)
-        button(a, 'maximize', '□', w - 68, 2, 32, function() command('cycle', 'window-maximized') end)
-        button(a, 'close', '×', w - 34, 2, 32, function() command('quit') end)
+        box_text(a, title_label(title,w-120), 10, 0, w-120, 32, 17, white, false)
+        window_controls(a)
     end
     if bottom_visible and image then
         local y = h - bar
-        rect(a, 0, y, w, bar, '201710', 110)
+        rect(a, 0, y, w, bar, '201710', 44)
         local actions = {
             {'image-out', tr('zoom_out'), function() command('add', 'video-zoom', -0.25) end},
             {'image-in', tr('zoom_in'), function() command('add', 'video-zoom', 0.25) end},
@@ -281,21 +392,37 @@ draw = function()
         end
     elseif bottom_visible then
         local y = h - bar
-        rect(a, 0, y, w, bar, '201710', 145)
+        rect(a, 0, y, w, bar, '201710', 44)
         local duration, pos = number('duration'), number('time-pos')
-        local sb = {id = 'seek', x = 0, y = y, w = math.max(16,w), h = 14}
+        local sb = {id = 'seek', x = 0, y = y, w = math.max(16,w), h = 16}
         boxes[#boxes+1]=sb
+        local scrubbing = dragging and dragging.id=='seek'
+        local hint = duration>0 and (scrubbing or (inside and contains(sb,mx,my))) and mp.get_property_bool('seekable',false)
+        local target = target_time(sb,mx,duration)
+        if scrubbing and hint then pos = target
+        elseif pending_seek and now < pending_until then pos = pending_seek end
         local progress=sb.w*clamp(duration>0 and pos/duration or 0,0,1)
-        rect(a, 0, y+5, w, 3, '69645E', 40)
-        rect(a, 0, y+5, progress, 3, accent)
-        circle(a,clamp(progress,4,w-4),y+6.5,4,accent)
+        local thickness=hint and 5 or 3
+        local track_y=y+6.5-thickness/2
+        rect(a, 0, track_y, w, thickness, '948C84', 24)
+        rect(a, 0, track_y, progress, thickness, accent)
+        local radius=hint and 6 or 4
+        circle(a,clamp(progress,radius,w-radius),y+6.5,radius,accent)
         loop_markers(a,y,duration)
+        if hint then
+            local label=clock(target)
+            local width=math.min(w,22+9*#label)
+            local left=clamp(mx-width/2,0,w-width)
+            rect(a,left,y-31,width,26,'201710',12)
+            box_text(a,label,left,y-31,width,26,16,white,true)
+            if not scrubbing then rect(a,clamp(mx-1,0,w-2),y+1,2,11,white) end
+        end
         local row = y+17
         play_button(a,8,row)
         local available=math.max(0,mute_x-60)
         if available>=40 then
-            local value=available>=130 and clock(pos)..' / '..clock(duration)or clock(pos)
-            box_text(a,value,50,row,available,28,14,'E5DBCE',false)
+            local value=available>=(duration>=3600 and 170 or 115) and clock(pos)..' / '..clock(duration)or clock(pos)
+            box_text(a,value,50,row,available,28,16,white,false)
         end
         local muted=mp.get_property_bool('mute')
         speaker(a,mute_x,row,muted)
@@ -318,16 +445,25 @@ draw = function()
             box_text(a,string.format('%d%%',math.floor(level+0.5)),popup.x,popup.y+popup.h-24,popup.w,24,12,nil,true)
         end
     end
-    overlay.data = a.text; overlay:update()
+    if overlay.data ~= a.text or resized then
+        overlay.data = a.text
+        overlay:update()
+    end
+    if tick then if top_visible or bottom_visible then tick:resume() else tick:kill() end end
+    -- Mouse regions and diagnostic geometry don't change on every seek or tick.
+    local state = table.concat({width,height,dpi,bar,top_visible and 1 or 0,
+        bottom_visible and 1 or 0,volume_open and 1 or 0,options.language},':')
+    if state == last_layout then return end
+    last_layout = state
     mp.set_mouse_area(0, 0, width, height, 'hamster-watch')
     mp.set_mouse_area(0, bottom_visible and (h - bar) * dpi or 0, bottom_visible and width or 0, bottom_visible and height or 0, 'hamster-bottom')
     mp.set_mouse_area(top_visible and math.max(0, w - 102) * dpi or 0, 0, top_visible and width or 0, top_visible and 32 * dpi or 0, 'hamster-top')
     mp.set_mouse_area(volume_open and popup.x*dpi or 0,volume_open and popup.y*dpi or 0,volume_open and (popup.x+popup.w)*dpi or 0,volume_open and (popup.y+popup.h)*dpi or 0,'hamster-volume')
     -- Read-only layout metadata supports diagnostics and real-player tests.
-    local layout = {kind = image and 'image' or 'video', mode = 'full', width = w, height = h, font = 15 * dpi, scale = dpi, bottom = bottom_visible, top = top_visible, bar = bar, controls = {}}
+    local layout = {kind = image and 'image' or 'video', mode = 'full', width = w, height = h, font = 17 * dpi, scale = dpi, bottom = bottom_visible, top = top_visible, bar = bar, controls = {}}
+    if top_visible then layout.title = title_cache.label end
     for _, b in ipairs(boxes) do layout.controls[#layout.controls + 1] = {id = b.id, x = b.x * dpi, y = b.y * dpi, w = b.w * dpi, h = b.h * dpi} end
     pcall(mp.set_property_native, 'user-data/hamster-controls', layout)
-    if tick then if top_visible or bottom_visible then tick:resume() else tick:kill() end end
 end
 
 mp.add_forced_key_binding('Ctrl+w', 'hamster-close', function() command('quit') end)
@@ -335,7 +471,11 @@ mp.add_forced_key_binding('Ctrl+1', 'hamster-loop-a', function() set_loop_point(
 mp.add_forced_key_binding('Ctrl+2', 'hamster-loop-b', function() set_loop_point('b') end)
 mp.add_forced_key_binding('Ctrl+3', 'hamster-loop-clear', function() set_loop_point('clear') end)
 tick = mp.add_periodic_timer(0.15, function() draw() end); tick:kill()
-mp.set_key_bindings({{'mouse_move', pointer_move}, {'mouse_leave', function() mouse_inside = false; volume_until=0;volume_open=false;top_until, bottom_until = 0, 0; dragging, pressed = nil, nil; draw() end}}, 'hamster-watch', 'force')
+mp.set_key_bindings({{'mouse_move', pointer_move}, {'mouse_leave', function()
+    if dragging and dragging.id=='seek' then scrub(dragging, dragging.last_x, true) end
+    mouse_inside = false; volume_until=0;volume_open=false;top_until, bottom_until = 0, 0
+    dragging, pressed = nil, nil; draw()
+end}}, 'hamster-watch', 'force')
 mp.enable_key_bindings('hamster-watch', 'allow-vo-dragging+allow-hide-cursor')
 for _, section in ipairs({'hamster-bottom', 'hamster-top', 'hamster-volume'}) do
     mp.set_key_bindings({{'mbtn_left', up, down}, {'mbtn_left_dbl', 'ignore'}, {'wheel_up', function() wheel(1) end}, {'wheel_down', function() wheel(-1) end}}, section, 'force')
@@ -345,5 +485,29 @@ for _, name in ipairs({'osd-dimensions', 'display-hidpi-scale', 'pause', 'eof-re
     mp.observe_property(name, 'native', function() draw() end)
 end
 mp.register_script_message('hamster-controls-show', function(value) force_visible = value == 'yes'; draw() end)
-mp.register_event('shutdown', function() overlay:remove() end)
-mp.register_event('file-loaded', function() clear_loop(); draw() end)
+mp.register_event('shutdown', function() measure:remove(); overlay:remove() end)
+mp.register_event('playback-restart', function()
+    if pending_seek then pending_seek = nil; draw() end
+end)
+local video_keys = {
+    {'SPACE','play',function() toggle_play(); reveal_controls() end},
+    {'LEFT','back',function() step(-5) end,true},
+    {'RIGHT','forward',function() step(5) end,true},
+    {'Shift+LEFT','fine-back',function() step(-1) end,true},
+    {'Shift+RIGHT','fine-forward',function() step(1) end,true},
+    {'[','slower',function() change_speed(-0.25) end,true},
+    {']','faster',function() change_speed(0.25) end,true},
+    {'BS','normal-speed',function() change_speed(0) end},
+}
+mp.register_event('file-loaded', function()
+    last_layout, pending_seek = nil, nil
+    dragging, pressed = nil, nil
+    fit_video_area()
+    local image = mp.get_property_bool('current-tracks/video/image',false)
+    for _, key in ipairs(video_keys) do
+        local id = 'hamster-video-' .. key[2]
+        if image then mp.remove_key_binding(id)
+        else mp.add_forced_key_binding(key[1], id, key[3], {repeatable=key[4] or false}) end
+    end
+    clear_loop(); draw()
+end)

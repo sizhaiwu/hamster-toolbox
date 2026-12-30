@@ -90,12 +90,14 @@ func (b *fileBrowser) searchDetails(ctx context.Context, q fileQuery, e *browser
 	}
 	if q.width != nil || q.height != nil || q.duration != nil {
 		var w, h int
+		var duration float64
 		if e.Kind == "image" {
 			w, h, _, err = toolbox.BrowserImageDimensions(ctx, b.imageThumbnailProgram(), f)
 		} else {
 			var m toolbox.BrowserMediaInfo
 			m, err = b.probeBrowserMedia(ctx, f, st)
 			w, h = m.Width, m.Height
+			duration = m.Duration
 			if q.duration != nil && (m.Duration <= 0 || !q.duration(m.Duration)) {
 				return false
 			}
@@ -104,6 +106,10 @@ func (b *fileBrowser) searchDetails(ctx context.Context, q fileQuery, e *browser
 			return false
 		}
 		e.SortMetadata = &browserSortMetadata{Width: w, Height: h}
+		if (req.Sort == "duration" || req.Sort == "bitrate") && duration > 0 && st.Size() == e.Size && st.ModTime().Equal(e.Modified) {
+			e.SortMetadata.Duration = duration
+			e.SortMetadata.Bitrate = float64(st.Size()) * 8 / duration
+		}
 	}
 	return true
 }
@@ -325,23 +331,48 @@ func (b *fileBrowser) findFiles(ctx context.Context, path string, req browserLis
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			hit := &hits[i]
-			if meta == "count" {
-				if hit.Dir {
-					if f, e := toolbox.BrowseOpen(hit.Path); e == nil {
-						hit.SortMetadata = &browserSortMetadata{Count: readBrowserCount(ctx, f, nil, req, false)}
-						f.Close()
-					}
-				}
-			} else if st, e := os.Lstat(hit.Path); e == nil {
-				hit.SortMetadata = b.listingSortMetadata(ctx, meta, hit.Path, hit.Kind, program, st)
-			}
+			hits[i].SortMetadata = b.searchSortMetadata(ctx, &hits[i], req, meta, program)
 		}
 	}
 	if hits == nil {
 		hits = []browserEntry{}
 	}
 	return hits, ctx.Err()
+}
+
+// Prefer the sample that actually satisfied the filter. Only a complete
+// value for this sort key may be marked known (e.g. count on directories).
+func (b *fileBrowser) searchSortMetadata(ctx context.Context, hit *browserEntry, req browserListRequest, meta, program string) *browserSortMetadata {
+	detail := hit.SortMetadata
+	switch meta {
+	case "count":
+		if !hit.Dir {
+			return nil
+		}
+		if detail != nil && detail.Count != nil {
+			return detail
+		}
+		f, err := toolbox.BrowseOpen(hit.Path)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		if count := readBrowserCount(ctx, f, nil, req, false); count != nil {
+			return &browserSortMetadata{Count: count}
+		}
+		return nil
+	case "image-size":
+		if hit.Dir || hit.Kind != "image" {
+			return nil
+		}
+		if detail != nil && detail.Width > 0 && detail.Height > 0 && detail.Width <= 1<<24 && detail.Height <= 1<<24 {
+			return detail
+		}
+	}
+	if st, err := os.Lstat(hit.Path); err == nil {
+		return b.listingSortMetadata(ctx, meta, hit.Path, hit.Kind, program, st)
+	}
+	return nil
 }
 
 func (b *fileBrowser) runSearch(w http.ResponseWriter, r *http.Request, p string, req browserListRequest, progress *searchProgress) ([]browserEntry, error) {

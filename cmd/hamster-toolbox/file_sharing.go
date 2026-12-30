@@ -57,23 +57,28 @@ type sharingConfig struct {
 }
 type guestSession struct{ Expires time.Time }
 type browserReference struct {
-	Ref *toolbox.BrowserItemRef
-	At  time.Time
+	Ref        *toolbox.BrowserItemRef
+	At         time.Time
+	leaseOwner string
 }
 type loginWindow struct {
 	Start time.Time
 	Count int
 }
 type fileBrowser struct {
+	newFiles                         shellNewCatalog
 	homeRecent                       homeRecentFiles
 	updateGate                       *updateActivity
 	search                           searchIndex
 	binMedia                         map[string]string // guarded by listingMu
+	binRead                          *explorerBinRead  // guarded by listingMu
 	workspace                        *remoteWorkspace
 	workspaceMFASetup                *workspaceMFASetup
 	workspaceMFALimit                loginWindow
-	diskThumbIndex                   map[string]diskThumbnailEntry
-	diskThumbBytes                   int64
+	diskThumbIndex, diskSheetIndex   diskPreviewIndex
+	diskMetaIndex                    diskPreviewIndex
+	cacheMaintenance                 previewMaintenance
+	previewStats                     previewCacheStats
 	uploadMu                         sync.Mutex
 	diskCacheMu                      sync.Mutex
 	listingMu                        sync.Mutex
@@ -102,6 +107,7 @@ type fileBrowser struct {
 	thumbSlots, loginSlots           chan struct{}
 	references                       map[string]browserReference
 	pageReferences, largeReferences  browserReferenceQueue
+	referenceLeases                  referenceLeases // guarded by mu, independent of the transfer lock
 	sharingError                     string
 	unavailable                      map[string]string
 	listen                           func(string, string) (net.Listener, error)
@@ -457,6 +463,7 @@ func (b *fileBrowser) saveSharing(r *http.Request) error {
 		b.media.images.clear()
 		b.media.info.clear()
 		b.media.hover.clear()
+		b.media.sheets.clear()
 		b.media.hls.clear()
 	}
 	b.mu.Unlock()

@@ -8,6 +8,27 @@ const maxFileTabs=20,maxTabHistory=40;
 // state, never recycle-bin items, file objects, selection or credentials.
 const closedFileTabs=[];
 const directorySelectionMemory=Symbol('directory-selection');
+// A pane can become a top-level tab. Share only in-memory identity with
+// same-origin pane frames, never serialize it in the saved workspace.
+const directoryIdentity=Symbol.for('hamster.explorer.directory-identity');
+function folderTracking(location){
+  if(!windowsShellEnabled()||!location?.path)return {};
+  return {FollowFolder:true,FolderRef:location[directoryIdentity]||''};
+}
+function followFolderRedirect(data,snapshot,options){
+  const {Redirect:folder,Gone:gone}=data;
+  const previous=snapshot?.[directorySelectionMemory];
+  let selectionSnapshot=null;
+  if(!gone&&previous){
+    const prefix=options.from.replace(/[\\/]+$/,'')+separator();
+    const remap=value=>value?.startsWith(prefix)?join(folder,value.slice(prefix.length)):'';
+    selectionSnapshot={[directorySelectionMemory]:{paths:previous.paths.map(remap).filter(Boolean),anchor:remap(previous.anchor),focused:remap(previous.focused)}};
+  }
+  return navigate(folder,{remember:false,mode:options.mode,searchOverride:gone?'':options.search,
+    page:gone?0:options.page,scroll:gone?0:options.scroll,selectionSnapshot,force:true,operation:options.operation,
+    followed:gone?'parent':'move',previousFolder:options.from});
+}
+const pendingSearchFocus=new WeakMap();
 function captureDirectorySelection(location){
  const focused=document.activeElement?.closest('#entries .entry')?.dataset.path||'';
  location[directorySelectionMemory]={paths:[...selection],anchor:selectionAnchor,focused};return location;
@@ -321,7 +342,7 @@ async function switchFileTab(id,{remember=true,travel}={}){
   if(remember)rememberTab();
   closeExplorerPathMenu();closeExplorerPathEditor();
   clearTimeout(searchTimer);navigationAbort?.abort();requestID++;loading=false;
-  for(const dialog of document.querySelectorAll('dialog[open]:not(#fileEditor):not(#fileEditorDiscard):not(#taskResultDialog):not(#generalSettingsDialog)'))dialog.close();
+  for(const dialog of document.querySelectorAll('dialog[open]:not(#propertiesDialog):not(#fileEditor):not(#fileEditorDiscard):not(#taskResultDialog):not(#generalSettingsDialog)'))dialog.close();
   clearViewer();closeNav();selection.clear();selectionMode=false;selectionAnchor='';
   activeFileTab=id;root=next.root;path=next.path;history=[...next.back];future=[...next.forward];view=next.view;offset=next.offset;rows=[];total=0;parent='';
   $('search').value=next.search;$('searchRecursive').checked=next.recursive;sortKey=next.sort;sortOrder=next.order;updateExplorerSearchScope();
@@ -334,7 +355,7 @@ async function switchFileTab(id,{remember=true,travel}={}){
   renderTabs();render();breadcrumb();side();persistTabs();
   const navigationRevision=requestID+1;
   const restored=await navigate(path,{remember:false,page:next.offset,scroll:next.scroll,selectionSnapshot:next,restoreLayout:true});
-  if(!restored&&requestID===navigationRevision&&activeFileTab===id&&$('loginPanel').hidden){
+  if(!restored&&!windowsShellEnabled()&&requestID===navigationRevision&&activeFileTab===id&&$('loginPanel').hidden){
     history=[];future=[];next.back=[];next.forward=[];
     const available=await navigate('',{remember:false,scroll:0});
     if(available)say('上次的目录已不存在或无法访问，已返回可用的根目录。',true);
@@ -449,10 +470,13 @@ function closeExplorerContentShortcut(event){
   const viewer=$('viewer'),editor=$('fileEditor');
   const floating=document.activeElement?.closest('.floating-window');
   const editing=editor.open&&!viewer.open&&(editor.classList.contains('editor-expanded')||editor.contains(document.activeElement));
-  if(!viewer.open&&!editing&&!floating)return;
+  const properties=document.activeElement?.closest('#propertiesDialog');
+  if(!viewer.open&&!editing&&!floating&&!properties)return;
   event.preventDefault();event.stopImmediatePropagation();
-  if(event.repeat||document.querySelector('dialog[open]:not(#viewer):not(#fileEditor)'))return;
-  if(editing){
+  if(event.repeat||document.querySelector('dialog[open]:not(#viewer):not(#fileEditor):not(#propertiesDialog)'))return;
+  if(properties){
+    $('propertiesClose').click();
+  }else if(editing){
     if(fileEdit&&!savingEditor())closeEditorTab(fileEdit);
   }else if(viewer.open){
     viewer.close();

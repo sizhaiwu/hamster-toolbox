@@ -61,6 +61,9 @@ type explorerPreferences struct {
 	SidebarCollapsed bool                    `json:"sidebarCollapsed"`
 	SidebarGroups    map[string]bool         `json:"sidebarGroups,omitempty"`
 	DetailsPane      bool                    `json:"detailsPane,omitempty"`
+	DetailsWidth     int                     `json:"detailsWidth,omitempty"`
+	DetailsHeight    int                     `json:"detailsHeight,omitempty"`
+	PreviewHeight    int                     `json:"previewHeight,omitempty"`
 	HoverPreview     *bool                   `json:"hoverPreview,omitempty"`
 }
 
@@ -97,6 +100,9 @@ type explorerPreferenceChange struct {
 	SidebarCollapsed *bool                   `json:"sidebarCollapsed"`
 	SidebarGroups    map[string]bool         `json:"sidebarGroups"`
 	DetailsPane      *bool                   `json:"detailsPane"`
+	DetailsWidth     *int                    `json:"detailsWidth"`
+	DetailsHeight    *int                    `json:"detailsHeight"`
+	PreviewHeight    *int                    `json:"previewHeight"`
 	HoverPreview     *bool                   `json:"hoverPreview"`
 }
 
@@ -363,6 +369,11 @@ func validateExplorerPreferences(p *explorerPreferences) error {
 	if p.TileSize < 140 || p.TileSize > 420 {
 		return errors.New("图标大小应在 140 到 420 之间")
 	}
+	// Shares of the available width or viewport height, in basis points.
+	// Zero restores automatic sizing without clearing the other dimensions.
+	if p.DetailsWidth < 0 || p.DetailsWidth > 10000 || p.DetailsHeight < 0 || p.DetailsHeight > 5500 || p.PreviewHeight < 0 || p.PreviewHeight > 7000 {
+		return errors.New("预览与详情尺寸无效")
+	}
 	if p.TileGap != nil && (*p.TileGap < 0 || *p.TileGap > 32) {
 		return errors.New("图标间距应在 0 到 32 之间")
 	}
@@ -590,6 +601,15 @@ func (b *fileBrowser) saveExplorerPreferences(r *http.Request) (*explorerPrefere
 	}
 	if change.DetailsPane != nil {
 		p.DetailsPane = *change.DetailsPane
+	}
+	if change.DetailsWidth != nil {
+		p.DetailsWidth = *change.DetailsWidth
+	}
+	if change.DetailsHeight != nil {
+		p.DetailsHeight = *change.DetailsHeight
+	}
+	if change.PreviewHeight != nil {
+		p.PreviewHeight = *change.PreviewHeight
 	}
 	if change.HoverPreview != nil {
 		p.HoverPreview = change.HoverPreview

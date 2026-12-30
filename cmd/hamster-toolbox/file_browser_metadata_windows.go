@@ -2,12 +2,36 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+// Restrict the shortcut to the verified parent itself, or its long/short
+// spelling. A redirected, substituted or remote path keeps full validation.
+func browserParentIDs(dir *os.File, path string) bool {
+	if networkSizePath(path) || !browserListingIDs(dir) {
+		return false
+	}
+	p := filepath.Clean(path)
+	if p == dir.Name() {
+		return true
+	}
+	if networkSizePath(dir.Name()) {
+		return false
+	}
+	src, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return false
+	}
+	buf := make([]uint16, 32768)
+	n, err := windows.GetLongPathName(src, &buf[0], uint32(len(buf)))
+	return err == nil && n > 0 && int(n) < len(buf) && strings.EqualFold(windows.UTF16ToString(buf[:n]), dir.Name())
+}
 
 // Go's Windows ReadDir uses FileIdBothDirectoryInfo on volumes supporting
 // these flags. Only trust IDs enumerated on a verified local NTFS handle.

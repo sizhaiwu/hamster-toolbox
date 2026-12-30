@@ -40,6 +40,7 @@ func (m *nativePlayerManager) setRememberWindows(enabled bool) error {
 func (m *nativePlayerManager) rememberWindow(s *nativePlayback) {
 	s.mu.Lock()
 	size, kind, epoch := nativeWindowMemory{s.view.Width, s.view.Height}, s.view.Kind, s.memoryEpoch
+	display := s.display
 	skip := s.fullscreen || s.maximized || !s.windowDirty
 	s.mu.Unlock()
 	if skip || !validNativeWindowMemory(size) || (kind != "image" && kind != "video") {
@@ -48,20 +49,21 @@ func (m *nativePlayerManager) rememberWindow(s *nativePlayback) {
 	m.configuration.Lock()
 	defer m.configuration.Unlock()
 	m.mu.Lock()
-	if !m.rememberWindows || epoch != m.memoryEpoch || m.windowMemory[kind] == size {
+	key := display.memoryKey(kind)
+	if !m.rememberWindows || epoch != m.memoryEpoch || m.windowMemory[key] == size {
 		m.mu.Unlock()
 		return
 	}
 	program, preset, memory := m.program, m.windowSize, cloneNativeWindowMemory(m.windowMemory)
 	m.mu.Unlock()
-	memory[kind] = size
+	display.storeSize(memory, kind, size)
 	if err := m.saveWindowConfiguration(program, preset, true, memory, false); err != nil {
 		m.mu.Lock()
 		m.lastError = "窗口大小记忆失败：" + err.Error()
 		m.mu.Unlock()
 	} else {
 		s.mu.Lock()
-		if s.view.Width == size.Width && s.view.Height == size.Height {
+		if s.display == display && s.view.Width == size.Width && s.view.Height == size.Height {
 			s.windowDirty = false
 		}
 		s.mu.Unlock()
@@ -103,8 +105,13 @@ func (s *nativePlayback) request(command []any) error {
 // A cascade changes position only. Tiling explicitly changes window sizes.
 // mpv handles display scaling; Wayland window managers may deny positioning.
 func nativeLayoutGeometry(count, index int, tile bool) string {
+	return nativePlacement{count: count, index: index}.geometry(tile)
+}
+func (p nativePlacement) geometry(tile bool) string {
+	count, index := p.count, p.index
 	if !tile {
-		return fmt.Sprintf("+%d+%d", 40+(index%12)*28, 40+(index%12)*28)
+		offset := 8 + (index%12)*7
+		return fmt.Sprintf("+%d%%+%d%%", offset, offset)
 	}
 	cols := int(math.Ceil(math.Sqrt(float64(count))))
 	if cols < 1 {
@@ -113,6 +120,9 @@ func nativeLayoutGeometry(count, index int, tile bool) string {
 	rows := (count + cols - 1) / cols
 	if rows < 1 {
 		rows = 1
+	}
+	if p.portrait {
+		cols, rows = rows, cols
 	}
 	w, h := max(1, 90/cols-2), max(1, 84/rows-2)
 	left, top := 5+(index%cols)*(90/cols), 5+(index/cols)*(84/rows)
@@ -130,6 +140,11 @@ func (m *nativePlayerManager) controlWindows(action string) error {
 		return errors.New("当前没有原生查看窗口")
 	}
 	sort.Slice(sessions, func(i, j int) bool { return sessions[i].view.ID < sessions[j].view.ID })
+	var places []nativePlacement
+	if action == "tile" || action == "cascade" {
+		_, displays := nativeDisplays()
+		places = nativePlacements(sessions, displays)
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
@@ -159,7 +174,7 @@ func (m *nativePlayerManager) controlWindows(action string) error {
 					return
 				}
 				_ = s.request([]any{"set_property", "window-maximized", false})
-				command = []any{"set_property", "geometry", nativeLayoutGeometry(len(sessions), index, action == "tile")}
+				command = []any{"set_property", "geometry", places[index].geometry(action == "tile")}
 			case "pause-all":
 				command = []any{"set_property", "pause", true}
 			case "mute-all":

@@ -4,12 +4,28 @@
 
 /* Windows desktop only. The native caption buttons sit above the web page. */
 .desktop-caption{display:none}
+/* Leave the native title bar and sticky commands out of the scroll target.
+   Inner panels (logs, preview, editor, sidebar) own their scrollbars. */
+html.workspace-scroll{scrollbar-width:none}
+html.workspace-scroll::-webkit-scrollbar{display:none}
+#workspaceScroll{
+  position:fixed;right:0;bottom:0;top:var(--workspace-header,0px);
+  width:10px;z-index:7;overflow:hidden auto;overscroll-behavior:contain;
+  overflow-anchor:none;outline:none
+}
+html[data-desktop-caption=bar] #workspaceScroll{top:calc(var(--caption-height) + var(--workspace-header,0px))}
+#workspaceScroll>div{width:1px}
+body:is(.terminal-view-open,.nav-open)>#workspaceScroll{visibility:hidden}
 html[data-desktop-caption] .desktop-find{top:calc(var(--caption-height) + 6px)}
 html[data-desktop-caption=tabs] #app :is(.tabs-row,#sidebar>.brand){
   height:max(36px,calc(var(--caption-height) / var(--explorer-zoom,1)));
 }
 html[data-desktop-caption=tabs] #app .tabs-row{
-  padding-right:calc(var(--caption-buttons) / var(--explorer-zoom,1) + 36px);
+  padding-right:calc(var(--caption-tab-inset) / var(--explorer-zoom,1));
+}
+/* Keep a draggable gap before file operations when tabs fill the strip. */
+html[data-desktop-caption=tabs] body:not(.explorer-split) .tabs-row :is(#paneToggle,#newTab:has(+ #paneToggle[hidden])){
+  margin-inline-end:36px
 }
 /* Intrinsic sizing must include each tab's minimum width. Otherwise short
    titles can shrink the slot enough that showing the arrows makes them fit. */
@@ -32,7 +48,7 @@ html[data-desktop-caption=bar] .desktop-caption{
   app-region:drag;user-select:none
 }
 html[data-desktop-caption] :is(.tabs-row,header,.brand) :is(button,a,input,select,textarea,summary,[role=button],#fileTabs,.browser-tab,.header-actions),
-html[data-desktop-caption] body:is(:has(dialog[open]:not(#fileEditor:not(.editor-expanded))),.nav-open,.explorer-resource-dragging,.explorer-marquee-active) :is(.desktop-caption,.tabs-row,header,.brand){
+html[data-desktop-caption] body:is(:has(dialog[open]:not(#propertiesDialog):not(#fileEditor:not(.editor-expanded))),.nav-open,.explorer-resource-dragging,.explorer-marquee-active) :is(.desktop-caption,.tabs-row,header,.brand){
   app-region:no-drag!important
 }
 /* #fileTabs already reserves its visible rectangle. Electron also subtracts
@@ -108,7 +124,7 @@ html[data-desktop-caption] #viewer:modal::backdrop{background:#11161e}
   }
   /* An invisible native drag region swallows the first pointer movement.
      Keep the caption strip draggable, but let the overlay wake up first. */
-  html[data-desktop-caption] #viewer:is([data-kind=image],[data-kind=video]):modal .viewer-header:not(.desktop-pointer-inside){
+  html[data-desktop-caption]:not(.viewer-bars-pinned) #viewer:is([data-kind=image],[data-kind=video]):modal .viewer-header:not(.desktop-pointer-inside){
     app-region:no-drag!important
   }
 }

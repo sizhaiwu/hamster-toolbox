@@ -195,6 +195,12 @@ func BrowserMergeChecked(ctx context.Context, source, target string, move bool, 
 	return browserMerge(ctx, source, target, move, "overwrite", expected, nil, progress)
 }
 
+// BrowserAlternateName finds a free sibling for an incoming duplicate. The
+// caller must still publish without replacement in case another writer races.
+func BrowserAlternateName(ctx context.Context, dst string, dir bool, reserved func(string) bool) (string, error) {
+	return mergeAlternateName(ctx, dst, dir, "", reserved)
+}
+
 // For a renamed child, reserve the original names of every incoming sibling.
 // Otherwise keeping "a.txt" could consume the destination of "a (2).txt".
 func mergeAlternateName(ctx context.Context, dst string, dir bool, siblings string, reserved func(string) bool) (string, error) {

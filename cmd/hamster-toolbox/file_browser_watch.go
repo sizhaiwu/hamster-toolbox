@@ -60,6 +60,13 @@ func (b *fileBrowser) watchDirectory(w http.ResponseWriter, r *http.Request, loc
 		}
 	}
 	result := waitForDirectoryChange(r, p, req.Stamp, folders...)
+	// Windows may leave a watch attached to the moved directory until the
+	// bounded wait expires. Avoid the unavailable-provider backoff in that case.
+	if !result.Changed && r.Context().Err() == nil && explorerLocationsAllowed(r, local) && !networkSizePath(p) {
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			result = directoryWatchResponse{Changed: true}
+		}
+	}
 	if result.Dirty != 0 {
 		b.listingMu.Lock()
 		b.listingEpoch++

@@ -257,13 +257,14 @@ window.explorerSearch=(()=>{
     await admin('tag',{Paths:target,Tags});
     if(tagPaths===target)dlg.close();
     const paths=new Set(target);
+    // Virtual rows that are not mounted yet must see the same saved tags.
+    for(const item of rows)if(paths.has(item.Path))item.Tags=Tags;
+    if(detailsItem&&paths.has(detailsItem.Path))updateExplorerDetailFields(detailsItem);
     for(const {card,open} of selectionCards){
      const item=card.explorerEntry;
      if(!paths.has(item.Path))continue;
-     item.Tags=Tags;
      const title=open.querySelector('.entry-title');
      if(title)badge(title,item);
-     if(detailsItem===item)updateExplorerDetailFields(item);
     }
     if(value('tag'))run();
    }catch(e){if(tagPaths===target)dlg.querySelector('.find-error').textContent=e.message}

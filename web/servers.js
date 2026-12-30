@@ -1,7 +1,7 @@
 (()=>{
  'use strict';
  const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),token=params.get('session')||'';
- const sessions=new Map(),compactID=params.get('terminal')||'';if(compactID){document.body.classList.add('terminal-compact','files-hidden');$('toggleFiles').setAttribute('aria-pressed','false');$('pinTerminalWindow').hidden=!window.hamsterDesktop?.pinTerminalWindow}let profiles=[],localConnecting=false,commands=[],activeID='',profileMode='edit',profileBusy=false,profilePin='',decision=null,editor=null,edited=null,editorBusy=false,editorDirty=false,fileEpoch=0,filePage=0,fileRows=[],fileSession='',upload=null,ctrl=false,resizeTimer;
+ const sessions=new Map(),compactID=params.get('terminal')||'';if(compactID){document.body.classList.add('terminal-compact','files-hidden');$('toggleFiles').setAttribute('aria-pressed','false');$('pinTerminalWindow').hidden=!window.hamsterDesktop?.pinTerminalWindow}let profiles=[],localConnecting=false,commands=[],activeID='',profileMode='edit',profileBusy=false,profilePin='',decision=null,editor=null,edited=null,editorBusy=false,editorDirty=false,upload=null,fitFrame=0;
  let sftpTarget=compactID?'':params.get('sftp')||'';
  const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el};
  const interpolate=(message,values={})=>message.replace(/\{([a-z]+)\}/g,(token,key)=>Object.hasOwn(values,key)?(typeof values[key]==='function'?values[key]('zh-CN'):values[key]):token);
@@ -29,7 +29,7 @@
  const iconIDs={openLocalTerminal:'terminal',toggleServers:'menu',transferServers:'forward',commandLibrary:'terminal',serverHelp:'help',reconnect:'refresh',openTerminalWindow:'window',pinTerminalWindow:'pin',splitTerminal:'split',broadcastTerminal:'broadcast',forwardTerminal:'forward',autoLogTerminal:'file',newRemoteFolder:'folder',newRemoteFile:'file',terminalMore:'more',clearTerminal:'clear',toggleFiles:'folder',disconnect:'close',checkFingerprint:'shield',editorTheme:'eye',sshAuthSubmit:'shield',back:'back'};
  function decorateButton(b,label=b.textContent.trim()){if(b.querySelector('svg')||b.closest('.terminal-context-menu,.mobile-keys')||b.classList.contains('session-tab'))return;const key=iconIDs[b.id]||(b.dataset.reveal?'eye':/关闭|取消|断开/.test(label)?'close':/添加|新建/.test(label)?'add':/保存/.test(label)?'save':/导出|下载/.test(label)?'download':/导入|上传/.test(label)?'upload':/编辑|重命名/.test(label)?'edit':/删除|停止/.test(label)?'delete':/刷新|重新读取/.test(label)?'refresh':/粘贴/.test(label)?'paste':/复制/.test(label)?'copy':/连接|插入/.test(label)?'connect':/确认|提交/.test(label)?'shield':null);if(!key)return;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','action-icon');path.setAttribute('d',buttonIcons[key]);svg.append(path);if(b.id==='toggleServers'||b.dataset.reveal){if(b.id==='toggleServers')copyAttribute(b,'aria-label','展开或收起服务器列表');b.textContent=''}if(b.id==='back')b.textContent=label.replace(/^‹\s*/, '');b.prepend(svg)}
  const observedButtons=new WeakSet(),iconObserver=new MutationObserver(records=>{const pending=new Set();for(const r of records){if(r.target.nodeType===1){const b=r.target.closest('button');if(b)pending.add(b)}for(const el of r.addedNodes)if(el.nodeType===1){if(el.matches('button'))pending.add(el);el.querySelectorAll('button').forEach(b=>pending.add(b))}}pending.forEach(watchButton)});
- function watchButton(b){decorateButton(b);if(!observedButtons.has(b)){observedButtons.add(b);iconObserver.observe(b,{childList:true})}}
+ function watchButton(b){decorateButton(b);if(b.closest('.session-actions')&&!b.dataset.uiTitle&&b.id!=='reconnect')b.title=b.textContent.trim();if(!observedButtons.has(b)){observedButtons.add(b);iconObserver.observe(b,{childList:true})}}
  document.querySelectorAll('button,#back').forEach(watchButton);
  for(const id of ['serverList','remoteFiles','commandsList','sshForwardList'])iconObserver.observe($(id),{childList:true,subtree:true});
  let noticeTimer;function note(text,error=false,values){clearTimeout(noticeTimer);const message=copy($('message'),text,values);message.hidden=!text;message.classList.toggle('error',error);message.setAttribute('role',error?'alert':'status');message.setAttribute('aria-atomic','true');try{if(text)message.showPopover?.();else message.hidePopover?.()}catch{}if(text)noticeTimer=setTimeout(()=>{try{message.hidePopover?.()}catch{}message.hidden=true},error?6000:3000)}
@@ -115,11 +115,29 @@
   for(const p of rows){const card=node('article',undefined,'server-card');card.append(node('strong',p.Name),node('small',p.User+'@'+p.Host+':'+p.Port));if(p.Group)card.append(node('small',p.Group));const actions=node('div',undefined,'server-actions');actions.append(button('连接',()=>openConnection(p),'新建一个终端标签页'),button('编辑',()=>showProfile(p)),button('删除',async()=>{if(!await ask({title:'删除服务器配置',text:'删除“{name}”？已连接的终端可继续使用，远程服务器上的文件不会因此删除。',values:{name:p.Name},accept:'删除配置'}))return;await request('delete',{ID:p.ID});await load();note('服务器配置已删除')}));card.append(actions);$('serverList').append(card)}
   if(!rows.length)$('serverList').append(copy(node('p',undefined,'server-empty'),profiles.length?'没有匹配的服务器':'还没有服务器，点击上方添加。'));
  }
- async function load(restore=false){const data=await request('list');profiles=data.Profiles||[];const shellOptions=Array.isArray(data.LocalShells)?data.LocalShells:[];const selectedShell=$('localShell').value;$('localShell').replaceChildren(...shellOptions.map(s=>copy(new Option(s.Name,s.ID),s.Name)));try{$('localShell').value=selectedShell||localStorage.getItem('hamster.servers.localShell.v1')||shellOptions[0]?.ID||''}catch{}if(!$('localShell').value&&shellOptions.length)$('localShell').value=shellOptions[0].ID;$('localTerminalCard').hidden=!shellOptions.length;commands=data.Commands||[];renderProfiles();if(restore){let wanted=compactID;try{wanted=wanted||sessionStorage.getItem('hamster.servers.active.v1')||''}catch{};for(const info of data.Sessions||[]){if(compactID&&info.ID!==compactID)continue;await attachSession(info)}if(sessions.has(wanted))activate(wanted);if(compactID&&!sessions.size)note('该终端已结束或不属于当前管理员会话。可返回工具箱重新进入终端。',true)}}
- async function attachSession(info){if(sessions.has(info.ID))return sessions.get(info.ID);const data=await request('attach',{ID:info.ID});return mountSession(data,{ID:info.Profile,Name:info.Name})}
+ async function load(restore=false){const data=await request('list');profiles=data.Profiles||[];const shellOptions=Array.isArray(data.LocalShells)?data.LocalShells:[];const selectedShell=$('localShell').value;$('localShell').replaceChildren(...shellOptions.map(s=>copy(new Option(s.Name,s.ID),s.Name)));try{$('localShell').value=selectedShell||localStorage.getItem('hamster.servers.localShell.v1')||shellOptions[0]?.ID||''}catch{}if(!$('localShell').value&&shellOptions.length)$('localShell').value=shellOptions[0].ID;$('localTerminalCard').hidden=!shellOptions.length;syncQuickLocal();commands=data.Commands||[];renderProfiles();if(restore){let wanted=compactID;try{wanted=wanted||sessionStorage.getItem('hamster.servers.active.v1')||''}catch{};
+   // Restoring background tabs must not steal focus or start SFTP reads.
+   const pending=(data.Sessions||[]).filter(info=>!compactID||info.ID===compactID);
+   const first=pending.find(info=>info.ID===wanted)||pending.at(-1);
+   if(first){
+    for(const info of pending){
+     try{await attachSession(info,info===first)}
+     catch(e){noteError(e)}
+    }
+    if(!current()&&sessions.size)activate([...sessions.keys()].at(-1));
+    else renderTabs();
+   }
+   if(compactID&&!sessions.size)note('该终端已结束或不属于当前管理员会话。可返回工具箱重新进入终端。',true)}}
+ async function attachSession(info,select){if(sessions.has(info.ID))return sessions.get(info.ID);const data=await request('attach',{ID:info.ID});return mountSession(data,{ID:info.Profile,Name:info.Name},select)}
 
- async function openLocalTerminal(shell=$('localShell').value){if(localConnecting)return;localConnecting=true;$('openLocalTerminal').disabled=true;closeMobileSidebar();try{note('正在打开本机终端…');const data=await request('local-connect',{Shell:shell,Cols:100,Rows:30});const session=await mountSession(data,{ID:'',Name:data.Name});try{localStorage.setItem('hamster.servers.localShell.v1',data.Shell)}catch{}note('已打开 {name}',false,{name:()=>sessionLabel(session)})}finally{localConnecting=false;$('openLocalTerminal').disabled=false}}
- $('openLocalTerminal').onclick=run(()=>openLocalTerminal());
+ async function openLocalTerminal(shell=$('localShell').value){if(localConnecting)return;localConnecting=true;$('openLocalTerminal').disabled=$('quickLocal').disabled=true;closeMobileSidebar();try{note('正在打开本机终端…');const data=await request('local-connect',{Shell:shell,Cols:100,Rows:30});const session=await mountSession(data,{ID:'',Name:data.Name});try{localStorage.setItem('hamster.servers.localShell.v1',data.Shell)}catch{}note('已打开 {name}',false,{name:()=>sessionLabel(session)})}finally{localConnecting=false;$('openLocalTerminal').disabled=$('quickLocal').disabled=false}}
+ function syncQuickLocal(){
+  $('quickLocal').hidden=!!compactID||!sessions.size||$('localTerminalCard').hidden;
+  const label=()=>[$('openLocalTerminal').textContent,$('localShell').selectedOptions[0]?.textContent].join(' · ');
+  for(const attr of ['title','aria-label'])copyAttribute($('quickLocal'),attr,'{name}',{name:label});
+ }
+ $('localShell').addEventListener('change',syncQuickLocal);
+ $('openLocalTerminal').onclick=$('quickLocal').onclick=run(()=>openLocalTerminal());
  function authFields(){const key=$('profileAuth').value==='key';$('passwordField').hidden=key||$('profileAuth').value==='interactive';$('keyFields').hidden=!key}
  $('profileAuth').onchange=authFields;
  function showProfile(p={},mode='edit'){
@@ -167,25 +185,168 @@
  function syncViewport(){if(window.visualViewport&&matchMedia('(max-width:760px)').matches)document.body.style.setProperty('--server-viewport',window.visualViewport.height+'px')}
  syncViewport();window.visualViewport?.addEventListener('resize',syncViewport);
  let fontSize=matchMedia('(max-width:760px)').matches?16:14;try{const v=Number(localStorage.getItem('hamster.servers.font.v1'));if([12,14,16,18,20,24,28].includes(v))fontSize=v}catch{}$('terminalFont').value=String(fontSize);
- function scheduleFit(){clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{for(const s of (splitMode?[...sessions.values()]:[current()])){if(!s||s.ended||s.panel.hidden)continue;try{s.fit.fit()}catch{}}},100)}
- new ResizeObserver(scheduleFit).observe($('terminalPanels'));window.visualViewport?.addEventListener('resize',scheduleFit);window.addEventListener('resize',scheduleFit);window.addEventListener('focus',scheduleFit);
+ const panels=$('terminalPanels'),splitHandle=$('splitResize'),fileHandle=$('fileResize');
+ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+ function savedWidth(key,fallback){
+  try{return Number(localStorage.getItem('hamster.servers.'+key))||fallback}catch{return fallback}
+ }
+ let splitPercent=clamp(savedWidth('split',50),20,80),fileWidth=savedWidth('files',0);
+ function layoutPanels(){
+  const width=panels.clientWidth,minWidth=Math.max(240,Math.ceil(20*fontSize*.62)+32);
+  const stacked=width<Math.max(560,2*minWidth+8);
+  panels.style.setProperty('--pane-min',Math.max(280,minWidth)+'px');
+  const pair=splitMode&&sessions.size===2;
+  panels.classList.toggle('split-pair',pair);
+  panels.classList.toggle('stacked',stacked);
+  splitHandle.hidden=!pair;
+  const span=stacked?panels.clientHeight:width;
+  const min=Math.min(50,Math.max(20,Math.ceil((stacked?Math.max(150,6*fontSize+38):minWidth)*100/(span||1))));
+  const percent=clamp(splitPercent,min,100-min);
+  panels.style.setProperty('--split',percent+'%');
+  splitHandle.setAttribute('aria-orientation',stacked?'horizontal':'vertical');
+  setRange(splitHandle,percent,min,100-min);
+  const max=Math.max(260,Math.floor($('connectionLayout').clientWidth*.52));
+  const side=clamp(fileWidth||(max<460?300:350),260,max);
+  $('connectionLayout').style.setProperty('--files-width',side+'px');
+  setRange(fileHandle,side,260,max);
+ }
+ function setRange(handle,value,min,max){
+  handle.setAttribute('aria-valuenow',value);
+  handle.setAttribute('aria-valuemin',min);
+  handle.setAttribute('aria-valuemax',max);
+ }
+ function enableDivider(handle,split){
+  let drag=null;
+  const vertical=()=>handle.getAttribute('aria-orientation')==='vertical';
+  const position=e=>vertical()?e.clientX:e.clientY;
+  function change(value,save=false){
+   if(value)value=clamp(Math.round(value),+handle.getAttribute('aria-valuemin'),+handle.getAttribute('aria-valuemax'));
+   if(split)splitPercent=value;else fileWidth=value;
+   if(save)try{localStorage.setItem('hamster.servers.'+(split?'split':'files'),String(value))}catch{}
+   scheduleFit();
+  }
+  handle.onpointerdown=e=>{
+   if(e.button!==0||drag)return;
+   e.preventDefault();handle.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,origin:position(e),start:+handle.getAttribute('aria-valuenow'),step:split?100/Math.max(1,vertical()?panels.clientWidth:panels.clientHeight):-1};
+   handle.classList.add('dragging');
+  };
+  handle.onpointermove=e=>{if(drag?.id===e.pointerId)change(drag.start+(position(e)-drag.origin)*drag.step)};
+  handle.onlostpointercapture=e=>{
+   if(drag?.id!==e.pointerId)return;
+   handle.classList.remove('dragging');drag=null;change(split?splitPercent:fileWidth,true);
+  };
+  handle.ondblclick=()=>change(split?50:0,true);
+  handle.onkeydown=e=>{
+   if(e.key==='Home'){e.preventDefault();handle.ondblclick();return}
+   const delta=vertical()?{ArrowLeft:-1,ArrowRight:1}[e.key]:{ArrowUp:-1,ArrowDown:1}[e.key];
+   if(!delta)return;
+   e.preventDefault();change(+handle.getAttribute('aria-valuenow')+delta*(split?5:-20),true);
+  };
+ }
+ enableDivider(splitHandle,true);enableDivider(fileHandle,false);
+ // The socket rejects dimensions outside the PTY limits. Coalesce drag events
+ // per visible session and let only the focused window control the shared PTY.
+ function syncSize(s,size){
+  if(!size.cols||!size.rows)return;
+  const Cols=clamp(size.cols,20,500),Rows=clamp(size.rows,5,200),key=Cols+'x'+Rows;
+  clearTimeout(s.resizeTimer);
+  if(s.sentSize===key)return;
+  s.resizeTimer=setTimeout(async()=>{
+   if(s.ended||s.offline||s.closing||s.panel.hidden||!document.hasFocus()||!panels.clientWidth)return;
+   if(s.ws&&s.ws.readyState!==WebSocket.OPEN)return;
+   s.sentSize=key;
+   try{await sendMessage(s,{Action:'resize',Cols,Rows})}catch{s.sentSize=''}
+  },100);
+ }
+ function scheduleFit(){
+  if(fitFrame)return;
+  fitFrame=requestAnimationFrame(()=>{
+   fitFrame=0;layoutPanels();
+   if(!panels.clientWidth||!panels.clientHeight)return;
+   for(const s of sessions.values()){
+    if(s.ended||s.closing||s.panel.hidden)continue;
+    s.fit.fit();syncSize(s,s.term);
+    if(splitMode&&s.heading){
+     const size=s.term.cols+' × '+s.term.rows;
+     if(s.heading.lastChild.textContent!==size)s.heading.lastChild.textContent=size;
+    }
+   }
+  });
+ }
+ new ResizeObserver(scheduleFit).observe(panels);
+ window.visualViewport?.addEventListener('resize',scheduleFit);
+ window.addEventListener('resize',scheduleFit);
+ window.addEventListener('focus',()=>{for(const s of sessions.values())s.sentSize='';scheduleFit()});
  function syncBroadcast(){
   if(broadcastIDs.size<2)broadcastIDs.clear();
   const count=broadcastIDs.size;
+  $('broadcastTerminal').dataset.count=String(count);
   copy($('broadcastTerminal'),count?'广播中（{count}）':'广播',{count});
-  $('broadcastTerminal').setAttribute('aria-pressed',String(count>0));
+  $('broadcastTerminal').setAttribute('aria-pressed',String(count>0));syncSessionStyles();
  }
- function renderTabs(){for(const id of broadcastIDs){const s=sessions.get(id);if(!s||s.ended||s.closing)broadcastIDs.delete(id)}syncBroadcast();
-
-  $('sessionTabs').replaceChildren();for(const s of sessions.values()){const tab=node('div',undefined,'session-tab'+(s.id===activeID?' active':'')+(s.ended?' ended':''));tab.setAttribute('role','presentation');const choose=copy(node('button'),...sessionCopy(s));choose.type='button';choose.onclick=()=>activate(s.id);copyAttribute(choose,'title',s.ended?'{name} · 已断开':'{name}',{name:()=>sessionLabel(s)});choose.setAttribute('role','tab');choose.setAttribute('aria-selected',String(s.id===activeID));const close=button('×',()=>closeSession(s),'关闭此连接');close.className='tab-close';copyAttribute(close,'aria-label','关闭 {name}',{name:()=>sessionLabel(s)});tab.append(choose,close);$('sessionTabs').append(tab)}
+ function syncSessionStyles(){
+  for(const s of sessions.values()){
+   for(const el of [s.tab,s.panel]){
+    if(!el)continue;
+    el.classList.toggle('active',s.id===activeID);
+    el.classList.toggle('ended',s.ended);
+    el.classList.toggle('offline',s.offline&&!s.ended);
+    el.classList.toggle('broadcasting',broadcastIDs.has(s.id));
+   }
+   s.choose?.setAttribute('aria-selected',String(s.id===activeID));
+  }
+ }
+ function renderTabs(){
+  for(const id of broadcastIDs){const s=sessions.get(id);if(!s||s.ended||s.closing)broadcastIDs.delete(id)}
+  syncBroadcast();syncQuickLocal();
+  const tabs=$('sessionTabs');let index=0;
+  for(const s of sessions.values()){
+   if(!s.tab){
+    s.tab=node('div',undefined,'session-tab');
+    s.tab.setAttribute('role','presentation');
+    s.choose=copy(node('button'),...sessionCopy(s));
+    s.choose.type='button';s.choose.onclick=()=>activate(s.id);
+    s.choose.setAttribute('role','tab');
+    const close=button('×',()=>closeSession(s),'关闭此连接');
+    close.className='tab-close';
+    copyAttribute(close,'aria-label','关闭 {name}',{name:()=>sessionLabel(s)});
+    s.tab.append(s.choose,close);tabs.append(s.tab);
+    const heading=node('div',undefined,'pane-heading');
+    heading.append(copy(node('span'),...sessionCopy(s)),node('small'));
+    heading.onmousedown=e=>e.preventDefault();
+    heading.onclick=()=>s.term.focus();
+    s.panel.prepend(heading);
+    s.heading=heading;
+   }
+   const number=sessions.size>1?String(++index):'';
+   s.tab.dataset.index=number;s.heading.dataset.index=number;
+   copyAttribute(s.choose,'title',s.ended?'{name} · 已断开':'{name}',{name:()=>sessionLabel(s)});
+  }
+  syncSessionStyles();
   const count=[...sessions.values()].filter(s=>!s.ended).length;
   copy($('sessionCount'),'{count} 个连接',{count});$('welcome').hidden=sessions.size>0;$('connected').hidden=sessions.size===0;
+  $('splitTerminal').disabled=sessions.size<2;
+  if(splitMode&&sessions.size<2)setSplit(false);
+  current()?.tab?.scrollIntoView?.({block:'nearest',inline:'nearest'});
  }
+ $('sessionTabs').addEventListener('wheel',e=>{
+  const el=e.currentTarget;
+  if(e.ctrlKey||e.deltaX||el.scrollWidth<=el.clientWidth)return;
+  e.preventDefault();el.scrollLeft+=e.deltaY;
+ },{passive:false});
  function syncReconnect(s){
   copy($('reconnect'),s.ended?'新建连接':'恢复显示');
   copyAttribute($('reconnect'),'title',s.ended?'新建一个连接，不重复执行上次的命令':'重新连接当前终端的显示');
  }
- function activate(id){const s=sessions.get(id);if(!s)return;closeTerminalMenu();activeID=id;if(compactID)copy(document.querySelector('title'),'{name} · 仓鼠终端',{name:()=>sessionLabel(s)});try{sessionStorage.setItem('hamster.servers.active.v1',id)}catch{};for(const other of sessions.values())other.panel.hidden=other!==s&&!splitMode;document.body.classList.toggle('local-terminal-active',s.local);if(s.local)document.body.classList.remove('mobile-files-open');$('toggleFiles').hidden=s.local;$('forwardTerminal').hidden=s.local;$('autoLogTerminal').setAttribute('aria-pressed',String(!!s.autoLogging));copy($('sessionName'),...sessionCopy(s));copy($('sessionStatus'),s.ended?'已断开':s.offline?'后台保持 · 显示中断':'已连接');$('disconnect').disabled=s.ended;syncReconnect(s);renderTabs();scheduleFit();s.term.focus();fileRows=[];filePage=0;fileSession=s.id;$('remoteFiles').replaceChildren();if(!s.ended&&!s.local)refreshFiles(s,s.directory||'');else copy($('fileMessage'),'连接已结束，重新连接后可查看文件')}
+ function activate(id){
+  const s=sessions.get(id);if(!s||s.closing)return;
+  const previous=current();
+  if(previous?.files&&previous!==s&&filesVisible())previous.files.scroll=$('remoteFiles').scrollTop;
+  closeTerminalMenu();activeID=id;if(compactID)copy(document.querySelector('title'),'{name} · 仓鼠终端',{name:()=>sessionLabel(s)});try{sessionStorage.setItem('hamster.servers.active.v1',id)}catch{};for(const other of sessions.values())other.panel.hidden=other!==s&&!splitMode;document.body.classList.toggle('local-terminal-active',s.local);if(s.local)document.body.classList.remove('mobile-files-open');$('toggleFiles').hidden=s.local;$('forwardTerminal').hidden=s.local;$('autoLogTerminal').setAttribute('aria-pressed',String(!!s.autoLogging));copy($('sessionName'),...sessionCopy(s));copy($('sessionStatus'),s.ended?'已断开':s.offline?'后台保持 · 显示中断':'已连接');$('disconnect').disabled=s.ended;syncReconnect(s);renderTabs();scheduleFit();s.term.focus();
+  document.querySelector('[data-key=ctrl]').setAttribute('aria-pressed',String(s.ctrl));
+  showFiles(s,previous!==s);
+ }
  async function connectServer(p,credentials={}){
   const values={name:p.Name};
   note('正在连接 {name}…',false,values);
@@ -194,33 +355,70 @@
    sftpTarget='';
    document.body.classList.remove('files-hidden');
    document.body.classList.toggle('mobile-files-open',mobileSidebar.matches);
-   $('toggleFiles').setAttribute('aria-pressed','true');
+   showFiles(session);
    scheduleFit();
    requestAnimationFrame(()=>{if(current()===session)$('remoteFiles').focus()});
   }
   note('已连接 {name}',false,values);
   return session;
  }
- async function mountSession(data,p){
+ async function mountSession(data,p,select=true){
   const panel=node('div',undefined,'terminal-panel');$('terminalPanels').append(panel);let term,fit;
   try{term=new window.hamsterTerminal.Terminal({cols:data.Cols||100,rows:data.Rows||30,fontSize,fontFamily:'Consolas,"SFMono-Regular","Microsoft YaHei",monospace',cursorBlink:true,scrollback:5000,convertEol:false,allowProposedApi:false,theme:{background:'#101820',foreground:'#dce6ef',cursor:'#80d5b5',selectionBackground:'#4c7896aa'}});fit=new window.hamsterTerminal.FitAddon();term.loadAddon(fit);term.open(panel)}catch(e){panel.remove();await request('disconnect',{ID:data.ID}).catch(()=>{});throw e}
   const s={id:data.ID,profile:p.ID,name:p.Name,directory:data.Directory||'',term,fit,panel,abort:new AbortController(),ended:false,pending:'',binary:[],sending:false,timer:null,resizeTimer:null,closing:false,ctrl:false,offline:false,retryCount:0,autoLogging:!!data.Logging,local:!!data.Local,shell:data.Shell||''};sessions.set(s.id,s);panel.addEventListener('pointerdown',()=>{if(current()!==s)activate(s.id)});
   if(window.hamsterTerminal.SearchAddon){s.search=new window.hamsterTerminal.SearchAddon();term.loadAddon(s.search)}
   panel.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();showTerminalMenu(s,event.clientX,event.clientY)},true);
   term.onData(data=>{if(current()!==s)activate(s.id);if(s.ctrl&&data.length===1){const n=data.toUpperCase().charCodeAt(0);if(n>=64&&n<=95)data=String.fromCharCode(n-64);s.ctrl=false;if(current()===s)document.querySelector('[data-key=ctrl]').setAttribute('aria-pressed','false')}if(data.includes('\n')||data.includes('\r')&&data.length>2){queuePaste(s,data);return}sendInput(s,data)});
-  term.onBinary(data=>{s.binary.push(btoa(data));flushInput(s)});term.onResize(size=>{clearTimeout(s.resizeTimer);s.resizeTimer=setTimeout(()=>{if(!s.ended&&!s.offline&&current()===s&&document.hasFocus())sendMessage(s,{Action:'resize',Cols:size.cols,Rows:size.rows}).catch(e=>ended(s,e.message))},150)});
+  term.onBinary(data=>{if(s.ended||s.offline||s.closing)return;s.binary.push(btoa(data));flushInput(s)});term.onResize(size=>syncSize(s,size));
   term.attachCustomKeyEventHandler(e=>{if(e.type!=='keydown'||e.isComposing)return true;if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='c'){copyTerminalText(term.getSelection());return false}if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){showTerminalSearch(s);return false}if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){pasteFromClipboard(s);return false}return true});
-  activate(s.id);if(data.StreamURL)socket(s,data.StreamURL);else stream(s);return s;
+  if(select)activate(s.id);else{panel.hidden=!splitMode;if(splitMode)renderTabs()}
+  if(data.StreamURL)socket(s,data.StreamURL);else stream(s);return s;
  }
- function ended(s,message){if(s.ended||s.closing)return;s.ended=true;clearTimeout(s.timer);clearTimeout(s.resizeTimer);s.pending='';s.term.writeln('\r\n\x1b[33m['+terminalError(message)+']\x1b[0m');if(current()===s){copy($('sessionStatus'),'已断开');syncReconnect(s);$('disconnect').disabled=true;copy($('fileMessage'),'连接已结束')}renderTabs()}
+ function ended(s,message){if(s.ended||s.closing)return;s.ended=true;clearTimeout(s.retryTimer);s.files?.controller?.abort();if(current()===s)syncFileActions();clearTimeout(s.timer);clearTimeout(s.resizeTimer);s.pending='';s.term.writeln('\r\n\x1b[33m['+terminalError(message)+']\x1b[0m');if(current()===s){copy($('sessionStatus'),'已断开');syncReconnect(s);$('disconnect').disabled=true;copy($('fileMessage'),'连接已结束')}renderTabs()}
  function socket(s,address){
   const url=new URL(address,location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';const ws=new WebSocket(url.href);s.ws=ws;ws.binaryType='arraybuffer';
   s.abort.signal.addEventListener('abort',()=>ws.close(),{once:true});
   ws.onmessage=event=>{if(s.closing||s.ws!==ws)return;if(event.data instanceof ArrayBuffer){s.term.write(new Uint8Array(event.data),()=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({Action:'ack'}))})}else{try{const value=JSON.parse(event.data);if(value.Exit)ended(s,value.Exit);if(value.HistoryTruncated)note('已恢复最近的终端输出，较早的内容超出后台缓冲区。')}catch{ended(s,'终端消息无效');ws.close()}}};
-  ws.onerror=()=>{};ws.onclose=()=>{if(s.ws===ws&&!s.detaching)detached(s)};ws.onopen=()=>{s.offline=false;s.retryCount=0;if(current()===s)copy($('sessionStatus'),'已连接');scheduleFit();setTimeout(()=>{if(!s.ended&&current()===s&&document.hasFocus())sendMessage(s,{Action:'resize',Cols:s.term.cols||100,Rows:s.term.rows||30}).catch(()=>{})},150)};
+  ws.onerror=()=>{};ws.onclose=()=>{if(s.ws===ws&&!s.detaching){if(s.offline){if(!s.abort.signal.aborted)retryDisplay(s)}else detached(s)}};ws.onopen=()=>{
+   if(s.ws!==ws||s.closing||s.ended)return;
+   s.offline=false;s.retryCount=0;s.sentSize='';
+   if(current()===s)copy($('sessionStatus'),'已连接');
+   syncSessionStyles();scheduleFit();
+  };
  }
- function detached(s,message){if(s.closing||s.ended||s.offline)return;s.offline=true;clearTimeout(s.timer);s.pending='';s.binary=[];if(current()===s)copy($('sessionStatus'),'后台保持 · 正在恢复显示');if(s.retryCount<3){s.retryCount++;s.retryTimer=setTimeout(()=>restoreView(s).catch(e=>{if(current()===s)note('终端显示暂时中断，后台会话保留。点击“恢复显示”重试：{error}',true,errorValues(e.message))}),1500*s.retryCount)}if(message)note('{error}。未继续发送输入，后台会话仍保留。',true,errorValues(message))}
- async function restoreView(s){if(s.closing)return;clearTimeout(s.retryTimer);let data;try{data=await request('attach',{ID:s.id})}catch(e){if(e.status===400){ended(s,'会话已结束');return}throw e};s.detaching=true;s.abort.abort();s.abort=new AbortController();s.ended=false;s.offline=false;s.detaching=false;s.term.reset?.();socket(s,data.StreamURL);if(current()===s)copy($('sessionStatus'),'正在恢复显示')}
+ function retryDisplay(s){
+  if(s.ended||s.closing||!s.offline)return;
+  if(s.retryCount>=3){
+   if(current()===s)copy($('sessionStatus'),'后台保持 · 显示中断');
+   return;
+  }
+  clearTimeout(s.retryTimer);
+  s.retryTimer=setTimeout(()=>restoreView(s).catch(e=>{
+   if(s.retryCount>=3&&current()===s&&!s.closing)note('终端显示暂时中断，后台会话保留。点击“恢复显示”重试：{error}',true,errorValues(e.message));
+  }),1500*++s.retryCount);
+ }
+ function detached(s,message){
+  if(s.closing||s.ended||s.offline)return;
+  s.offline=true;syncSessionStyles();clearTimeout(s.timer);s.pending='';s.binary=[];
+  if(current()===s)copy($('sessionStatus'),'后台保持 · 正在恢复显示');
+  retryDisplay(s);
+  if(message)note('{error}。未继续发送输入，后台会话仍保留。',true,errorValues(message));
+ }
+ async function restoreView(s){
+  if(s.closing||s.ended||s.restoring)return;
+  clearTimeout(s.retryTimer);
+  s.restoring=true;
+  try{
+   const data=await request('attach',{ID:s.id});
+   if(s.closing||s.ended)return;
+   s.detaching=true;s.abort.abort();s.abort=new AbortController();s.detaching=false;
+   s.term.reset?.();socket(s,data.StreamURL);
+   if(current()===s)copy($('sessionStatus'),'正在恢复显示');
+  }catch(e){
+   if(e.status===400){ended(s,'会话已结束');return}
+   retryDisplay(s);throw e;
+  }finally{s.restoring=false}
+ }
  async function sendMessage(s,body){
   if(!s.ws)return request(body.Action,{...body,ID:s.id});
   const ws=s.ws;if(ws.readyState===WebSocket.CONNECTING)await new Promise((resolve,reject)=>{const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',opened);ws.removeEventListener('close',closed);ws.removeEventListener('error',closed)},opened=()=>{cleanup();resolve()},closed=()=>{cleanup();reject(Error('终端尚未连接'))},timer=setTimeout(closed,10000);ws.addEventListener('open',opened,{once:true});ws.addEventListener('close',closed,{once:true});ws.addEventListener('error',closed,{once:true})});
@@ -233,12 +431,18 @@
   }catch(e){if(e.name!=='AbortError')detached(s,e.message)}
  }
  function sendInput(s,data){const targets=broadcastIDs.size?[...broadcastIDs].map(id=>sessions.get(id)).filter(t=>t&&!t.ended&&!t.offline):[s];for(const target of targets)queueTerminalInput(target,data)}
- function queueTerminalInput(s,data){if(s.ended||s.offline)return;s.pending+=data;if(s.pending.length>256*1024){s.pending='';note('待发送输入过多，请分批粘贴',true);return}clearTimeout(s.timer);s.timer=setTimeout(()=>flushInput(s),12)}
- async function flushInput(s){if(s.sending||s.ended||!s.pending&&!s.binary.length)return;s.sending=true;try{while((s.pending||s.binary.length)&&!s.ended){if(!s.pending){await sendMessage(s,{Action:'input',Binary:s.binary.shift()});continue}let end=Math.min(12000,s.pending.length);if(end<s.pending.length&&/[\uD800-\uDBFF]/.test(s.pending[end-1]))end--;const data=s.pending.slice(0,end);s.pending=s.pending.slice(end);await sendMessage(s,{Action:'input',Data:data})}}catch(e){s.pending='';s.binary=[];detached(s,e.message);s.abort.abort()}finally{s.sending=false}}
- async function closeSession(s){if(!s.ended&&!await ask({title:'断开终端',text:'断开“{name}”？此终端中正在运行的命令和子进程可能终止。',values:{name:()=>sessionLabel(s)},accept:'断开并关闭'}))return;if(edited?.id===s.id&&editorDirty&&!await ask({title:'有未保存的远程文件',text:'断开后将无法保存当前编辑。是否放弃修改？',accept:'放弃并断开'}))return;s.closing=true;closeTerminalMenu();clearTimeout(s.retryTimer);if(upload?.id===s.id)upload.xhr.abort();if(edited?.id===s.id){editorDirty=false;$('remoteEditor').close()}s.abort.abort();clearTimeout(s.timer);clearTimeout(s.resizeTimer);await request('disconnect',{ID:s.id}).catch(()=>{});s.term.dispose();s.panel.remove();sessions.delete(s.id);if(!sessions.size)window.hamsterDesktop?.terminalFocus?.(false).catch(()=>{});if(activeID===s.id){activeID='';const last=[...sessions.keys()].at(-1);if(last)activate(last)}renderTabs()}
- $('disconnect').onclick=run(()=>{const s=current();if(s)return closeSession(s)});$('reconnect').onclick=run(async()=>{const s=current();if(s&&!s.ended){await restoreView(s);return}if(s?.local){await openLocalTerminal(s.shell);return}const p=profiles.find(p=>p.ID===current()?.profile);if(!p)throw Error('服务器配置已删除，请重新添加');await openConnection(p)});$('clearTerminal').onclick=()=>current()?.term.clear();
+ function queueTerminalInput(s,data){if(s.ended||s.offline||s.closing)return;s.pending+=data;if(s.pending.length>256*1024){s.pending='';note('待发送输入过多，请分批粘贴',true);return}clearTimeout(s.timer);s.timer=setTimeout(()=>flushInput(s),12)}
+ async function flushInput(s){if(s.sending||s.ended||s.offline||s.closing||!s.pending&&!s.binary.length)return;s.sending=true;try{while((s.pending||s.binary.length)&&!s.ended&&!s.offline&&!s.closing){if(!s.pending){await sendMessage(s,{Action:'input',Binary:s.binary.shift()});continue}let end=Math.min(12000,s.pending.length);if(end<s.pending.length&&/[\uD800-\uDBFF]/.test(s.pending[end-1]))end--;const data=s.pending.slice(0,end);s.pending=s.pending.slice(end);await sendMessage(s,{Action:'input',Data:data})}}catch(e){s.pending='';s.binary=[];detached(s,e.message);s.abort.abort()}finally{s.sending=false}}
+ async function closeSession(s){if(!s.ended&&!await ask({title:'断开终端',text:'断开“{name}”？此终端中正在运行的命令和子进程可能终止。',values:{name:()=>sessionLabel(s)},accept:'断开并关闭'}))return;if(edited?.id===s.id&&editorDirty&&!await ask({title:'有未保存的远程文件',text:'断开后将无法保存当前编辑。是否放弃修改？',accept:'放弃并断开'}))return;s.closing=true;s.files?.controller?.abort();closeTerminalMenu();clearTimeout(s.retryTimer);if(upload?.id===s.id)upload.xhr.abort();if(edited?.id===s.id){editorDirty=false;$('remoteEditor').close()}s.abort.abort();clearTimeout(s.timer);clearTimeout(s.resizeTimer);await request('disconnect',{ID:s.id}).catch(()=>{});s.term.dispose();s.panel.remove();s.tab?.remove();sessions.delete(s.id);scheduleFit();if(!sessions.size)window.hamsterDesktop?.terminalFocus?.(false).catch(()=>{});if(activeID===s.id){activeID='';const last=[...sessions.keys()].at(-1);if(last)activate(last)}renderTabs()}
+ $('disconnect').onclick=run(()=>{const s=current();if(s)return closeSession(s)});$('reconnect').onclick=run(async()=>{const s=current();if(s&&!s.ended){s.retryCount=0;await restoreView(s);return}if(s?.local){await openLocalTerminal(s.shell);return}const p=profiles.find(p=>p.ID===current()?.profile);if(!p)throw Error('服务器配置已删除，请重新添加');await openConnection(p)});$('clearTerminal').onclick=()=>current()?.term.clear();
  $('terminalFont').onchange=()=>{fontSize=Number($('terminalFont').value);try{localStorage.setItem('hamster.servers.font.v1',String(fontSize))}catch{}for(const s of sessions.values())s.term.options.fontSize=fontSize;scheduleFit()};
- $('toggleFiles').onclick=()=>{const mobile=matchMedia('(max-width:760px)').matches;document.body.classList.toggle(mobile?'mobile-files-open':'files-hidden');$('toggleFiles').setAttribute('aria-pressed',String(mobile?document.body.classList.contains('mobile-files-open'):!document.body.classList.contains('files-hidden')));scheduleFit()};
+ $('toggleFiles').onclick=()=>{
+  if(filesVisible()&&current()?.files)current().files.scroll=$('remoteFiles').scrollTop;
+  document.body.classList.toggle(mobileSidebar.matches?'mobile-files-open':'files-hidden');
+  showFiles(current());scheduleFit();
+  if(!filesVisible())current()?.term.focus();
+ };
+ mobileSidebar.addEventListener?.('change',()=>{showFiles(current());scheduleFit()});
  for(const b of document.querySelectorAll('[data-key]'))b.onclick=()=>{const s=current();if(!s||s.ended)return;if(b.dataset.key==='ctrl'){s.ctrl=!s.ctrl;b.setAttribute('aria-pressed',String(s.ctrl));s.term.focus();return}sendInput(s,JSON.parse('"'+b.dataset.key+'"'));s.term.focus()};
  let pasteSession=null;function queuePaste(s,text=''){if($('pasteDialog').open){note('请先完成当前粘贴操作',true);return}pasteSession=s;$('pasteText').value=text;copy($('pasteMessage'),'');copy($('pasteTitle'),'粘贴到 {name}',{name:()=>sessionLabel(s)});$('pasteDialog').showModal();$('pasteText').focus()}
  async function pasteFromClipboard(s){if(!s||s.ended||s.offline)return;let text='';try{text=window.hamsterDesktop?.readTerminalClipboard?await window.hamsterDesktop.readTerminalClipboard():await navigator.clipboard.readText()}catch{}queuePaste(s,text)}
@@ -246,33 +450,110 @@
  const join=(dir,name)=>(dir==='/'?'':dir)+'/'+name;
  const fileSize=n=>n<1024?n+' B':n<1024**2?(n/1024).toFixed(1)+' KB':n<1024**3?(n/1024**2).toFixed(1)+' MB':(n/1024**3).toFixed(2)+' GB';
  function fileIcon(dir){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.6');svg.classList.add('file-icon');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',dir?'M3 6h7l2 2h9v12H3Z':'M5 3h9l5 5v13H5ZM14 3v6h5M8 13h8M8 17h6');svg.append(path);return svg}
- async function refreshFiles(s=current(),path=s?.directory||''){
-  if(!s||s.ended||s.local)return;const epoch=++fileEpoch;fileSession=s.id;copy($('fileMessage'),'正在读取…');
-  try{const r=await request('files',{ID:s.id,Path:path});if(epoch!==fileEpoch||activeID!==s.id)return;s.directory=r.Path;$('remotePath').value=r.Path;fileRows=r.Entries||[];filePage=0;renderFiles();copy($('fileMessage'),'')}catch(e){if(epoch===fileEpoch)showError($('fileMessage'),e.message)}
+ function filesVisible(){
+  return mobileSidebar.matches?document.body.classList.contains('mobile-files-open'):!document.body.classList.contains('files-hidden');
  }
- function renderFiles(){
-  const s=current();if(!s||s.id!==fileSession)return;const query=$('fileSearch').value.toLowerCase(),rows=fileRows.filter(f=>f.Name.toLowerCase().includes(query));filePage=Math.max(0,Math.min(filePage,Math.ceil(rows.length/100)-1));$('remoteFiles').replaceChildren();
+ function syncFileActions(){
+  const s=current(),cancel=upload&&upload.id===s?.id;
+  const busy=!s||s.ended||s.local||!s.files?.rows||!!s.files.controller;
+  $('newRemoteFile').disabled=$('newRemoteFolder').disabled=busy;
+  $('uploadRemote').disabled=upload?!cancel:busy;
+  copy($('uploadRemote'),cancel?'取消上传':'上传');
+  $('remoteFiles').inert=!!s?.files?.controller||!!s?.ended;
+ }
+ function showFiles(s,switched=false){
+  $('toggleFiles').setAttribute('aria-pressed',String(filesVisible()));
+  if(switched){
+   $('remoteFiles').replaceChildren();
+   $('remotePath').value=s?.directory||'';
+   $('fileSearch').value=s?.files?.query||'';
+   $('uploadOverwrite').checked=false;
+   $('filePrevious').disabled=$('fileNext').disabled=true;
+   copy($('filePage'),'');copy($('fileMessage'),'');
+  }
+  if(!s||s.local)return;
+  const files=s.files??={rows:null,page:0,query:'',scroll:0,updated:0};
+  syncFileActions();
+  if(s.ended){copy($('fileMessage'),'连接已结束，重新连接后可查看文件');return}
+  if(!filesVisible())return;
+  if(files.rows&&(switched||!$('remoteFiles').children.length))renderFiles(files.scroll);
+  if(files.controller){copy($('fileMessage'),'正在读取…');return}
+  if(!files.rows||Date.now()-files.updated>15000)refreshFiles(s);
+ }
+ async function refreshFiles(s=current(),path=s?.directory||''){
+  if(!s||s.ended||s.local||s.closing)return;
+  const files=s.files;
+  if(current()!==s||!filesVisible()){files.updated=0;return}
+  if(files.controller&&files.path===path)return;
+  files.controller?.abort();
+  const controller=files.controller=new AbortController();
+  files.path=path;
+  copy($('fileMessage'),'正在读取…');syncFileActions();
+  try{
+   const r=await request('files',{ID:s.id,Path:path},controller.signal);
+   if(controller.signal.aborted)return;
+   if(s.directory!==r.Path){files.page=0;files.query='';files.scroll=0}
+   else if(current()===s&&filesVisible())files.scroll=$('remoteFiles').scrollTop;
+   s.directory=r.Path;
+   files.rows=r.Entries||[];files.updated=Date.now();
+   if(current()!==s)return;
+   $('remotePath').value=r.Path;$('fileSearch').value=files.query;
+   renderFiles(files.scroll);copy($('fileMessage'),'');
+  }catch(e){
+   if(controller.signal.aborted)return;
+   files.updated=0;
+   if(current()===s){$('remotePath').value=s.directory;showError($('fileMessage'),e.message)}
+  }finally{
+   if(files.controller===controller)files.controller=null;
+   if(current()===s)syncFileActions();
+  }
+ }
+ function renderFiles(scroll=0){
+  const s=current(),files=s?.files;if(!files)return;
+  files.query=$('fileSearch').value;
+  const query=files.query.toLowerCase(),rows=(files.rows||[]).filter(f=>f.Name.toLowerCase().includes(query));
+  const filePage=files.page=clamp(files.page,0,Math.max(0,Math.ceil(rows.length/100)-1));
+  $('remoteFiles').replaceChildren();
   for(const f of rows.slice(filePage*100,(filePage+1)*100)){
-   const row=node('div',undefined,'remote-entry'),main=button('',()=>{if(f.Dir)return refreshFiles(s,f.Path)},f.Dir?'双击进入目录':'使用右侧菜单编辑或下载');
+   const row=node('div',undefined,'remote-entry'),main=button('',()=>{if(f.Dir)return refreshFiles(s,f.Path)},f.Dir?'打开目录':'使用右侧菜单编辑或下载');
    main.className='file-main';
    const metadata=f.Dir?copy(node('small'),'文件夹 · {mode}',{mode:f.Mode}):node('small',fileSize(f.Size)+' · '+f.Mode);
    main.append(node('span',f.Name+(f.Link?' ↗':'')),metadata);
-   main.ondblclick=run(()=>f.Dir?refreshFiles(s,f.Path):openEditor(s,f));
+   if(!f.Dir)main.ondblclick=run(()=>openEditor(s,f));
    const menu=node('details'),summary=node('summary','⋯'),items=node('div',undefined,'file-menu');
+   menu.ontoggle=()=>{
+    if(!menu.open)return;
+    for(const other of $('remoteFiles').querySelectorAll('details[open]'))if(other!==menu)other.open=false;
+    const bounds=$('remoteFiles').getBoundingClientRect(),rect=summary.getBoundingClientRect();
+    const above=rect.top-Math.max(0,bounds.top),below=Math.min(innerHeight,bounds.bottom)-rect.bottom;
+    items.classList.toggle('above',below<items.scrollHeight+6&&above>below);
+    items.style.maxHeight=Math.max(44,Math.max(above,below)-6)+'px';
+   };
+   menu.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;summary.focus()}};
    copyAttribute(summary,'title','文件操作');copyAttribute(summary,'aria-label','{name} 的操作',{name:f.Name});
    const act=(label,fn)=>items.append(button(label,async()=>{menu.open=false;await fn()}));if(f.Dir)act('打开目录',()=>refreshFiles(s,f.Path));else{act('编辑文本',()=>openEditor(s,f));act('下载',async()=>{const r=await request('download',{ID:s.id,Path:f.Path});const a=node('a');a.href=r.URL;a.download=f.Name;document.body.append(a);a.click();a.remove()})}
    act('重命名',async()=>{const name=await ask({title:'重命名远程项目',text:f.Name,rawText:true,input:true,value:f.Name,accept:'重命名'});if(name===null)return;await request('rename',{ID:s.id,Path:f.Path,Name:name});await refreshFiles(s)});
    act('删除',async()=>{if(!await ask({title:'删除远程项目',text:'将直接从服务器删除，不会放入本机回收站。目录仅在为空时可删除。',detail:f.Path,accept:'确认删除'}))return;await request('remove',{ID:s.id,Path:f.Path});await refreshFiles(s)});menu.append(summary,items);row.append(fileIcon(f.Dir),main,menu);$('remoteFiles').append(row)}
   if(!rows.length)$('remoteFiles').append(copy(node('p',undefined,'server-empty'),query?'没有匹配的项目':'这个目录是空的'));
   copy($('filePage'),'{page} / {pages} · {count} 项',{page:filePage+1,pages:Math.max(1,Math.ceil(rows.length/100)),count:rows.length});
+  $('remoteFiles').scrollTop=scroll;
   $('filePrevious').disabled=filePage===0;$('fileNext').disabled=(filePage+1)*100>=rows.length;
  }
- $('refreshFiles').onclick=()=>refreshFiles();$('remotePathForm').onsubmit=e=>{e.preventDefault();refreshFiles(current(),$('remotePath').value)};$('remoteUp').onclick=()=>{const s=current();if(s)refreshFiles(s,s.directory.replace(/\/[^/]+\/?$/,'')||'/')};$('fileSearch').oninput=()=>{filePage=0;renderFiles()};$('filePrevious').onclick=()=>{filePage--;renderFiles()};$('fileNext').onclick=()=>{filePage++;renderFiles()};
+ document.addEventListener('pointerdown',e=>{
+  const menu=$('remoteFiles').querySelector('details[open]');
+  if(menu&&!menu.contains(e.target))menu.open=false;
+ });
+ $('refreshFiles').onclick=()=>refreshFiles();$('remotePathForm').onsubmit=e=>{e.preventDefault();refreshFiles(current(),$('remotePath').value)};$('remoteUp').onclick=()=>{const s=current();if(s)refreshFiles(s,s.directory.replace(/\/[^/]+\/?$/,'')||'/')};$('fileSearch').oninput=()=>{if(current()?.files)current().files.page=0;renderFiles()};$('filePrevious').onclick=()=>{current().files.page--;renderFiles()};$('fileNext').onclick=()=>{current().files.page++;renderFiles()};
  $('newRemoteFolder').onclick=run(async()=>{const s=current();if(!s||s.ended)return;const name=await ask({title:'新建远程文件夹',text:s.directory,rawText:true,input:true,accept:'创建'});if(name===null)return;await request('mkdir',{ID:s.id,Path:s.directory,Name:name});await refreshFiles(s)});
  $('newRemoteFile').onclick=run(async()=>{const s=current();if(!s||s.ended)return;const name=await ask({title:'新建远程文件',text:'填写文件名，编辑完成后保存到服务器。',input:true,accept:'打开编辑器'});if(!name)return;if(name==='.'||name==='..'||/[\/\x00\r\n]/.test(name))throw Error('请输入文件名，不能包含路径');await openEditor(s,{Path:join(s.directory,name),Name:name},true)});
- $('uploadRemote').onclick=()=>{if(upload){upload.xhr.abort();return}if(current()&&!current().ended)$('uploadInput').click()};
- $('uploadInput').onchange=run(async()=>{const s=current();if(!s||s.ended)return;const files=[...$('uploadInput').files],directory=s.directory,overwrite=$('uploadOverwrite').checked;$('uploadInput').value='';if(!files.length)return;if(overwrite&&!await ask({title:'覆盖远程同名文件',text:'上传到 {path}。同名普通文件会被替换，请确认这些文件可以覆盖。',values:{path:directory},accept:'确认上传并允许覆盖'}))return;
-  copy($('uploadRemote'),'取消上传');let completed=0;try{for(const f of files){if(f.size>32*1024**3){note('{name} 超过单文件 32 GB 上限',true,{name:f.name});return}await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();upload={id:s.id,xhr};xhr.open('POST','/api/servers/upload?'+new URLSearchParams({id:s.id,path:join(directory,f.name),overwrite:overwrite?'1':'0'}));xhr.setRequestHeader('X-Toolbox-Token',token);xhr.timeout=3600000;xhr.upload.onprogress=e=>{if(activeID===s.id)copy($('fileMessage'),'上传 {name} · {progress}',{name:f.name,progress:e.lengthComputable?Math.round(e.loaded/e.total*100)+'%':fileSize(e.loaded)})};xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||'上传失败'));xhr.onerror=()=>reject(Error('上传连接中断'));xhr.onabort=()=>reject(Error('上传已取消'));xhr.ontimeout=()=>reject(Error('上传超时'));xhr.send(f)});completed++}note('{name}：已上传 {count} 个文件',false,{name:()=>sessionLabel(s),count:completed})}finally{upload=null;copy($('uploadRemote'),'上传');if(current()===s)await refreshFiles(s)}});
+ $('uploadRemote').onclick=()=>{if(upload){if(upload.id===activeID)upload.xhr.abort();return}
+  if(current()&&!current().ended){
+   $('uploadInput').targetSession=current();
+   $('uploadInput').targetDirectory=current().directory;
+   $('uploadInput').click();
+  }};
+ $('uploadInput').onchange=run(async()=>{const s=$('uploadInput').targetSession;if(!s||s!==current()||s.ended||s.closing||upload||s.directory!==$('uploadInput').targetDirectory)return;const files=[...$('uploadInput').files],directory=s.directory,overwrite=$('uploadOverwrite').checked;$('uploadInput').value='';if(!files.length)return;if(overwrite&&!await ask({title:'覆盖远程同名文件',text:'上传到 {path}。同名普通文件会被替换，请确认这些文件可以覆盖。',values:{path:directory},accept:'确认上传并允许覆盖'}))return;
+  copy($('uploadRemote'),'取消上传');let completed=0;try{for(const f of files){if(f.size>32*1024**3){note('{name} 超过单文件 32 GB 上限',true,{name:f.name});return}await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();upload={id:s.id,xhr};syncFileActions();xhr.open('POST','/api/servers/upload?'+new URLSearchParams({id:s.id,path:join(directory,f.name),overwrite:overwrite?'1':'0'}));xhr.setRequestHeader('X-Toolbox-Token',token);xhr.timeout=3600000;xhr.upload.onprogress=e=>{if(activeID===s.id)copy($('fileMessage'),'上传 {name} · {progress}',{name:f.name,progress:e.lengthComputable?Math.round(e.loaded/e.total*100)+'%':fileSize(e.loaded)})};xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||'上传失败'));xhr.onerror=()=>reject(Error('上传连接中断'));xhr.onabort=()=>reject(Error('上传已取消'));xhr.ontimeout=()=>reject(Error('上传超时'));xhr.send(f)});completed++}note('{name}：已上传 {count} 个文件',false,{name:()=>sessionLabel(s),count:completed})}finally{upload=null;syncFileActions();await refreshFiles(s)}});
  function editorText(){return editor?editor.getText():$('editorSource').value}
  async function openEditor(s,f,isNew=false){
   if(s.ended)throw Error('连接已断开');if(edited&&editorDirty&&!await ask({title:'有未保存的修改',text:'是否放弃当前文件修改并打开另一个文件？',accept:'放弃并打开'}))return;
@@ -280,7 +561,7 @@
   if(!$('remoteEditor').open)$('remoteEditor').showModal();
   if(window.hamsterCodeEditor){if(!editor)editor=window.hamsterCodeEditor.mount({parent:$('editorHost'),source:$('editorSource'),name:f.Name,nonce:document.querySelector('meta[name=server-editor-nonce]').content,themeMode:'dark',onChange:()=>{editorDirty=edited&&editorText()!==edited.base;copy($('editorState'),editorDirty?'有未保存的修改':'已保存')},onSave:saveEditor,onSearch:()=>editor?.search?.()});editor.reset(data.Text,f.Name);editor.resize();editor.view.focus()}else{$('editorSource').hidden=false;$('editorHost').append($('editorSource'))}
  }
- async function saveEditor(asName){if(!edited||editorBusy)return;const previous=edited,target=typeof asName==='string'&&asName?{...edited,path:join(edited.path.slice(0,edited.path.lastIndexOf('/'))||'/',asName),version:''}:edited,text=editorText();editorBusy=true;$('editorSave').disabled=true;editor?.setDisabled(true);try{const r=await request('write',{ID:target.id,Path:target.path,Version:target.version,Text:text});if(edited===previous){edited=target;target.version=r.Version;target.base=text;copy($('editorTitle'),'{name}',{name:target.path.split('/').pop()});$('editorLocation').textContent=target.name+' · '+target.path;editorDirty=false;const savedAt=new Date();copy($('editorState'),'已保存 · {time}',{time:lang=>savedAt.toLocaleTimeString(lang)});copy($('editorMessage'),'')}const s=sessions.get(target.id);if(s&&current()===s)await refreshFiles(s)}catch(e){showError($('editorMessage'),e.message)}finally{editorBusy=false;$('editorSave').disabled=false;editor?.setDisabled(false)}}
+ async function saveEditor(asName){if(!edited||editorBusy)return;const previous=edited,target=typeof asName==='string'&&asName?{...edited,path:join(edited.path.slice(0,edited.path.lastIndexOf('/'))||'/',asName),version:''}:edited,text=editorText();editorBusy=true;$('editorSave').disabled=true;editor?.setDisabled(true);try{const r=await request('write',{ID:target.id,Path:target.path,Version:target.version,Text:text});if(edited===previous){edited=target;target.version=r.Version;target.base=text;copy($('editorTitle'),'{name}',{name:target.path.split('/').pop()});$('editorLocation').textContent=target.name+' · '+target.path;editorDirty=false;const savedAt=new Date();copy($('editorState'),'已保存 · {time}',{time:lang=>savedAt.toLocaleTimeString(lang)});copy($('editorMessage'),'')}const s=sessions.get(target.id);if(s)await refreshFiles(s)}catch(e){showError($('editorMessage'),e.message)}finally{editorBusy=false;$('editorSave').disabled=false;editor?.setDisabled(false)}}
  async function closeEditor(){if(editorBusy)return;if(editorDirty&&!await ask({title:'未保存的修改',text:'关闭编辑器会丢失当前修改。',accept:'放弃修改'}))return;editorDirty=false;$('remoteEditor').close()}
  $('editorSave').onclick=()=>saveEditor();$('editorSaveAs').onclick=run(async()=>{if(!edited||editorBusy)return;const name=await ask({title:'另存为远程文件',text:'在同一远程目录保存一个新文件，不覆盖已有名称。',input:true,value:edited.path.split('/').pop(),accept:'另存为'});if(name===null)return;if(!name||name==='.'||name==='..'||/[\/\x00\r\n]/.test(name))throw Error('请输入有效文件名');await saveEditor(name)});$('closeEditor').onclick=closeEditor;$('remoteEditor').addEventListener('cancel',e=>{e.preventDefault();closeEditor()});$('remoteEditor').addEventListener('close',()=>{editor?.setText('');$('editorSource').value='';edited=null;editorDirty=false});$('editorSource').oninput=()=>{editorDirty=true;copy($('editorState'),'有未保存的修改')};
  $('editorReload').onclick=run(async()=>{if(!edited||editorBusy)return;if(editorDirty&&!await ask({title:'重新读取文件',text:'将丢弃当前未保存的修改。',accept:'重新读取'}))return;const s=sessions.get(edited.id);if(!s)throw Error('连接已断开');editorDirty=false;await openEditor(s,{Path:edited.path,Name:edited.path.split('/').pop()})});let darkEditor=true;$('editorTheme').onclick=()=>{darkEditor=!darkEditor;editor?.setTheme(darkEditor?'dark':'light')};
@@ -288,7 +569,7 @@
  $('commandLibrary').onclick=()=>{renderCommands();$('commandsDialog').showModal()};$('closeCommands').onclick=()=>$('commandsDialog').close();$('commandForm').onsubmit=async e=>{e.preventDefault();try{await request('commands',{Commands:[...commands,{Name:$('commandName').value,Text:$('commandText').value}]});await load();renderCommands();$('commandForm').reset();copy($('commandMessage'),'常用命令已加密保存')}catch(e){showError($('commandMessage'),e.message)}};
  $('serverHelp').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();
  window.hamsterRemoteLogoutBlocker=()=>editorDirty?'unsaved':null;
- window.addEventListener('beforeunload',e=>{if(editorDirty){e.preventDefault();e.returnValue=''}});window.addEventListener('pagehide',()=>{for(const s of sessions.values()){s.closing=true;s.abort.abort()}upload?.xhr.abort()});
+ window.addEventListener('beforeunload',e=>{if(editorDirty){e.preventDefault();e.returnValue=''}});window.addEventListener('pagehide',()=>{for(const s of sessions.values()){s.closing=true;clearTimeout(s.retryTimer);clearTimeout(s.resizeTimer);clearTimeout(s.timer);s.files?.controller?.abort();s.abort.abort()}upload?.xhr.abort()});
 
  let menuSession=null,menuSelection='';
  function closeTerminalMenu(focus=false){const previous=menuSession;$('terminalContextMenu').hidden=true;menuSession=null;if(focus&&previous&&!previous.closing)previous.term.focus()}
@@ -315,7 +596,14 @@
 
 
  let splitMode=false;const broadcastIDs=new Set();
- $('splitTerminal').onclick=()=>{splitMode=!splitMode;document.body.classList.toggle('terminal-split',splitMode);$('splitTerminal').setAttribute('aria-pressed',String(splitMode));for(const s of sessions.values())s.panel.hidden=!splitMode&&s.id!==activeID;setTimeout(()=>{for(const s of sessions.values())if(!s.panel.hidden)try{s.fit.fit()}catch{}},80)};
+ function setSplit(value){
+  splitMode=value;
+  document.body.classList.toggle('terminal-split',value);
+  $('splitTerminal').setAttribute('aria-pressed',String(value));
+  for(const s of sessions.values())s.panel.hidden=!value&&s.id!==activeID;
+  scheduleFit();
+ }
+ $('splitTerminal').onclick=()=>{setSplit(!splitMode);current()?.term.focus()};
  $('broadcastTerminal').onclick=()=>{if(broadcastIDs.size){broadcastIDs.clear();syncBroadcast();return}$('sshBroadcastTargets').replaceChildren();for(const s of sessions.values()){if(s.ended)continue;const label=node('label',undefined,'check'),input=node('input');input.type='checkbox';input.value=s.id;label.append(input,copy(node('span'),'{name} · {id}',{name:()=>sessionLabel(s),id:s.id.slice(-6)}));$('sshBroadcastTargets').append(label)}$('sshBroadcastDialog').showModal()};$('sshBroadcastCancel').onclick=()=>$('sshBroadcastDialog').close();$('sshBroadcastStart').onclick=()=>{const selected=[...$('sshBroadcastTargets').querySelectorAll('input:checked')];if(selected.length<2){note('至少选择两个广播目标',true);return}broadcastIDs.clear();for(const c of selected)broadcastIDs.add(c.value);syncBroadcast();$('sshBroadcastDialog').close()};
  let authResolve=null;function answerChallenge(prompt){$('sshAuthInstruction').textContent=prompt.Instruction||prompt.Title;$('sshAuthFields').replaceChildren();for(const [i,text]of prompt.Questions.entries()){const label=node('label',text),input=node('input');input.type='text';input.autocomplete='off';input.spellcheck=false;input.maxLength=16384;input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('sshAuthSubmit').click()}};if(!prompt.Echo[i])input.className='secret';label.append(input);$('sshAuthFields').append(label)}$('sshAuthDialog').showModal();return new Promise(resolve=>authResolve=resolve)}
  $('sshAuthSubmit').onclick=()=>{const result=[...$('sshAuthFields').querySelectorAll('input')].map(i=>i.value);authResolve?.(result);authResolve=null;$('sshAuthDialog').close()};$('sshAuthCancel').onclick=()=>{authResolve?.(null);authResolve=null;$('sshAuthDialog').close()};$('sshAuthDialog').addEventListener('cancel',e=>{e.preventDefault();$('sshAuthCancel').click()});$('sshAuthDialog').addEventListener('close',()=>$('sshAuthFields').replaceChildren());

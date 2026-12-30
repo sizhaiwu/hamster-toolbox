@@ -34,6 +34,8 @@ async function verify(page,url,engine,root){
       return route.fulfill({json:{Mapped:[{Path:'Q:\\',Name:'Test',Drive:'Q:',Remote:'\\\\NAS\\'+'資料'.repeat(95)}]}});
     }
     if(u.pathname.endsWith('/api/explorer-shell')){
+      // Explorer preloads the read-only list of Windows file templates.
+      if(request.postDataJSON().Action==='new-types')return route.fulfill({json:{Types:[]}});
       if(request.postDataJSON().Action!=='bin')writes.push('shell');
       return route.fulfill({json:{Bin:Array.from({length:8},(_,i)=>({
         Key:'test-'+i,Name:'旅行記録'.repeat(40)+i+'.txt',Location:'C:\\Demo\\'+'Album'.repeat(42),Bytes:2000+i

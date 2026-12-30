@@ -28,8 +28,8 @@ async function check(page,root){
   async function listing(expected,first){
     await page.waitForFunction(([n,name])=>{
       const entries=document.querySelectorAll('#entries .entry');
-      return entries.length===n&&!document.getElementById('newFolder').disabled&&
-        (!name||entries[0].querySelector('.entry-title').textContent===name);
+      return rows.length===n&&entries.length>0&&!document.getElementById('newFolder').disabled&&
+        (!name||rows[0].Name===name);
     },[expected,first]);
     await settle();
   }
@@ -119,7 +119,8 @@ async function check(page,root){
   assert.equal(queries.at(-1).ShowAll,true);
   assert(!await pager.isVisible(),'hide the entire pager but keep the footer');
   assert(await page.isVisible('#summary'));
-  assert.deepEqual(await cards.locator('.entry-title').allTextContents(),names);
+  assert.deepEqual(await page.evaluate(()=>rows.map(x=>x.Name)),names);
+  assert(await cards.count()<100,'only the viewport and buffer should be mounted');
   await cards.nth(3).locator('.entry-open').click();
   await sortName();
   await listing(count,names.at(-1));
@@ -132,13 +133,14 @@ async function check(page,root){
   console.log('PASS selected item stays visible across a 1005-row reversal and arrow navigation');
   await cards.first().locator('.entry-open').click();
   await page.keyboard.press('Control+a');
-  assert.equal(await selected.count(),count);
+  assert.equal(await page.evaluate(()=>selection.size),count);
+  assert.equal(await selected.count(),await cards.count());
   const oldRow=await cards.first().elementHandle();
   await page.click('#refresh');
   await page.waitForFunction(row=>!row.isConnected,oldRow);
   await listing(count,names[0]);
   assert.equal(queries.at(-1).Force,true);
-  assert.deepEqual(await selected.allTextContents(),names,'manual refresh preserves the full selection');
+  assert.deepEqual(await page.evaluate(()=>selected().map(x=>x.Name)),names,'manual refresh preserves the full selection');
   await page.keyboard.press('Escape');
   assert.equal(await selected.count(),0);
   console.log('PASS disabling pagination on page 2 retrieves all 1005 files and preserves Ctrl+A after refresh');
@@ -148,18 +150,18 @@ async function check(page,root){
   await listing(matches,names[0]);
   assert.equal(queries.at(-1).Search,'item-');
   assert.equal(queries.at(-1).ShowAll,true);
-  assert.deepEqual(await cards.locator('.entry-title').allTextContents(),names.slice(0,matches));
+  assert.deepEqual(await page.evaluate(()=>rows.map(x=>x.Name)),names.slice(0,matches));
   assert(!await pager.isVisible());
   await page.fill('#search','');
   await listing(count,names[0]);
   console.log('PASS search shows all 1002 matching files together and clearing restores all 1005');
 
   // Start in the name column whitespace and drag across the old 1000-item boundary.
-  const row=cards.nth(998);
-  await row.evaluate(card=>card.scrollIntoView({block:'center',behavior:'instant'}));
+  const row=cards.filter({hasText:names[998]});
+  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
   await settle();
   const title=await row.locator('.entry-title').boundingBox();
-  const start=await row.boundingBox(),end=await cards.nth(1000).boundingBox();
+  const start=await row.boundingBox(),end=await cards.filter({hasText:names[1000]}).boundingBox();
   await page.mouse.move(title.x+title.width-20,start.y+start.height/2);
   await page.mouse.down();
   await page.mouse.move(title.x+6,end.y+end.height/2,{steps:6});
@@ -193,14 +195,12 @@ async function check(page,root){
   const second=page.frameLocator(panes).first();
   async function bothPanes(n,all){
     await listing(n,names[0]);
-    await page.waitForFunction(expected=>{
-      const doc=document.querySelector('#explorerPanes iframe')?.contentDocument;
-      return doc?.querySelectorAll('#entries .entry').length===expected&&!doc.getElementById('newFolder').disabled;
-    },n);
+    const frame=await (await page.locator(panes).first().elementHandle()).contentFrame();
+    await frame.waitForFunction(expected=>rows.length===expected&&!document.getElementById('newFolder').disabled,n);
     for(const scope of [page,second]){
       assert.equal(await scope.locator('.explorer-footer .pagination').isVisible(),!all);
       if(!all)assert.equal(await scope.locator('#pageSize').inputValue(),String(n));
-      assert.deepEqual(await scope.locator('#entries .entry-title').allTextContents(),names.slice(0,n));
+      assert.deepEqual(await scope.locator('#entries').evaluate(()=>rows.map(x=>x.Name)),names.slice(0,n));
     }
   }
   await bothPanes(100,false);

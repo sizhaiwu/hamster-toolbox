@@ -25,7 +25,8 @@ async function screen(page,{count,waiting=false,target}){
   const snapshot=await page.waitForFunction(({count,waiting,target})=>{
     const wall=document.querySelector('#entries.photos');
     const cards=wall?.querySelectorAll('.entry[data-kind=image]');
-    if(cards?.length!==count)return;
+    if(!cards?.length||rows.length!==count)return;
+    if(count>=120&&cards.length>=count/2)throw new Error('offscreen shells still mounted: '+cards.length);
     const top=Math.max(0,document.querySelector('.toolbar').getBoundingClientRect().bottom);
     const bottom=Math.min(innerHeight,document.querySelector('.explorer-footer').getBoundingClientRect().top);
     const visible=[];
@@ -109,7 +110,7 @@ async function album(page,dir,files,requests){
   const selected=()=>page.locator('#entries .entry.selected').evaluateAll(nodes=>nodes.map(n=>n.dataset.path));
   await cards.first().locator('.entry-open').click();
   await page.keyboard.press('Control+a');
-  const all=await selected();
+  const all=await page.evaluate(()=>[...selection]);
   assert.equal(all.length,count,'select all includes off-screen files');
   assert(all.every((file,index)=>file===files[index]));
   assert((await page.textContent('#summary')).includes('已选 '+count));
@@ -131,7 +132,8 @@ async function album(page,dir,files,requests){
   assert.deepEqual(await selected(),files.slice(0,2),'marquee in a remounted row');
   await page.click('.layout-shortcut[data-layout=list]');
   await page.waitForSelector('#entries.list .entry-open');
-  assert.equal(await page.locator('#entries.list .entry-title').count(),count);
+  assert.equal(await page.evaluate(()=>rows.length),count);
+  assert(await page.locator('#entries.list .entry-title').count()<count/2);
   assert.deepEqual(await selected(),files.slice(0,2));
   console.log('PASS select all, End/Home, arrows, marquee and switching back to list');
 }

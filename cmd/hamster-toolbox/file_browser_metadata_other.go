@@ -4,8 +4,9 @@ package main
 
 import "os"
 
-func browserListingIDs(*os.File) bool       { return false }
-func browserOrdinaryEntry(os.FileInfo) bool { return false }
+func browserListingIDs(*os.File) bool        { return false }
+func browserParentIDs(*os.File, string) bool { return false }
+func browserOrdinaryEntry(os.FileInfo) bool  { return false }
 
 func browserHiddenAttribute(os.FileInfo) bool { return false }
 func browserSystemAttribute(os.FileInfo) bool { return false }

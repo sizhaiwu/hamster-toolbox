@@ -236,6 +236,7 @@ func TestRemoteWorkspaceSessionExpiryAndSavedConfig(t *testing.T) {
 	polledAt := session.last
 	b.workspace.mu.Unlock()
 	c.post("/api/state", nil)
+	c.post("/files/api/transfer-lease", referenceLeaseRequest{Renew: []string{"expired"}})
 	b.workspace.mu.Lock()
 	renewed := !session.last.Equal(polledAt)
 	session.last = time.Now().Add(-31 * time.Minute)

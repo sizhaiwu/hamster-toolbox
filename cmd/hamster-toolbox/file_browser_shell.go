@@ -100,9 +100,11 @@ func binKeyIndex(keys []string) (map[string]int, error) {
 type explorerShellResult struct {
 	Preview bool                  `json:",omitempty"`
 	Cover   []byte                `json:",omitempty"` // Private response from the read-only thumbnail worker.
+	Icons   []string              `json:",omitempty"`
 	Drives  []explorerDriveStatus `json:",omitempty"`
 	Menu    []explorerShellItem   `json:",omitempty"`
 	Bin     []explorerBinItem     `json:",omitempty"`
+	BinKeys []string              `json:",omitempty"`
 	Error   string                `json:",omitempty"`
 }
 
@@ -153,6 +155,13 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 	}
 	input := explorerShellInput{Action: req.Action, Key: req.Key, Group: req.Group, Confirmed: req.Confirmed}
 	switch req.Action {
+	case "new-types":
+		if req.Items != nil || req.Key != "" {
+			fail(w, errors.New("操作参数无效"))
+			return
+		}
+		send(w, map[string]any{"Types": b.newFiles.list()})
+		return
 	case "drive-check", "drive-status", "drive-unlock":
 		if req.Key != "" || len(req.Items) < 1 || len(req.Items) > 26 || req.Action != "drive-status" && len(req.Items) != 1 {
 			fail(w, errors.New("操作参数无效"))
@@ -179,6 +188,22 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 			return
 		}
 		input.Paths = []string{path}
+	case "shortcut-icons":
+		if len(req.Items) == 0 || len(req.Items) > 16 || req.Key != "" {
+			fail(w, errors.New("操作参数无效"))
+			return
+		}
+		// Search results can span folders. Skip individual stale entries
+		// instead of losing the icons for the rest of the visible batch.
+		for _, item := range req.Items {
+			path := ""
+			if ext := strings.ToLower(filepath.Ext(item.Path)); ext == ".lnk" || ext == ".url" {
+				if paths, err := b.shellSelectionPaths(r.Context(), []explorerShellTarget{item}); err == nil {
+					path = paths[0]
+				}
+			}
+			input.Paths = append(input.Paths, path)
+		}
 	case "menu", "invoke":
 		paths, err := b.shellSelectionPaths(r.Context(), req.Items)
 		if err != nil {
@@ -200,7 +225,7 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 			fail(w, err)
 			return
 		}
-	case "bin", "open-bin":
+	case "bin", "bin-snapshot", "open-bin":
 		if req.Key != "" || len(req.Items) != 0 {
 			fail(w, errors.New("操作参数无效"))
 			return
@@ -217,20 +242,24 @@ func (b *fileBrowser) explorerShellAPI(w http.ResponseWriter, r *http.Request, l
 		defer b.operations.Unlock()
 		defer b.invalidateDirectoryListings()
 	}
+	if req.Action == "bin" {
+		result, err := b.readExplorerBin(r.Context(), runExplorerShell)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		send(w, result)
+		return
+	}
 	result, err := runExplorerShell(r.Context(), input)
+	if req.Action == "bin-delete" || req.Action == "restore" {
+		// Even a failed batch can have changed the bin. Do not let a read
+		// started before it repopulate the thumbnail index afterwards.
+		b.invalidateBinRead(input.Keys, req.Action == "bin-delete" && err == nil)
+	}
 	if err != nil {
 		fail(w, err)
 		return
-	}
-	if req.Action == "bin" {
-		b.indexBinMedia(result.Bin)
-	} else if req.Action == "bin-delete" {
-		// Successful deletes no longer trigger an immediate full bin listing.
-		b.listingMu.Lock()
-		for _, key := range input.Keys {
-			delete(b.binMedia, key)
-		}
-		b.listingMu.Unlock()
 	}
 	send(w, result)
 }
@@ -252,8 +281,19 @@ func runExplorerShell(ctx context.Context, input explorerShellInput) (explorerSh
 	if err != nil {
 		return result, err
 	}
-	if input.Action == "menu" || input.Action == "bin" || input.Action == "drive-status" || input.Action == "drive-unlock" {
+	if input.Action == "shortcut-icons" {
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		cmd := exec.Command(exe, "explorer-shell-worker")
+		configureExplorerShell(cmd)
+		return shortcutIconWorkers.read(ctx, cmd, input.Paths)
+	}
+	if input.Action == "menu" || input.Action == "bin" || input.Action == "bin-snapshot" || input.Action == "drive-status" || input.Action == "drive-unlock" {
 		timeout := 15 * time.Second
+		// Large bins span all local volumes, including sleeping disks.
+		if input.Action == "bin" || input.Action == "bin-snapshot" {
+			timeout = 90 * time.Second
+		}
 		if input.Action == "menu" && len(input.Paths) > 1 {
 			// Archive extensions can inspect each file while building their
 			// submenus. Allow extra time, but keep a hung worker bounded.
@@ -312,10 +352,84 @@ func runExplorerShell(ctx context.Context, input explorerShellInput) (explorerSh
 }
 
 var configureExplorerShell = func(*exec.Cmd) {}
+var explorerDoubleClickMS = func() uint32 { return 500 }
+
+// A read-only enumeration can be shared across panes. Never share the
+// confirmation snapshot or a write. The last reader leaving stops the worker.
+type explorerBinRead struct {
+	done   chan struct{}
+	cancel context.CancelFunc
+	users  int
+	result explorerShellResult
+	err    error
+}
+
+func (b *fileBrowser) readExplorerBin(ctx context.Context, run func(context.Context, explorerShellInput) (explorerShellResult, error)) (explorerShellResult, error) {
+	if err := ctx.Err(); err != nil {
+		return explorerShellResult{}, err
+	}
+	b.listingMu.Lock()
+	read := b.binRead
+	if read == nil {
+		worker, cancel := context.WithCancel(context.Background())
+		read = &explorerBinRead{done: make(chan struct{}), cancel: cancel}
+		b.binRead = read
+		go func() {
+			defer cancel()
+			result, err := run(worker, explorerShellInput{Action: "bin"})
+			var media map[string]string
+			if err == nil {
+				media = extractBinMedia(result.Bin)
+			}
+			b.listingMu.Lock()
+			if b.binRead == read {
+				b.binRead = nil
+				if err == nil {
+					b.binMedia = media
+					read.result = result
+				}
+				read.err = err
+			} else {
+				read.err = errShellRead
+			}
+			b.listingMu.Unlock()
+			close(read.done)
+		}()
+	}
+	read.users++
+	b.listingMu.Unlock()
+	select {
+	case <-read.done:
+		return read.result, read.err
+	case <-ctx.Done():
+		b.listingMu.Lock()
+		read.users--
+		if read.users == 0 && b.binRead == read {
+			b.binRead = nil
+			read.cancel()
+		}
+		b.listingMu.Unlock()
+		return explorerShellResult{}, ctx.Err()
+	}
+}
+
+func (b *fileBrowser) invalidateBinRead(keys []string, deleted bool) {
+	b.listingMu.Lock()
+	defer b.listingMu.Unlock()
+	if b.binRead != nil {
+		b.binRead.cancel()
+		b.binRead = nil
+	}
+	if deleted {
+		for _, key := range keys {
+			delete(b.binMedia, key)
+		}
+	}
+}
 
 // Use only Shell-enumerated media. The browser cannot submit a path or read
 // original files. Replace the whole index when the user refreshes the bin.
-func (b *fileBrowser) indexBinMedia(items []explorerBinItem) {
+func extractBinMedia(items []explorerBinItem) map[string]string {
 	media := make(map[string]string)
 	for i := range items {
 		entry := &items[i]
@@ -325,9 +439,7 @@ func (b *fileBrowser) indexBinMedia(items []explorerBinItem) {
 			media[entry.Key] = path
 		}
 	}
-	b.listingMu.Lock()
-	b.binMedia = media
-	b.listingMu.Unlock()
+	return media
 }
 
 func (b *fileBrowser) binThumbnail(w http.ResponseWriter, r *http.Request, local bool) {

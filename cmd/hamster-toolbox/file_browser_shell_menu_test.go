@@ -55,6 +55,13 @@ func fakeMenuCommand(t *testing.T) *exec.Cmd {
 }
 
 func TestExplorerShellMenuProtocol(t *testing.T) {
+	in := json.NewDecoder(strings.NewReader(`{"Action":"open-shortcut"}`))
+	serveShellReads(explorerShellInput{Action: "shortcut-icons"}, in, json.NewEncoder(io.Discard), func(input explorerShellInput, invoke func()) (explorerShellResult, error) {
+		if input.Action != "shortcut-icons" {
+			t.Fatal("read worker launched an application")
+		}
+		return explorerShellResult{}, nil
+	})
 	for _, next := range []string{"", `{"Action":"video-cover"}`, `{"Action":"invoke"}`, `{"Action":"bin-delete"}`, `{"Action":"drive-unlock"}`} {
 		calls := 0
 		in := json.NewDecoder(strings.NewReader(`{"Action":"menu"}` + next))

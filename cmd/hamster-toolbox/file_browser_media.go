@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,7 @@ func browserVideoMIME(name string) string {
 
 type browserMediaCache[T any] struct {
 	mu                  sync.Mutex
+	generation          uint64
 	items               map[string]browserCacheEntry[T]
 	bytes, limit, count int
 	recency             list.List
@@ -69,6 +71,7 @@ func newBrowserMediaCache[T any](count, limit int) *browserMediaCache[T] {
 func (c *browserMediaCache[T]) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.generation++
 	c.items = map[string]browserCacheEntry[T]{}
 	c.recency.Init()
 	c.bytes = 0
@@ -85,6 +88,9 @@ func (c *browserMediaCache[T]) get(key string) (T, bool) {
 func (c *browserMediaCache[T]) put(key string, value T, size int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.putLocked(key, value, size)
+}
+func (c *browserMediaCache[T]) putLocked(key string, value T, size int) {
 	if size > c.limit {
 		return
 	}
@@ -93,23 +99,30 @@ func (c *browserMediaCache[T]) put(key string, value T, size int) {
 		c.recency.Remove(old.recency)
 		delete(c.items, key)
 	}
-	for len(c.items) >= c.count || c.bytes+size > c.limit {
+	c.trimLocked(c.count-1, c.limit-size)
+	c.items[key] = browserCacheEntry[T]{value, size, c.recency.PushFront(key)}
+	c.bytes += size
+}
+func (c *browserMediaCache[T]) trimLocked(count, limit int) {
+	for len(c.items) > count || c.bytes > limit {
 		oldest := c.recency.Remove(c.recency.Back()).(string)
 		c.bytes -= c.items[oldest].Bytes
 		delete(c.items, oldest)
 	}
-	c.items[key] = browserCacheEntry[T]{value, size, c.recency.PushFront(key)}
-	c.bytes += size
 }
 
 type browserMediaState struct {
 	thumbnailJobs                     browserThumbnailJobs
+	sheetJobs                         browserThumbnailJobs
+	probeJobs                         browserMediaJobs[browserProbeResult]
+	sheetDecoder                      toolbox.BrowserSheetDecoder
+	sheetSlots, largeSheetSlots       chan struct{}
 	thumbnailSettings                 browserThumbnailSettings
 	probeSlots, playSlots, imageSlots chan struct{}
 	hoverSlots, photoSlots            chan struct{}
 	info                              *browserMediaCache[toolbox.BrowserMediaInfo]
 	thumbnails, images                *browserMediaCache[[]byte]
-	hover                             *browserMediaCache[[]byte]
+	hover, sheets                     *browserMediaCache[[]byte]
 	hls                               *browserMediaCache[[]byte]
 }
 
@@ -119,8 +132,14 @@ func (b *fileBrowser) mediaState() *browserMediaState {
 	if b.media == nil {
 		b.media = &browserMediaState{probeSlots: make(chan struct{}, 2), playSlots: make(chan struct{}, 2), imageSlots: make(chan struct{}, 2), info: newBrowserMediaCache[toolbox.BrowserMediaInfo](1024, 1024), thumbnails: newBrowserMediaCache[[]byte](4096, 16<<20), images: newBrowserMediaCache[[]byte](12, 32<<20)}
 		b.media.hoverSlots = make(chan struct{}, 1)
+		// Each sheet runs a two-thread decoder. Leave capacity for the
+		// foreground player, thumbnails and other toolbox tasks.
+		workers := min(4, max(1, runtime.GOMAXPROCS(0)/3))
+		b.media.sheetSlots = make(chan struct{}, workers)
+		b.media.largeSheetSlots = make(chan struct{}, max(1, workers/2))
 		b.media.photoSlots = make(chan struct{}, 2)
 		b.media.hover = newBrowserMediaCache[[]byte](24, 16<<20)
+		b.media.sheets = newBrowserMediaCache[[]byte](256, 16<<20)
 		b.media.hls = newBrowserMediaCache[[]byte](48, 24<<20)
 	}
 	return b.media
@@ -137,26 +156,10 @@ func (b *fileBrowser) browserProbeProgram() string {
 	return toolbox.DefaultConfig().FFprobe
 }
 func (b *fileBrowser) probeBrowserMedia(ctx context.Context, f *os.File, st os.FileInfo) (toolbox.BrowserMediaInfo, error) {
-	state, key := b.mediaState(), browserMediaKey(f, st)
-	if info, ok := state.info.get(key); ok {
-		return info, nil
-	}
-	select {
-	case state.probeSlots <- struct{}{}:
-		defer func() { <-state.probeSlots }()
-	case <-ctx.Done():
-		return toolbox.BrowserMediaInfo{}, ctx.Err()
-	}
-	if info, ok := state.info.get(key); ok {
-		return info, nil
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
-	info, err := toolbox.ProbeBrowserMedia(probeCtx, b.browserProbeProgram(), f)
-	if err == nil {
-		state.info.put(key, info, 1)
-	}
-	return info, err
+	// Only join after the route has authorized and pinned this request's file.
+	return b.cachedBrowserProbe(ctx, browserMediaKey(f, st), func(work context.Context) (toolbox.BrowserMediaInfo, error) {
+		return toolbox.ProbeBrowserMedia(work, b.browserProbeProgram(), f)
+	})
 }
 func (b *fileBrowser) mediaInfo(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
@@ -287,6 +290,7 @@ func (b *fileBrowser) previewBrowserImage(w http.ResponseWriter, r *http.Request
 			w.Write(data)
 		}
 	}
+	revision := state.images.revision()
 	if data, ok := state.images.get(key); ok {
 		serve(data)
 		return
@@ -313,6 +317,6 @@ func (b *fileBrowser) previewBrowserImage(w http.ResponseWriter, r *http.Request
 		browserFail(w, local, err)
 		return
 	}
-	state.images.put(key, data, len(data))
+	state.images.store(revision, key, data, len(data))
 	serve(data)
 }

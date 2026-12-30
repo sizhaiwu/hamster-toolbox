@@ -9,14 +9,15 @@ window.explorerPanes=(()=>{
  const child=Boolean(host);
  if(child)document.documentElement.classList.add('explorer-embedded');
  let rail,observer,scheduled=0,weights=[],layoutKey='',ready=false,resizing;
- let primaryScroll,scrollRange,mirroredY=0;
+ let primaryScroll;
  // activeFileTab owns the primary listing. Shared controls instead follow the
  // last focused pane, even while keyboard focus is in the sidebar or tab strip.
  let focused='';
  const focusedID=()=>frames.has(focused)?focused:activeFileTab;
  const groupTabs=group=>group?fileTabs.filter(t=>!t.bin&&t.group===group):[];
  const siblings=()=>groupTabs(activeTab()?.group).filter(t=>t.id!==activeFileTab);
- const dirty=()=>mutating||transferBusy()||editorTabs.some(tabDirty)||savingEditor()||!!inlineRename||Boolean(document.querySelector('dialog[open]'));
+ const dirty=()=>mutating||transferBusy()||editorTabs.some(tabDirty)||savingEditor()||!!inlineRename||
+   $('propertiesClose').disabled||Boolean(document.querySelector('dialog[open]:not(#propertiesDialog)'));
  const peer={
    dirty,
    drag:()=>explorerResourceDrag,
@@ -42,6 +43,7 @@ window.explorerPanes=(()=>{
    },
    appearance(options){Object.assign(explorerOptions,options);applyExplorerAppearance()},
    clearThumbnails(){clearPhotoCache()},
+   previewBackground(value){listVideoPreviews.setBackground(value)},
    pagination(size,all){setExplorerPagination(size,all,true)},
    snapshot(){
      if(!ready)return;
@@ -129,7 +131,7 @@ window.explorerPanes=(()=>{
    const tab=fileTabs.find(t=>t.id===record.id);
    if(!tab||!state||tab.id!==state.id||tab.id===activeFileTab||!allowedLocation(state))return;
    const changed=tab.path!==state.path||tab.root!==state.root;
-   Object.assign(tab,restoreHistoryLocation(state),{back:state.back.slice(),forward:state.forward.slice()});
+   Object.assign(tab,restoreHistoryLocation(state),{back:state.back.slice(),forward:state.forward.slice(),[directoryIdentity]:state[directoryIdentity]});
    if(!save)return;
    if(changed){
      renderTabs();
@@ -357,36 +359,17 @@ window.explorerPanes=(()=>{
    };
    return record;
  }
- // The first listing uses document scrolling (including history restoration,
- // marquee autoscroll and virtual rows). Mirror its range at the pane edge.
- function syncPrimaryScroll(){
-   if(rail.hidden||primaryScroll.hidden)return;
-   if(Math.abs(primaryScroll.scrollTop-window.scrollY)>.5)primaryScroll.scrollTop=window.scrollY;
-   mirroredY=primaryScroll.scrollTop;
- }
- function sizePrimaryScroll(){
-   if(rail.hidden)return;
-   const doc=document.scrollingElement;
-   const range=doc.scrollHeight-doc.clientHeight;
-   primaryScroll.hidden=range<=0;
-   scrollRange.style.height='calc(100% + '+Math.max(0,range)+'px)';
-   syncPrimaryScroll();
- }
  function createPrimaryScroll(){
-   primaryScroll=document.createElement('div');primaryScroll.id='primaryPaneScroll';
-   primaryScroll.tabIndex=-1;primaryScroll.setAttribute('aria-hidden','true');
-   scrollRange=document.createElement('div');
-   primaryScroll.append(scrollRange);rail.append(primaryScroll);
-   primaryScroll.addEventListener('pointerdown',()=>markFocused(activeFileTab));
-   primaryScroll.addEventListener('scroll',()=>{
-     if(rail.hidden||primaryScroll.hidden||primaryScroll.scrollTop===mirroredY)return;
-     window.scrollTo({top:primaryScroll.scrollTop,behavior:'instant'});
-   },{passive:true});
-   window.addEventListener('scroll',syncPrimaryScroll,{passive:true});
-   if(window.ResizeObserver){
-     const resize=new ResizeObserver(sizePrimaryScroll);
-     resize.observe(document.querySelector('#app>main'));resize.observe(rail);
-   }
+   if(window.toolboxDesktopMedia?.standalone)return;
+   primaryScroll=window.createWorkspaceScrollTrack?.($('app'),document.querySelector('#app>main'),'primaryPaneScroll');
+   if(!primaryScroll)return;
+   const {track}=primaryScroll;
+   document.documentElement.classList.add('explorer-scroll');
+   if(!child)track.addEventListener('pointerdown',()=>markFocused(activeFileTab));
+   return (top,bottom)=>{
+     track.style.top=Math.ceil(top)+'px';
+     track.style.bottom=Math.ceil(bottom)+'px';
+   };
  }
  function schedule(){if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;layout()})}
  function layout(){
@@ -418,9 +401,12 @@ window.explorerPanes=(()=>{
    document.documentElement.style.setProperty('--pane-reserved',(reserved/zoom)+'px');
    rail.hidden=false;rail.style.width=reserved+'px';rail.style.top=tabs.getBoundingClientRect().bottom+'px';
    const viewer=$('viewer');
-   viewer.style.setProperty('--pane-left',main.getBoundingClientRect().left+'px');
+   const left=main.getBoundingClientRect().left+'px';
+   for(const panel of [viewer,$('propertiesDialog')]){
+     panel.style.setProperty('--pane-left',left);
+     panel.style.setProperty('--pane-right',rail.style.width);
+   }
    viewer.style.setProperty('--pane-top',rail.style.top);
-   viewer.style.setProperty('--pane-right',rail.style.width);
    if(viewer.open&&viewer.classList.contains('pane-preview'))configureCompactViewer();
    others.forEach((tab,i)=>{
      const record=frames.get(tab.id)||addFrame(tab);
@@ -432,13 +418,12 @@ window.explorerPanes=(()=>{
      document.getElementById(tab.id)?.setAttribute('aria-controls',record.frame.id);
    });
    markFocused(focused,true);
-   sizePrimaryScroll();
+   primaryScroll?.update();
  }
  function render(){
    if(child||window.toolboxDesktopMedia?.standalone)return;
    if(!rail){
      rail=document.createElement('div');rail.id='explorerPanes';rail.hidden=true;document.body.append(rail);
-     createPrimaryScroll();
      $('paneToggle').onclick=toggle;
      if(window.ResizeObserver){
        observer=new ResizeObserver(schedule);
@@ -446,7 +431,7 @@ window.explorerPanes=(()=>{
      }
      window.addEventListener('resize',schedule);
      function focusPrimary(event){
-       if(frames.size&&event.target.closest?.('#app>main,#viewer')&&!event.target.closest('.tabs-row'))markFocused(activeFileTab);
+       if(frames.size&&event.target.closest?.('#app>main,#viewer,#propertiesDialog')&&!event.target.closest('.tabs-row'))markFocused(activeFileTab);
      }
      document.addEventListener('pointerdown',focusPrimary,true);
      document.addEventListener('focusin',focusPrimary,true);
@@ -480,7 +465,7 @@ window.explorerPanes=(()=>{
    window.addEventListener('focus',()=>host.focus());
    window.addEventListener('hamster-explorer-ready',()=>{ready=true;host.attach(peer)},{once:true});
  }
- return {child,connect,restore,publish,hostAction,open:location=>host.open(location),
+ return {child,connect,restore,publish,hostAction,createPrimaryScroll,open:location=>host.open(location),
    focusedID,navigateSidebar,routeClipboardKey,openPrimaryPreview,pin:(folder,add)=>host.pin(folder,add),pinned:folder=>host.pinned(folder),
    toggle,render,menu,canLeave,interceptSwitch,other,notify,reset,schedule,currentDrag,pointerDrag,
    expire(){if(child)host.expire();else reset()},

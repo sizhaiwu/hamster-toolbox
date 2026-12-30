@@ -18,7 +18,10 @@ import (
 // A thumbnail or media probe may briefly hold the file without delete sharing.
 // Recheck identity on every attempt and never retry an overwrite or ACL error.
 func renameBrowserItem(ctx context.Context, ref *toolbox.BrowserItemRef, src, dst string) error {
-	for delay := 40 * time.Millisecond; ; delay *= 2 {
+	// Windows cover extraction can take up to six seconds under load. Poll
+	// frequently enough to resume promptly once the reader releases the file.
+	deadline := time.Now().Add(6500 * time.Millisecond)
+	for delay := 40 * time.Millisecond; ; delay = min(delay*2, 200*time.Millisecond) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -26,13 +29,17 @@ func renameBrowserItem(ctx context.Context, ref *toolbox.BrowserItemRef, src, ds
 			return err
 		}
 		err := toolbox.BrowserMove(src, dst)
-		if !fileBusyError(err) || delay > 640*time.Millisecond {
+		if !fileBusyError(err) {
+			return err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(delay):
+		case <-time.After(min(delay, remaining)):
 		}
 	}
 }

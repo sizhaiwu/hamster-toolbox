@@ -144,7 +144,9 @@ func (b *fileBrowser) populateSortSizes(ctx context.Context, items []browserEntr
 			cancel()
 		}
 		item := &items[i]
-		if !item.Dir {
+		if !item.Dir || item.FolderSize != nil {
+			// A folder-size or total-count filter has already measured this
+			// entry in the same request. Don't overwrite it with older data.
 			continue
 		}
 		if scan == nil || scan.Err() != nil {

@@ -22,6 +22,10 @@ runPaneTest(async(page,root)=>{
  const read=()=>page.evaluate(()=>[...document.querySelectorAll('#entries>.entry')].find(c=>c.explorerEntry.Name==='growing')?.querySelector('.entry-meta')?.textContent);
  await page.waitForFunction(()=>[...document.querySelectorAll('#entries>.entry')].some(c=>c.querySelector('.entry-meta')?.textContent==='1.00 KiB'));
  await page.waitForTimeout(500);
+ // Windows may deliver a final WRITE for the freshly created fixture just
+ // after the watcher attaches. Measure reloads during the writes below.
+ const listsBeforeWrites=counts.lists;
+ assert(listsBeforeWrites>0);
  const start=Date.now(),samples=[];
  for(let i=0;i<30;i++){
   if(i<15)await fs.appendFile(file,block);
@@ -36,7 +40,7 @@ runPaneTest(async(page,root)=>{
  assert.equal(final,'31.00 KiB');
  assert(samples.length>=3&&samples.every(([,v])=>v?.endsWith('KiB')));
  assert.equal(counts.stable,1);
- assert.equal(counts.lists,1);
+ assert.equal(counts.lists,listsBeforeWrites,'nested writes must not reload the parent');
  await fs.writeFile(path.join(folder,'direct'),block);
  await page.waitForFunction(()=>[...document.querySelectorAll('#entries>.entry')].some(c=>c.querySelector('.entry-meta')?.textContent==='32.00 KiB'));
  await fs.unlink(file);

@@ -54,6 +54,9 @@ func TestNativeMediaWindowIntegration(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "native-synthetic-owner")
 	m := b.nativePlayer()
 	m.program = program
+	// Register temporary media before player cleanup so a failed assertion
+	// still closes all player handles before Windows removes the files.
+	clip := filepath.Join(t.TempDir(), "silent-demo.mp4")
 	// Images exercise the same native window placement without generating sound.
 	image, _ := filepath.Abs("samples/assets/color-card.jpg")
 	for i := 0; i < 3; i++ {
@@ -104,6 +107,18 @@ func TestNativeMediaWindowIntegration(t *testing.T) {
 		return len(sessions) == 3
 	})
 	s := sessions[0]
+	s.mu.Lock()
+	screen := s.display
+	s.mu.Unlock()
+	if screen.name != "" {
+		var names []string
+		var index int
+		if json.Unmarshal(nativeMediaProperty(t, s, "display-names"), &names) != nil || len(names) == 0 || names[0] != screen.name ||
+			json.Unmarshal(nativeMediaProperty(t, s, "screen"), &index) != nil || index != screen.index {
+			t.Fatalf("selected screen %+v, mpv reported %v, index %d", screen, names, index)
+		}
+		t.Logf("mpv screen %d %s, usable %dx%d, DPI %d", index, names[0], screen.width, screen.height, screen.dpi)
+	}
 	if err := s.request([]any{"set_property", "geometry", "720x500+40+40"}); err != nil {
 		t.Fatal("geometry resize", err)
 	}
@@ -111,7 +126,7 @@ func TestNativeMediaWindowIntegration(t *testing.T) {
 	nativeMediaWait(t, "remember resize", func() bool {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		return m.windowMemory["image"] == (nativeWindowMemory{720, 500})
+		return m.windowMemory[screen.memoryKey("image")] == (nativeWindowMemory{720, 500})
 	})
 	if err := s.request([]any{"keypress", "WHEEL_UP"}); err != nil {
 		t.Fatal(err)
@@ -141,11 +156,10 @@ func TestNativeMediaWindowIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted, _ := newFileBrowser(m.dataDir, "owner")
-	if got := restarted.nativePlayer().windowMemory["image"]; got != (nativeWindowMemory{720, 500}) {
+	if got := restarted.nativePlayer().windowMemory[screen.memoryKey("image")]; got != (nativeWindowMemory{720, 500}) {
 		t.Fatal("tiling overwrote manual size", got)
 	}
 	ffmpeg, _ := filepath.Abs("tools/ffmpeg/bin/ffmpeg.exe")
-	clip := filepath.Join(t.TempDir(), "silent-demo.mp4")
 	if out, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=25:d=10", "-an", "-c:v", "libx264", "-y", clip).CombinedOutput(); err != nil {
 		t.Fatal("synthetic silent video", err, string(out))
 	}
@@ -181,4 +195,63 @@ func TestNativeMediaWindowIntegration(t *testing.T) {
 	t.Logf("native video: decoder=%s, duration=%.1f, paused=%v, volume=%.0f, position=%.1f", video.view.Decoder, video.view.Duration, video.view.Paused, video.view.Volume, video.view.Time)
 	video.mu.Unlock()
 	t.Log("three native windows: image wheel zoom, remembered 720x500, cascade preserved size, tile and group controls acknowledged")
+	if err := video.request([]any{"set_property", "geometry", "720x500+40+40"}); err != nil {
+		t.Fatal(err)
+	}
+	saved := nativeWindowMemory{720, 500}
+	video.mu.Lock()
+	videoKey := video.display.memoryKey("video")
+	video.mu.Unlock()
+	nativeMediaWait(t, "remember video size", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.windowMemory[videoKey] == saved
+	})
+	if err := video.request([]any{"quit"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []struct {
+		size  string
+		ratio float64
+	}{{"640x360", 16.0 / 9}, {"360x640", 9.0 / 16}, {"480x480", 1}} {
+		file := filepath.Join(filepath.Dir(clip), format.size+".mp4")
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s="+format.size+":d=2", "-an", "-c:v", "libx264", file).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		if err := m.open(file, "video"); err != nil {
+			t.Fatal(err)
+		}
+		var player *nativePlayback
+		var width, height int
+		nativeMediaWait(t, "window "+format.size, func() bool {
+			for _, s := range m.mediaSessions() {
+				s.mu.Lock()
+				v := s.view
+				s.mu.Unlock()
+				if v.Path == file && v.Width > 0 && v.Height > 0 {
+					player, width, height = s, v.Width, v.Height
+					return true
+				}
+			}
+			return false
+		})
+		t.Logf("video %s opened at %dx%d", format.size, width, height)
+		if mathAbs(float64(width*height)/float64(saved.Width*saved.Height)-1) > 0.01 || mathAbs(float64(width)/float64(height)-format.ratio) > 0.01 {
+			t.Fatalf("expected original ratio and similar area to %+v", saved)
+		}
+		if err := player.request([]any{"quit"}); err != nil {
+			t.Fatal(err)
+		}
+		nativeMediaWait(t, "window closed", func() bool {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return m.sessions[player.view.ID] == nil
+		})
+		m.mu.Lock()
+		memory := m.windowMemory[videoKey]
+		m.mu.Unlock()
+		if memory != saved {
+			t.Fatal("automatic sizing replaced the manual area", memory)
+		}
+	}
 }

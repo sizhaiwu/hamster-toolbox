@@ -51,7 +51,8 @@ const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     });
     console.log('1000 folders, navigation through second animation frame (ms)',times);
     const rows=page.locator('#entries>.entry');
-    assert.equal(await rows.count(),1000);
+    assert.equal(await page.evaluate(()=>rows.length),1000);
+    assert(await rows.count()<100);
     const first=rows.first().locator('.entry-open');
     const height=()=>page.locator('#entries').evaluate(el=>el.getBoundingClientRect().height);
     for(const [density,fontScale,tile,scale,width] of [
@@ -114,9 +115,23 @@ const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     const box=await editor.boundingBox();
     assert(box.x>=bounds.x&&box.x+box.width<=bounds.x+bounds.width+1);
     await page.keyboard.press('Escape');
-    await rows.last().locator('.entry-open').focus();
+    await page.keyboard.press('End');
     await settle();
+    assert.equal(await page.evaluate(()=>document.activeElement.closest('.entry')?.explorerEntry.Version),'v999');
     assert(await rows.last().evaluate(el=>el.getBoundingClientRect().top<innerHeight),'jump to offscreen folder');
+    await page.evaluate(()=>{scrollTo(0,0);view='grid';setView()});
+    await settle();
+    const gridHeight=await height();
+    for(const ratio of [.25,.5,.75,1]){
+      await page.evaluate(f=>scrollTo(0,document.documentElement.scrollHeight*f),ratio);
+      await settle();
+      assert(Math.abs(await height()-gridHeight)<1,'grid pitch must stay stable during jumps');
+    }
+    await page.waitForFunction(()=>selectionCards.every(c=>c.meta&&c.more&&c.check)&&selectionCards.at(-1).card.explorerEntry===rows.at(-1));
+    assert(await rows.last().evaluate(el=>el.getBoundingClientRect().top<innerHeight),'end of virtual grid must be reachable');
+    await page.evaluate(()=>{view='list';setView();scrollTo(0,0)});
+    await settle();
+    assert.equal(await rows.first().evaluate(el=>el.explorerEntry.Version),'v0');
     assert.deepEqual(errors,[]);
     console.log('PASS large directory layout, density, columns, scrolling, marquee and inline rename');
   }finally{await browser.close()}

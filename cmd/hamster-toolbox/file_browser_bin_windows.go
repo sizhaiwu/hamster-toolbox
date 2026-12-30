@@ -17,27 +17,27 @@ var shellStrRet = windows.NewLazySystemDLL("shlwapi.dll").NewProc("StrRetToBufW"
 
 // The recycle bin is a virtual Shell folder. Ask Windows for display values
 // and opaque item identities, never edit the underlying $I / $R records.
-func readShellBin(input explorerShellInput) ([]explorerBinItem, error) {
+func readShellBin(input explorerShellInput) (explorerShellResult, error) {
 	var pidl uintptr
 	hr, _, _ := shell32Explorer.NewProc("SHGetSpecialFolderLocation").Call(0, 10, uintptr(unsafe.Pointer(&pidl)))
 	if int32(hr) < 0 || pidl == 0 {
-		return nil, errShellRead
+		return explorerShellResult{}, errShellRead
 	}
 	defer shellFree.Call(pidl)
 	var desktop, bin, enum *shortcutCOM
 	hr, _, _ = shell32Explorer.NewProc("SHGetDesktopFolder").Call(uintptr(unsafe.Pointer(&desktop)))
 	if int32(hr) < 0 || desktop == nil {
-		return nil, errShellRead
+		return explorerShellResult{}, errShellRead
 	}
 	defer shellRelease(desktop)
 	hr, _, _ = syscall.SyscallN(desktop.table[5], uintptr(unsafe.Pointer(desktop)), pidl, 0, uintptr(unsafe.Pointer(&shellFolder2IID)), uintptr(unsafe.Pointer(&bin)))
 	if int32(hr) < 0 || bin == nil {
-		return nil, errShellRead
+		return explorerShellResult{}, errShellRead
 	}
 	defer shellRelease(bin)
 	hr, _, _ = syscall.SyscallN(bin.table[4], uintptr(unsafe.Pointer(bin)), 0, 0x20|0x40|0x80, uintptr(unsafe.Pointer(&enum)))
 	if int32(hr) < 0 {
-		return nil, errShellRead
+		return explorerShellResult{}, errShellRead
 	}
 	if enum != nil {
 		defer shellRelease(enum)
@@ -57,25 +57,33 @@ func readShellBin(input explorerShellInput) ([]explorerBinItem, error) {
 		return child, nil
 	}
 	if input.Action == "bin-delete" && !input.Confirmed {
-		return nil, errors.New("操作参数无效")
+		return explorerShellResult{}, errors.New("操作参数无效")
 	}
 	if input.Action == "restore" || input.Action == "bin-delete" {
-		return nil, withBinSelection(input.Keys, next,
-			func(child uintptr) string { return describeRecycled(bin, child, false).Key },
+		return explorerShellResult{}, withBinSelection(input.Keys, next,
+			func(child uintptr) string { return describeRecycled(bin, child, nil).Key },
 			func(child uintptr) { shellFree.Call(child) },
 			func(children []uintptr) error { return invokeBinSelection(bin, children, input.Action) })
 	}
-	var items []explorerBinItem
+	var columns *binColumns
+	if input.Action == "bin" {
+		columns = &binColumns{size: binColumnKey(bin, 3), deleted: binColumnKey(bin, 2)}
+	}
+	var result explorerShellResult
 	for {
 		child, err := next()
 		if err != nil {
-			return nil, err
+			return explorerShellResult{}, err
 		}
 		if child == 0 {
 			break
 		}
-		entry := describeRecycled(bin, child, true)
+		entry := describeRecycled(bin, child, columns)
 		shellFree.Call(child)
+		if input.Action == "bin-snapshot" {
+			result.addBinSnapshotItem(entry)
+			continue
+		}
 		if entry.Name == "" {
 			continue
 		}
@@ -85,9 +93,23 @@ func readShellBin(input explorerShellInput) ([]explorerBinItem, error) {
 		if entry.Kind != "image" && entry.Kind != "video" {
 			entry.MediaPath = ""
 		}
-		items = append(items, entry)
+		result.Bin = append(result.Bin, entry)
 	}
-	return items, nil
+	return result, nil
+}
+
+// Only a single-item confirmation displays the original name and location.
+// Preserve missing or duplicate keys so the client will refuse confirmation.
+func (r *explorerShellResult) addBinSnapshotItem(item explorerBinItem) {
+	if len(r.BinKeys) == 0 && len(r.Bin) == 0 {
+		r.Bin = []explorerBinItem{{Key: item.Key, Name: item.Name, Location: item.Location}}
+		return
+	}
+	if len(r.Bin) != 0 {
+		r.BinKeys = append(r.BinKeys, r.Bin[0].Key)
+		r.Bin = nil
+	}
+	r.BinKeys = append(r.BinKeys, item.Key)
 }
 
 // Keep only the selected PIDLs alive until the native multi-selection menu
@@ -203,7 +225,7 @@ func invokeBinSelection(bin *shortcutCOM, children []uintptr, action string) err
 	return invokeShellMenu(menu, uintptr(unsafe.Pointer(verb)), nil)
 }
 
-func describeRecycled(bin *shortcutCOM, child uintptr, listing bool) explorerBinItem {
+func describeRecycled(bin *shortcutCOM, child uintptr, columns *binColumns) explorerBinItem {
 	detail := func(index int) string {
 		// SHELLDETAILS begins with two 32-bit integers followed by STRRET.
 		var storage [40]uint64
@@ -226,10 +248,12 @@ func describeRecycled(bin *shortcutCOM, child uintptr, listing bool) explorerBin
 		return windows.UTF16ToString(text[:])
 	}
 	entry := explorerBinItem{Name: detail(0), Location: detail(1), Deleted: detail(2)}
-	if listing {
-		entry.Size = detail(3)
-		entry.Bytes = binNumber(bin, child, 3)
-		entry.DeletedAt = binNumber(bin, child, 2)
+	if columns != nil {
+		entry.Bytes = binNumber(bin, child, columns.size)
+		if entry.Bytes == nil {
+			entry.Size = detail(3)
+		}
+		entry.DeletedAt = binNumber(bin, child, columns.deleted)
 	}
 	var attrs uint32 = 0x20000000
 	hr, _, _ := syscall.SyscallN(bin.table[9], uintptr(unsafe.Pointer(bin)), 1, uintptr(unsafe.Pointer(&child)), uintptr(unsafe.Pointer(&attrs)))
@@ -247,16 +271,26 @@ func describeRecycled(bin *shortcutCOM, child uintptr, listing bool) explorerBin
 
 var shellVariantClear = windows.NewLazySystemDLL("oleaut32.dll").NewProc("VariantClear")
 
-// GetDetailsOf is localized and rounded. Sort on the typed Shell column
-// instead of parsing units, date formats and bidi markers from its text.
-func binNumber(bin *shortcutCOM, child uintptr, index uintptr) *int64 {
+// Map column indexes once per Shell folder, not once per recycled file.
+type binColumns struct{ size, deleted *[5]uint32 }
+
+func binColumnKey(bin *shortcutCOM, index uintptr) *[5]uint32 {
 	var key [5]uint32
 	hr, _, _ := syscall.SyscallN(bin.table[19], uintptr(unsafe.Pointer(bin)), index, uintptr(unsafe.Pointer(&key)))
 	if int32(hr) < 0 {
 		return nil
 	}
+	return &key
+}
+
+// GetDetailsOf is localized and rounded. Sort on the typed Shell column
+// instead of parsing units, date formats and bidi markers from its text.
+func binNumber(bin *shortcutCOM, child uintptr, key *[5]uint32) *int64 {
+	if key == nil {
+		return nil
+	}
 	var value [3]uint64
-	hr, _, _ = syscall.SyscallN(bin.table[17], uintptr(unsafe.Pointer(bin)), child, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
+	hr, _, _ := syscall.SyscallN(bin.table[17], uintptr(unsafe.Pointer(bin)), child, uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&value)))
 	if int32(hr) < 0 {
 		return nil
 	}

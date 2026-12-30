@@ -21,15 +21,27 @@ type directoryListingSnapshot struct {
 	Modified time.Time
 }
 
+type folderLocation struct {
+	Redirect  string
+	Gone      bool
+	FolderRef string
+}
+
+var trackLocalFolder = func(string, *os.File, string, bool) folderLocation { return folderLocation{} }
+
 func (b *fileBrowser) readDirectoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, search string, dirs, recursive, force, hideHidden bool, sortKey string) ([]browserEntry, error) {
 	return b.directoryListing(r, path, scope, browserListRequest{Search: search, DirectoriesOnly: dirs, Recursive: recursive, Force: force, HideHidden: hideHidden, Sort: sortKey})
 }
 
 func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *toolbox.BrowserScope, req browserListRequest) ([]browserEntry, error) {
 	search, dirs, recursive, force, hideHidden, sortKey := req.Search, req.DirectoriesOnly, req.Recursive && req.Search != "", req.Force, req.HideHidden, req.Sort
-	directory, err := toolbox.BrowseOpen(path)
-	if err != nil {
-		return nil, err
+	directory := req.listingDir
+	if directory == nil {
+		var err error
+		directory, err = toolbox.BrowseOpen(path)
+		if err != nil {
+			return nil, err
+		}
 	}
 	defer directory.Close()
 	info, err := directory.Stat()
@@ -49,17 +61,32 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 	b.listingMu.Lock()
 	epoch := b.listingEpoch
 	metadata := browserMetadataSort(sortKey)
-	key := fmt.Sprintf("%s|%s|%s|%t|%t|%t|%t|%t|%s|%d|%d", scopeKey, path, search, dirs, recursive, hideHidden, req.ShowDotfiles, req.HideSystem, metadata, revision, epoch)
+	key := fmt.Sprintf("%s|%s|%s|%s|%t|%t|%t|%t|%t|%s|%d|%d", scopeKey, path, directory.Name(), search, dirs, recursive, hideHidden, req.ShowDotfiles, req.HideSystem, metadata, revision, epoch)
 	cached, ok := b.listings[key]
 	b.listingMu.Unlock()
-	if !force && ok && time.Since(cached.At) < 5*time.Second && cached.Modified.Equal(info.ModTime()) {
+	fresh := ok && time.Since(cached.At) < 5*time.Second
+	if !force && fresh && metadata != "count" && cached.Modified.Equal(info.ModTime()) {
 		return append([]browserEntry(nil), cached.Items...), nil
 	}
 	items := []browserEntry{}
-	// Resolve the parent once. Aliases, shares and recursive searches keep
-	// their per-path validation. A listing never authorizes a later write.
-	useIDs := scope == nil && !recursive && directory.Name() == filepath.Clean(path) &&
-		!networkSizePath(path) && browserListingIDs(directory)
+	// BrowseOpen has verified the physical parent. Keep the requested path
+	// for display and pin each reference to the actual enumerated parent.
+	alias := directory.Name() != filepath.Clean(path)
+	useIDs := scope == nil && !recursive && browserParentIDs(directory, path)
+	// A changed child need not change its parent timestamp. Revalidate direct
+	// counts against the fresh NTFS ID and the child's own timestamp, not just
+	// the parent. F5, aliases and shared/network locations always re-enumerate.
+	var counts map[string]*browserEntry
+	if metadata == "count" && useIDs && !alias && fresh && (!force || req.ReuseFolderSizes) {
+		counts = make(map[string]*browserEntry, len(cached.Items))
+		for i := range cached.Items {
+			old := &cached.Items[i]
+			if old.listed != nil && old.SortMetadata != nil && old.SortMetadata.Count != nil {
+				counts[old.Name] = old
+			}
+		}
+	}
+	reusedCounts := false
 	needle := strings.ToLower(search)
 	ctx := r.Context()
 	program := ""
@@ -159,13 +186,29 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 				entry := browserEntry{Name: d.Name(), Path: display, Dir: st.IsDir(), Kind: kind, Size: st.Size(), Modified: st.ModTime()}
 				if ordinary {
 					entry.listed = st
+					if alias {
+						entry.listed = toolbox.ListedBrowserAlias(directory, st)
+					}
 				}
 				if metadata == "count" && st.IsDir() {
-					if sub, e := toolbox.BrowseOpen(child); e == nil {
-						count := readBrowserCount(ctx, sub, scope, req, false)
-						sub.Close()
-						if count != nil {
-							entry.SortMetadata = &browserSortMetadata{Count: count}
+					if old := counts[d.Name()]; old != nil && ordinary && os.SameFile(old.listed, st) {
+						if current, e := os.Lstat(child); e == nil && current.IsDir() && current.ModTime().Equal(old.Modified) {
+							entry.SortMetadata = old.SortMetadata
+							entry.Modified = current.ModTime()
+							reusedCounts = true
+						}
+					}
+					if entry.SortMetadata == nil {
+						sub, e := toolbox.BrowseOpen(child)
+						if e == nil {
+							if current, e := sub.Stat(); e == nil {
+								entry.Modified = current.ModTime()
+							}
+							count := readBrowserCount(ctx, sub, scope, req, false)
+							sub.Close()
+							if count != nil {
+								entry.SortMetadata = &browserSortMetadata{Count: count}
+							}
 						}
 					}
 				} else if metadata != "" {
@@ -208,7 +251,11 @@ func (b *fileBrowser) directoryListing(r *http.Request, path string, scope *tool
 		if len(b.listings) >= 8 || count > 200000 {
 			b.listings = map[string]directoryListingSnapshot{}
 		}
-		b.listings[key] = directoryListingSnapshot{append([]browserEntry(nil), items...), time.Now(), info.ModTime()}
+		at := time.Now()
+		if reusedCounts {
+			at = cached.At // Reuse must not extend the original expiry.
+		}
+		b.listings[key] = directoryListingSnapshot{append([]browserEntry(nil), items...), at, info.ModTime()}
 	}
 	b.listingMu.Unlock()
 	return items, nil

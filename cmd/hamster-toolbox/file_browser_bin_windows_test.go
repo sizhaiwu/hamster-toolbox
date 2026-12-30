@@ -13,6 +13,21 @@ import (
 	"testing"
 )
 
+func TestBinSnapshot(t *testing.T) {
+	var result explorerShellResult
+	item := explorerBinItem{Key: "a", Name: "image.jpg", Location: "Photos", MediaPath: "private"}
+	result.addBinSnapshotItem(item)
+	if len(result.Bin) != 1 || result.Bin[0].MediaPath != "" || result.Bin[0].Name != item.Name || result.Bin[0].Location != item.Location || result.Bin[0].Key != item.Key {
+		t.Fatal("wrong single-item confirmation")
+	}
+	result.addBinSnapshotItem(explorerBinItem{Key: "b"})
+	result.addBinSnapshotItem(item)
+	result.addBinSnapshotItem(explorerBinItem{})
+	if result.Bin != nil || !slices.Equal(result.BinKeys, []string{"a", "b", "a", ""}) {
+		t.Fatal("snapshot must include every key and no item details")
+	}
+}
+
 // Fake the native vtable so tests never delete real Recycle Bin items.
 func TestConfirmedBinDelete(t *testing.T) {
 	var calls []int

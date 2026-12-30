@@ -26,12 +26,27 @@ const viewerImageCacheLimit=16*1024*1024,viewerImageItemLimit=8*1024*1024;
 function viewerImageKey(item,itemRoot){return JSON.stringify([itemRoot,item.Path,item.Version,item.Size,item.Modified])}
 function retireViewerImage(entry){if(!entry)return;entry.retired=true;entry.decodedImage?.removeAttribute('src');entry.decodedImage=null;entry.decodedBytes=0;if(entry.url&&!entry.references){URL.revokeObjectURL(entry.url);entry.url=null}}
 function desktopViewerImageURL(entry){if(!entry.url)entry.url=URL.createObjectURL(entry.blob);return entry.url}
+async function jpegDimensions(blob){
+  const data=new DataView(await blob.slice(0,524288).arrayBuffer());
+  if(data.byteLength<4||data.getUint16(0)!==0xffd8)return;
+  for(let p=2;p+4<data.byteLength;){
+    if(data.getUint8(p)!==0xff)break;
+    const marker=data.getUint8(p+1);
+    if(marker===0xff){p++;continue}
+    if(marker===0xda||marker===0xd9)break;
+    if(marker===0x01||marker>=0xd0&&marker<=0xd7){p+=2;continue}
+    const length=data.getUint16(p+2);
+    if(length<2||p+2+length>data.byteLength)break;
+    if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&length>=7)
+      return {width:data.getUint16(p+7),height:data.getUint16(p+5)};
+    p+=2+length;
+  }
+}
 async function predecodeDesktopImage(key,blob,signal){
   if(!window.hamsterDesktop?.mediaSettings||!blob.type.includes('jpeg')||signal.aborted||typeof blob.slice!=='function')return;
   const entry=viewerImageCache.get(key);if(!entry||entry.decodedImage)return;
   try{
-    const data=new DataView(await blob.slice(0,524288).arrayBuffer());if(data.byteLength<4||data.getUint16(0)!==0xffd8)return;
-    let pixels=0;for(let p=2;p+4<data.byteLength;){if(data.getUint8(p)!==0xff){p++;continue}const marker=data.getUint8(p+1);if(marker===0xff){p++;continue}if(marker===0xda||marker===0xd9)break;if(marker===0x01||marker>=0xd0&&marker<=0xd7){p+=2;continue}const length=data.getUint16(p+2);if(length<2||p+2+length>data.byteLength)break;if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&length>=7){pixels=data.getUint16(p+5)*data.getUint16(p+7);break}p+=2+length}
+    const size=await jpegDimensions(blob),pixels=size&&size.width*size.height;
     const bytes=pixels*4,budget=32*1024*1024;if(!pixels||bytes>budget||signal.aborted||viewerImageCache.get(key)!==entry)return;
     const decoded=[...viewerImageCache.values()].filter(e=>e.decodedImage);let total=decoded.reduce((n,e)=>n+(e.decodedBytes||0),0);
     for(const previous of decoded){if(total+bytes<=budget&&decoded.filter(e=>e.decodedImage).length<2)break;previous.decodedImage.removeAttribute('src');previous.decodedImage=null;total-=previous.decodedBytes||0;previous.decodedBytes=0}
@@ -87,6 +102,232 @@ let viewerImageHelpInstalled=false;
 let filmstripRows=null,filmstripKind='',filmstripRoot='',filmstripCollapsed=false,filmstripItems=[];
 let videoPlayback=null;
 let videoHover=null,hoverLifecycleInstalled=false,hoverPreviewEnabled=true,lastHoverTouch=0;
+const listVideoSeconds=()=>window.toolboxSettings?.ListVideoSeconds||6;
+// Only cards inside the viewport hold decoded frames. A single timer draws
+// all visible sheets; the page never opens one video decoder per thumbnail.
+const listVideoPreviews=(()=>{
+  const visible=new Map(),active=new Set();
+  const concurrency=Math.max(1,Math.min(4,Math.floor((navigator.hardwareConcurrency||6)/3)));
+  const memory=(navigator.deviceMemory<=4?48:96)*1024*1024;
+  const scale=()=>explorerZoom()*(window.devicePixelRatio||1);
+  const iconSize=icon=>Math.max(icon.clientWidth,icon.clientHeight);
+  let observer,resizeObserver,timer,settle,lastScale,background=false,enabled=false;
+  function allowed(){
+    return enabled&&!settle&&!background&&!document.hidden&&!window.toolboxDesktopBackgroundSaving&&
+      !loading&&!mutating&&!selectionMode&&!explorerBlockingDialog();
+  }
+  function dispose(job){
+    job.controller?.abort();
+    job.bitmap?.close();job.bitmap=null;
+    job.canvas?.remove();job.canvas=job.ctx=null;
+    job.card.classList.remove('auto-previewing');
+  }
+  function pause(cancel=true){
+    clearInterval(timer);timer=null;
+    if(cancel)for(const job of active)job.controller.abort();
+  }
+  function leave(card){
+    const job=visible.get(card);
+    if(!job)return;
+    resizeObserver?.unobserve(job.icon);
+    visible.delete(card);dispose(job);
+  }
+  function release(card){
+    if(!observer)return;
+    observer?.unobserve(card);
+    delete card.previewTarget;
+    leave(card);
+    if(!visible.size)pause();
+  }
+  function reset(){
+    clearTimeout(settle);settle=null;
+    observer?.disconnect();observer=null;
+    resizeObserver?.disconnect();resizeObserver=null;
+    pause();
+    for(const job of visible.values())dispose(job);
+    visible.clear();
+  }
+  function draw(job,now){
+    const frame=Math.floor((now-job.started)*job.frames/job.span)%job.frames;
+    if(frame===job.frame)return;
+    job.frame=frame;
+    const {width:w,height:h}=job.canvas;
+    job.ctx.drawImage(job.bitmap,(frame%6)*w,Math.floor(frame/6)*h,w,h,0,0,w,h);
+  }
+  const sizes=[[64,'small'],[96,'dense'],[128,'medium'],[160,'grid'],[224,'large'],[320,'retina']];
+  function sheetOptions(pixels,seconds,budget){
+    const manual=Number(window.toolboxSettings?.ListVideoQuality)||0;
+    const wanted=manual||Math.max(64,pixels*1.2);
+    // A decoded bitmap takes up to 4 bytes per pixel. Prefer a shorter
+    // sequence over upscaling blurry frames on a high-density display.
+    let n=sizes.findIndex(([edge])=>edge>=wanted);
+    if(n<0)n=sizes.length-1;
+    while(n>0&&sizes[n][0]**2*4*6*(manual?2:Math.min(4,seconds+1))>budget)n--;
+    const [edge,sheet]=sizes[n];
+    const rows=Math.max(2,Math.min(6,seconds+1,Math.floor(budget/(edge*edge*4*6))));
+    return {edge,sheet,rows,seconds};
+  }
+  function plan(){
+    lastScale=scale();
+    // Reserve a few slots in dense views. A partially visible row should
+    // not change the cache key every time one card enters the viewport.
+    const count=visible.size<=12?visible.size:Math.ceil(visible.size/8)*8;
+    const budget=memory/count,seconds=listVideoSeconds();
+    for(const job of visible.values()){
+      job.size=iconSize(job.icon);
+      const target=sheetOptions(job.size*lastScale,seconds,budget);
+      if(job.target?.edge!==target.edge||job.target?.rows!==target.rows)job.failed=false;
+      job.target=target;
+    }
+  }
+  function ready(job){
+    // A sharper sheet can keep playing as long as it fits. This also avoids
+    // replacing a good sheet over a minor change in the planned frame count.
+    if(!job.bitmap||job.edge<job.target.edge)return false;
+    if(job.edge===job.target.edge&&job.frames===job.target.rows*6)return true;
+    return job.bitmap.width*job.bitmap.height*4*visible.size<=memory;
+  }
+  async function decodeSheet(blob,edge,rows,sourceEdge,signal){
+    if(sourceEdge<=edge)return createImageBitmap(blob);
+    // A cached higher-resolution sheet has the same 6 × rows layout. Round
+    // each tile, not the entire sheet, to keep source rectangles pixel aligned.
+    const size=await jpegDimensions(blob);
+    if(signal.aborted)return;
+    if(!size||size.width%6||size.height%rows)throw Error('invalid sheet dimensions');
+    const w=size.width/6,h=size.height/rows,ratio=Math.min(1,edge/Math.max(w,h));
+    return createImageBitmap(blob,{
+      resizeWidth:6*Math.max(1,Math.round(w*ratio)),
+      resizeHeight:rows*Math.max(1,Math.round(h*ratio)),resizeQuality:'high'
+    });
+  }
+  async function load(job){
+    active.add(job);
+    const controller=job.controller=new AbortController(),signal=controller.signal;
+    const {edge,sheet,rows,seconds}=job.target,item=job.card.explorerEntry;
+    const timeout=setTimeout(()=>{job.failed=true;controller.abort()},20000);
+    let bitmap;
+    try{
+      const response=await fetch(endpoint('video-preview',{path:item.Path,sheet,rows,seconds},job.root),{credentials:'same-origin',signal});
+      if(response.status===429){job.retry=performance.now()+400;return}
+      if(!response.ok)throw Error('preview unavailable');
+      const blob=await response.blob();
+      if(signal.aborted)return;
+      if(!blob.size||blob.size>2*1024*1024)throw Error('invalid preview');
+      bitmap=await decodeSheet(blob,edge,rows,Number(response.headers.get('X-Preview-Edge')),signal);
+      if(signal.aborted||!job.card.isConnected||visible.get(job.card)!==job)return;
+      if(bitmap.width%6||bitmap.height%rows)throw Error('invalid sheet dimensions');
+      const canvas=document.createElement('canvas');
+      canvas.className='auto-video-frame';canvas.setAttribute('aria-hidden','true');
+      canvas.width=bitmap.width/6;canvas.height=bitmap.height/rows;
+      // Keep playing the old sheet until the first replacement frame is ready.
+      const now=performance.now();
+      const replacement={canvas,bitmap,edge,frames:rows*6,ctx:canvas.getContext('2d',{alpha:false}),
+        span:1000*(Number(response.headers.get('X-Preview-Duration'))||seconds),started:job.bitmap?job.started:now};
+      draw(replacement,now);
+      if(job.canvas)job.canvas.replaceWith(canvas);else job.icon.append(canvas);
+      job.bitmap?.close();Object.assign(job,replacement);bitmap=null;
+      job.card.classList.add('auto-previewing');
+    }catch{
+      if(!signal.aborted)job.failed=true;
+    }finally{
+      bitmap?.close();
+      clearTimeout(timeout);job.controller=null;active.delete(job);
+      if(visible.size&&allowed())pump();
+    }
+  }
+  function pump(){
+    const now=performance.now();
+    while(active.size<concurrency){
+      let next;
+      for(const job of visible.values()){
+        if(!job.target||ready(job)||active.has(job)||job.failed||job.retry>now||!job.card.isConnected)continue;
+        if(!next||job.priority>next.priority)next=job;
+        if(next.priority===2)break;
+      }
+      if(!next)return;
+      load(next);
+    }
+  }
+  function tick(){
+    if(!allowed()){pause(!settle);return}
+    if(lastScale!==scale()){scheduleLayout();return}
+    const now=performance.now();
+    for(const job of visible.values())if(job.bitmap)draw(job,now);
+    pump();
+    if(!active.size){
+      for(const job of visible.values())if(job.bitmap||!job.failed)return;
+      pause();
+    }
+  }
+  function sync(){
+    if(!visible.size||settle)return;
+    if(!allowed()){pause();return}
+    plan();
+    if(!timer)timer=setInterval(tick,Math.round(1000/Math.min(12,6+6/listVideoSeconds())));
+    pump();
+  }
+  function watch({card,icon,itemRoot}){
+    if(!enabled||card.explorerEntry.Kind!=='video'||(card.explorerEntry.Network&&!optionOn('network')))return;
+    card.previewTarget={icon,root:itemRoot};
+    if(!resizeObserver&&typeof ResizeObserver==='function')resizeObserver=new ResizeObserver(entries=>{
+      for(const {target} of entries){
+        const job=visible.get(target.closest('.entry'));
+        // Initial delivery may precede the first plan while settings are open.
+        // Only debounce changes to an already measured tile.
+        if(job?.target&&job.icon===target&&job.size!==iconSize(target)){scheduleLayout();break}
+      }
+    });
+    observer??=new IntersectionObserver((entries,source)=>{
+      if(source!==observer)return;
+      for(const {target:card,isIntersecting,intersectionRatio} of entries){
+        if(isIntersecting&&intersectionRatio>=0.05&&card.isConnected){
+          if(!visible.has(card)){
+            visible.set(card,{card,...card.previewTarget});
+            resizeObserver?.observe(card.previewTarget.icon);
+          }
+          visible.get(card).priority=intersectionRatio>=.99?2:intersectionRatio>=.5?1:0;
+        }else leave(card);
+      }
+      if(visible.size)sync();else pause();
+    },{threshold:[.05,.5,.99]});
+    observer.observe(card);
+  }
+  function configure(mode){
+    reset();
+    enabled=mode==='auto'&&typeof IntersectionObserver==='function'&&typeof createImageBitmap==='function';
+    if(enabled)for(const c of selectionCards)if(c.meta)watch(c);
+  }
+  function scheduleLayout(){
+    if(!enabled||!observer)return;
+    // Stop drawing and admission while moving. Only leaving cards cancel IO.
+    if(!settle)pause(false);
+    clearTimeout(settle);settle=setTimeout(()=>{settle=null;sync()},160);
+  }
+  window.addEventListener('resize',scheduleLayout);
+  window.addEventListener('scroll',event=>{
+    if(event.target===window||event.target===document||event.target.contains?.($('entries')))scheduleLayout();
+  },{passive:true,capture:true});
+  function suspend(){
+    pause();
+    for(const job of visible.values()){dispose(job);job.frame=-1}
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():sync());
+  document.addEventListener('toggle',sync,true);
+  document.addEventListener('close',sync,true);
+  function setBackground(value){
+    background=value;
+    if(value)suspend();else sync();
+  }
+  for(const [event,value] of [['hamster-desktop-background',true],['hamster-desktop-foreground',false]]){
+    window.addEventListener(event,()=>{
+      setBackground(value);
+      if(!window.explorerPanes?.child)window.explorerPanes?.notify('previewBackground',value);
+    });
+  }
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',sync);
+  return {configure,reset,watch,release,sync,setBackground};
+})();
 function stopVideoHover(){
   const active=videoHover;videoHover=null;if(!active)return;
   clearTimeout(active.delay);clearTimeout(active.timeout);active.controller?.abort();active.card.classList.remove('hover-playing');active.badge?.remove();
@@ -99,9 +340,10 @@ function videoHoverAllowed(){
 function updateHoverPreviewControl(){
   const toggle=$('hoverPreview');if(!toggle)return;
   for(const controls of selectionCards)if(controls.card.explorerEntry.Kind==='video')syncEntryOpenHint(controls);
-  toggle.setAttribute('aria-pressed',String(hoverPreviewEnabled));
-  setExplorerCopy(toggle,hoverPreviewEnabled?'悬停预览：开':'悬停预览：关');
-  explorerCopyAttribute(toggle,'title',hoverPreviewEnabled?'鼠标停留约半秒后播放静音短片；点击关闭以减少流量':'点击开启视频静音悬停预览');
+  const automatic=window.toolboxFeedback?.listVideoMode?.()==='auto';
+  toggle.setAttribute('aria-pressed',String(automatic||hoverPreviewEnabled));
+  setExplorerCopy(toggle,automatic?'自动预览：开':hoverPreviewEnabled?'悬停预览：开':'悬停预览：关');
+  explorerCopyAttribute(toggle,'title',automatic?'全部自动预览（静音）':hoverPreviewEnabled?'鼠标停留约半秒后播放静音短片；点击关闭以减少流量':'点击开启视频静音悬停预览');
 }
 function installVideoHover(open,icon,card,item,itemRoot){
   const enter=event=>{
@@ -132,7 +374,7 @@ function installVideoHover(open,icon,card,item,itemRoot){
       };
       media.onplaying=()=>{if(videoHover===active){clearTimeout(active.timeout);card.classList.add('hover-playing');setExplorerCopy(badge,'静音预览')}};
       media.onerror=fail;icon.append(media);active.timeout=setTimeout(()=>fail(Error('读取预览超时，请稍后重试')),20000);
-      fetch(endpoint('video-preview',{path:item.Path},itemRoot),{credentials:'same-origin',signal:active.controller.signal}).then(async response=>{
+      fetch(endpoint('video-preview',{path:item.Path,seconds:listVideoSeconds()},itemRoot),{credentials:'same-origin',signal:active.controller.signal}).then(async response=>{
         if(!response.ok){const reason=(await response.text()).trim().split('\n')[0].slice(0,180);throw Error(reason||'无法读取预览，HTTP '+response.status)}
         const clip=await response.blob();if(videoHover!==active||active.controller.signal.aborted)return;
         if(clip.size===0||clip.size>2*1024*1024)throw Error('预览短片为空或过大');
@@ -271,7 +513,9 @@ function releaseListingVideo(card){
   task.done=true;task.visible=false;task.queued=false;listingMediaObserver?.unobserve(card);listingMediaQueue=listingMediaQueue.filter(value=>value!==task);listingMediaActive.get(task)?.abort();card.mediaInfoTask=null;
 }
 function stopListingMedia(){
+  listVideoPreviews.reset();
   stopPhotoReads();
+  shortcutIcons.reset();
   folderPreviewObserver?.disconnect();folderPreviewObserver=null;
   folderPreviewQueue.clear();
   for(const controller of activeFolderPreviews.values())controller.abort();
@@ -630,11 +874,24 @@ function loadOrdinaryThumbnail(card){
   delete img.dataset.original;img.onload=null;
   loadMediaThumbnail(img,item,itemRoot,()=>showThumbnailFallback(card),level);
 }
+// A failed preview is not a request to download a large original. Keep the
+// browser codec fallback only for small, local files (e.g. unsupported PNGs).
+function allowOriginalThumbnail(item){
+  return item.Kind==='image'&&local&&!boot?.Remote&&!item.Network&&item.Size>0&&item.Size<=2*1024*1024;
+}
+let thumbnailGeneration=0;
+function listingThumbnailURL(item,itemRoot,level){
+  const params={path:item.Path};
+  if(item.Kind==='image')params.size=level;
+  // Browsers may keep decoded resources after the disk cache is cleared.
+  if(thumbnailGeneration)params.generation=thumbnailGeneration;
+  return endpoint('thumb',params,itemRoot);
+}
 function loadMediaThumbnail(img,item,itemRoot,onFailure,size=thumbnailLevel(96)){
   img.setAttribute('loading','lazy');img.decoding='async';
   img.fetchPriority='low';
-  img.onerror=()=>{if(item.Kind==='image'&&!img.dataset.original){img.dataset.original='1';img.src=endpoint('raw',{path:item.Path},itemRoot);return}onFailure()};
-  img.src=endpoint('thumb',item.Kind==='image'?{path:item.Path,size}:{path:item.Path},itemRoot);
+  img.onerror=()=>{if(allowOriginalThumbnail(item)&&!img.dataset.original){img.dataset.original='1';img.src=endpoint('raw',{path:item.Path},itemRoot);return}onFailure()};
+  img.src=listingThumbnailURL(item,itemRoot,size);
 }
 
 // Retain detached, decoded tiles only. Never retain an album through a
@@ -642,8 +899,11 @@ function loadMediaThumbnail(img,item,itemRoot,onFailure,size=thumbnailLevel(96))
 const photoCache=new Map(),photoFlights=new Map();
 let photoCacheBytes=0,photoWork=[],photoTrimTimer;
 function clearPhotoCache(){
+  thumbnailGeneration=Date.now();
+  stopPhotoThumbnails();
   clearTimeout(photoTrimTimer);photoCache.clear();photoCacheBytes=0;photoAspects.clear();
   for(const {card} of selectionCards)card.photoLoadedKey=null;
+  if(photoWall)queuePhotoLayout();
 }
 window.addEventListener('toolbox-thumbnail-cache-cleared',()=>{
   clearPhotoCache();
@@ -750,12 +1010,12 @@ function pumpPhotoThumbnails(){
     };
     img.onload=()=>finish(true);
     img.onerror=()=>{
-      if(item.Kind==='image'&&!img.dataset.original&&!card.photoLoadedKey){
+      if(allowOriginalThumbnail(item)&&!img.dataset.original&&!card.photoLoadedKey){
         img.dataset.original='1';img.src=endpoint('raw',{path:item.Path},itemRoot);return;
       }
       finish(false);
     };
-    img.src=endpoint('thumb',item.Kind==='image'?{path:item.Path,size:level}:{path:item.Path},itemRoot);
+    img.src=listingThumbnailURL(item,itemRoot,level);
   }
 }
 function clearViewerFilmstrip(){filmstripRows=null;filmstripKind='';filmstripItems=[];for(const img of $('viewerThumbnails').querySelectorAll('img')){img.onerror=null;img.removeAttribute('src')}$('viewerThumbnails').replaceChildren();$('viewerFilmstrip').hidden=true;$('toggleFilmstrip').hidden=true}
@@ -787,6 +1047,7 @@ function updateViewerFilmstrip(){
   setExplorerCopy($('viewerPosition'),!showAll&&total>pageSize?'本页 {index} / {total}':'{index} / {total}',{index:position+1,total:filmstripItems.length});
   $('toggleFilmstrip').hidden=!visible;setExplorerCopy($('toggleFilmstripLabel'),filmstripCollapsed?'显示缩略图':'隐藏缩略图');$('toggleFilmstrip').setAttribute('aria-expanded',String(!filmstripCollapsed));
   $('viewerFilmstrip').hidden=!visible||filmstripCollapsed;
+  if(kind!=='video'||$('viewerFilmstrip').hidden)$('viewerFilmstrip').classList.remove('video-rail-visible');
   for(const thumb of $('viewerThumbnails').children){const current=Number(thumb.dataset.index)===previewIndex;thumb.setAttribute('aria-current',String(current));thumb.tabIndex=current?0:-1}
   requestAnimationFrame(centerViewerThumbnail);
 }
@@ -885,7 +1146,7 @@ document.addEventListener('keydown',event=>{
 
 function configureImagePreview(item){
   const image=item?.Kind==='image',video=item?.Kind==='video',media=image||video,dock=$('viewerImageActions'),footer=$('viewer').querySelector('.viewer-footer'),tools=$('viewerTools'),hint=$('viewerHint');
-  explorerCopyAttribute($('toggleFilmstrip'),'title',image?'显示或隐藏缩略图；电脑端将鼠标移到画面底部可显示':'显示或隐藏画面下方的缩略图栏');
+  explorerCopyAttribute($('toggleFilmstrip'),'title',window.toolboxSettings?.AutoHideMediaBars===false?'显示或隐藏画面下方的缩略图栏':'显示或隐藏缩略图；电脑端将鼠标移到画面底部可显示');
   $('viewerImageHelp').open=false;$('viewerImageHelp').hidden=video;$('viewerVideoOptions').hidden=!video;$('continuousCountControl').hidden=imagePreviewMode!=='continuous';$('viewer').classList.toggle('continuous-preview',image&&imagePreviewMode==='continuous');
   const strip=$('viewerFilmstrip'),imageHint=$('viewerImageHint'),stripParent=media?$('viewerBody').parentElement:$('viewerSurface');
   if(media){if(tools.parentElement!==dock)dock.prepend(tools);if(hint.parentElement!==imageHint)imageHint.append(hint)}
@@ -925,10 +1186,25 @@ function updateViewerHeaderGeometry(){
   const height=Math.ceil($('viewer').querySelector('.viewer-header').getBoundingClientRect().height),surface=$('viewerSurface');
   if(height>0&&surface.style.getPropertyValue('--viewer-header-height')!==height+'px')surface.style.setProperty('--viewer-header-height',height+'px');
 }
+function installVideoFilmstripHover(){
+  const main=$('viewerBody').parentElement,strip=$('viewerFilmstrip'),viewer=$('viewer');
+  const hide=()=>strip.classList.remove('video-rail-visible');
+  main.addEventListener('pointermove',event=>{
+    if(event.pointerType!=='mouse'||event.buttons||viewer.dataset.kind!=='video'||strip.hidden)return;
+    // Only the exposed bottom padding targets main. Keep the rail open while
+    // crossing the playback controls without intercepting their pointer events.
+    if(event.target===main)strip.classList.add('video-rail-visible');
+    else if(strip.classList.contains('video-rail-visible')&&!strip.contains(event.target)&&
+      event.clientY<strip.getBoundingClientRect().top)hide();
+  });
+  main.addEventListener('pointerleave',hide);
+  viewer.addEventListener('close',hide);
+}
 function initializeMediaTools(){
   configureCompactViewer();
   if(!compactViewerInstalled){
   compactViewerInstalled=true;
+  installVideoFilmstripHover();
   $('viewerQuality').append(window.toolboxActions.icon('layers'));
   window.addEventListener('resize',configureCompactViewer);
   window.addEventListener('hamster-presentation-change',configureCompactViewer);
@@ -958,7 +1234,23 @@ function initializeMediaTools(){
   const changeContinuousCount=normalize=>{const raw=Number($('continuousImageCount').value);if(!Number.isInteger(raw)||raw<1||raw>10){if(normalize)$('continuousImageCount').value=continuousImageCount;return}if(raw===continuousImageCount)return;continuousImageCount=raw;try{localStorage.setItem('hamster.files.image-preview-count.v1',String(raw))}catch{}imageViewer?.modeChanged()};$('continuousImageCount').oninput=()=>changeContinuousCount(false);$('continuousImageCount').onchange=()=>changeContinuousCount(true);
   $('imagePreviewMode').value=imagePreviewMode;$('imagePreviewMode').onchange=()=>{imagePreviewMode=$('imagePreviewMode').value==='continuous'?'continuous':'single';try{localStorage.setItem('hamster.files.image-preview-mode.v1',imagePreviewMode)}catch{}$('continuousCountControl').hidden=imagePreviewMode!=='continuous';if(imagePreviewMode==='continuous')stopViewerImagePrefetch();$('viewer').classList.toggle('continuous-preview',rows[previewIndex]?.Kind==='image'&&imagePreviewMode==='continuous');showImagePreviewHint(Boolean($('viewerBody').querySelector('.image-stage>img:not(.continuous-neighbor)')?.dataset.compatible));imageViewer?.modeChanged()};
   initializeNativePlayer();
-  updateHoverPreviewControl();$('hoverPreview').onclick=async()=>{stopVideoHover();const previous=hoverPreviewEnabled;hoverPreviewEnabled=!previous;updateHoverPreviewControl();cacheExplorerView();const saved=await savePreferences({hoverPreview:hoverPreviewEnabled});if(!saved){hoverPreviewEnabled=previous;updateHoverPreviewControl();cacheExplorerView()}};
+  const applyListMode=()=>{
+    const mode=window.toolboxFeedback?.listVideoMode?.();
+    if(mode)hoverPreviewEnabled=mode==='hover';
+    stopVideoHover();listVideoPreviews.configure(mode);updateHoverPreviewControl();
+  };
+  applyListMode();
+  if(!hoverLifecycleInstalled)window.addEventListener('toolbox-list-video-preview',applyListMode);
+  $('hoverPreview').onclick=async()=>{
+    const mode=window.toolboxFeedback?.listVideoMode?.(),select=$('ListVideoPreview');
+    if(mode&&select){
+      if(!select.disabled){select.value=mode==='off'?'hover':'off';select.dispatchEvent(new Event('change'))}
+      return;
+    }
+    stopVideoHover();const previous=hoverPreviewEnabled;hoverPreviewEnabled=!previous;
+    updateHoverPreviewControl();cacheExplorerView();
+    if(!await savePreferences({hoverPreview:hoverPreviewEnabled})){hoverPreviewEnabled=previous;updateHoverPreviewControl();cacheExplorerView()}
+  };
   if(!hoverLifecycleInstalled){hoverLifecycleInstalled=true;window.addEventListener('scroll',stopVideoHover,{passive:true,capture:true});window.addEventListener('blur',stopVideoHover);window.addEventListener('pagehide',()=>{stopVideoHover();clearViewerImageCache()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVideoHover();stopViewerImagePrefetch()}});document.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')lastHoverTouch=Date.now();stopVideoHover()},{capture:true});document.addEventListener('touchstart',()=>{lastHoverTouch=Date.now();stopVideoHover()},{passive:true,capture:true})}
   $('viewerQueueToggle').onclick=()=>{viewerQueueOpen=!viewerQueueOpen;updateViewerQueue()};$('viewerQueueClose').onclick=()=>{viewerQueueOpen=false;updateViewerQueue();$('viewerQueueToggle').focus()};
   $('toggleFilmstrip').onclick=()=>{filmstripCollapsed=!filmstripCollapsed;updateViewerFilmstrip()};

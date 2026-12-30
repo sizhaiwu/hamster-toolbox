@@ -168,7 +168,8 @@ async function check(page,root){
     releaseHeaders();
     await page.waitForSelector('#entries.list .entry');
     const rows=page.locator('#entries.list .entry');
-    assert.equal(await rows.count(),largeNames.length);
+    assert.equal(await page.evaluate(()=>rows.length),largeNames.length);
+    assert(await rows.count()<largeNames.length/2);
     assert(await rows.evaluateAll(nodes=>nodes.every(row=>!row.classList.contains('photo-pending')&&
       row.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))), 'no hidden photos in list');
     await scroll(0);

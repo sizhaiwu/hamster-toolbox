@@ -66,7 +66,15 @@ async function openNativeMedia(item,{quiet=false}={}){
 function initializeNativePlayer(){
   if(nativePlayerInitialized)return;nativePlayerInitialized=true;$('nativePlayer').hidden=!canUseNativePrograms();if(!canUseNativePrograms())return;
   initializeNativeMediaOptions();
-  $('nativePlayer').onclick=()=>{$('nativePlayerDialog').showModal();refreshNativePlayer()};$('nativePlayerClose').onclick=()=>{$('nativePlayerDialog').close();scheduleNativePlayer()};
+  const dialog=$('nativePlayerDialog');
+  const openSettings=()=>{dialog.showModal();refreshNativePlayer()};
+  $('nativePlayer').onclick=openSettings;
+  if($('nativePlaybackSettings')){
+    $('nativePlaybackSettings').hidden=false;
+    $('openNativePlaybackSettings').onclick=openSettings;
+  }
+  $('nativePlayerClose').onclick=()=>dialog.close();
+  dialog.addEventListener('close',scheduleNativePlayer);
   const configure=async program=>{$('nativePlayerSave').disabled=$('nativePlayerDetect').disabled=true;setExplorerCopy($('nativePlayerError'),'');try{renderNativePlayer(await api('native-player',{Action:'configure',Program:program}));scheduleNativePlayer()}catch(e){setExplorerCopy($('nativePlayerError'),e.message)}finally{$('nativePlayerSave').disabled=$('nativePlayerDetect').disabled=false}};
   $('nativePlayerSave').onclick=()=>configure($('nativePlayerProgram').value);$('nativePlayerDetect').onclick=()=>configure('');
   for(const [id,action] of [['nativePlayerCascade','cascade'],['nativePlayerTile','tile'],['nativePlayerPauseAll','pause-all'],['nativePlayerMuteAll','mute-all']])$(id).onclick=async()=>{const control=$(id);control.disabled=true;await nativePlayerAction(action);control.disabled=!(nativePlayerState?.Sessions||[]).length};

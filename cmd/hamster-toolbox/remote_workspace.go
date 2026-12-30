@@ -91,7 +91,7 @@ func (a *remoteWorkspace) session(r *http.Request, tag string) *workspaceSession
 	// A background task-status poll must not keep an abandoned admin page
 	// authenticated indefinitely.
 	passiveSchedule := (r.URL.Path == "/api/schedules" || r.URL.Path == "/api/docker") && r.Header.Get("X-Hamster-Poll") == "1"
-	if r.URL.Path != "/api/state" && r.URL.Path != "/admin/status" && r.URL.Path != "/api/version-update" && !passiveSchedule {
+	if r.URL.Path != "/api/state" && r.URL.Path != "/admin/status" && r.URL.Path != "/api/version-update" && r.URL.Path != "/files/api/transfer-lease" && !passiveSchedule {
 		s.last = now
 		if s.timer != nil {
 			s.timer.Reset(min(30*time.Minute, time.Until(s.expires)))

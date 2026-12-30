@@ -31,7 +31,7 @@ func ProbeBrowserMedia(ctx context.Context, program string, input *os.File) (Bro
 	if _, err := input.Seek(0, 0); err != nil {
 		return result, err
 	}
-	args := []string{"-v", "error", "-max_alloc", "268435456", "-protocol_whitelist", "fd,pipe", "-format_whitelist", browserMediaFormats, "-show_entries", "format=duration,format_name:stream=codec_type,codec_name,pix_fmt,width,height,channels", "-of", "json", "fd:"}
+	args := []string{"-v", "error", "-max_alloc", "268435456", "-protocol_whitelist", "fd,pipe", "-format_whitelist", browserMediaFormats, "-show_entries", "format=duration,format_name:stream=codec_type,codec_name,pix_fmt,width,height,channels:stream_disposition=attached_pic,timed_thumbnails,still_image", "-of", "json", "fd:"}
 	cmd := exec.CommandContext(ctx, program, args...)
 	hideWindow(cmd)
 	cmd.Stdin = input
@@ -43,23 +43,40 @@ func ProbeBrowserMedia(ctx context.Context, program string, input *os.File) (Bro
 		}
 		return result, fmt.Errorf("无法读取媒体信息：%w", err)
 	}
+	result, err := parseBrowserMediaProbe(out.Bytes())
+	if err == nil {
+		result.Fragmented = BrowserFragmentedMP4(input)
+	}
+	return result, err
+}
+
+func parseBrowserMediaProbe(data []byte) (BrowserMediaInfo, error) {
+	var result BrowserMediaInfo
 	var probe struct {
 		Streams []struct {
 			CodecType               string `json:"codec_type"`
 			CodecName               string `json:"codec_name"`
 			PixelFormat             string `json:"pix_fmt"`
 			Width, Height, Channels int
+			Disposition             struct {
+				AttachedPic     int `json:"attached_pic"`
+				TimedThumbnails int `json:"timed_thumbnails"`
+				StillImage      int `json:"still_image"`
+			}
 		}
 		Format struct {
 			Duration string
 			Name     string `json:"format_name"`
 		}
 	}
-	if err := json.Unmarshal(out.Bytes(), &probe); err != nil {
+	if err := json.Unmarshal(data, &probe); err != nil {
 		return result, errors.New("媒体信息无效")
 	}
 	for _, stream := range probe.Streams {
-		if stream.CodecType == "video" && result.VideoCodec == "" {
+		// Match FFmpeg's 0:V:0 so cover artwork cannot determine the
+		// decoder, size budget or codec used for the actual movie.
+		d := stream.Disposition
+		if stream.CodecType == "video" && result.VideoCodec == "" && d.AttachedPic == 0 && d.TimedThumbnails == 0 && d.StillImage == 0 {
 			result.VideoCodec = stream.CodecName
 			result.PixelFormat = stream.PixelFormat
 			result.Width = stream.Width
@@ -75,14 +92,21 @@ func ProbeBrowserMedia(ctx context.Context, program string, input *os.File) (Bro
 	if math.IsNaN(result.Duration) || math.IsInf(result.Duration, 0) || result.Duration < 0 {
 		result.Duration = 0
 	}
-	result.Fragmented = BrowserFragmentedMP4(input)
+	return result, result.Validate()
+}
+
+// Validate applies the same basic bounds to live probes and cached records.
+func (result BrowserMediaInfo) Validate() error {
+	if math.IsNaN(result.Duration) || math.IsInf(result.Duration, 0) || result.Duration < 0 || result.AudioChannels < 0 {
+		return errors.New("媒体信息无效")
+	}
 	if result.VideoCodec == "" && result.AudioCodec == "" {
-		return result, errors.New("没有可播放的音视频轨道")
+		return errors.New("没有可播放的音视频轨道")
 	}
 	if result.Width < 0 || result.Height < 0 || result.Width > 16384 || result.Height > 16384 || int64(result.Width)*int64(result.Height) > 67_108_864 {
-		return result, errors.New("视频尺寸过大，建议下载原文件查看")
+		return errors.New("视频尺寸过大，建议下载原文件查看")
 	}
-	return result, nil
+	return nil
 }
 
 func BrowserFragmentedMP4(input *os.File) bool {
@@ -183,7 +207,7 @@ func StreamBrowserMedia(ctx context.Context, program string, input *os.File, inf
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
-	args = append(args, "-i", "fd:", "-map", "0:v:0?", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	args = append(args, "-i", "fd:", "-map", "0:V:0?", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	if mode.LowBandwidth() {
 		args = append(args, mode.lowBandwidthEncoderArgs()...)
 	} else {
@@ -227,7 +251,7 @@ func BrowserHLSSegment(ctx context.Context, program string, input *os.File, star
 		return nil, err
 	}
 	args := append(browserSafeInputArgs(), "-ss", strconv.FormatFloat(start, 'f', 3, 64), "-i", "fd:",
-		"-t", strconv.FormatFloat(duration, 'f', 3, 64), "-map", "0:v:0", "-map", "0:a:0?",
+		"-t", strconv.FormatFloat(duration, 'f', 3, 64), "-map", "0:V:0", "-map", "0:a:0?",
 		"-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	args = append(args, mode.lowBandwidthEncoderArgs()...)
 	args = append(args, "-avoid_negative_ts", "make_zero", "-muxdelay", "0", "-f", "mpegts", "pipe:1")

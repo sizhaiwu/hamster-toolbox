@@ -93,6 +93,30 @@ test('small-file batches protect the exact targets and mixed delete selections u
  assert(api.transferPathBusy('F:\\dest\\item63'));assert(!api.transferPathBusy('F:\\dest\\item62'));
  finish(0);await task;assert.deepEqual(errors,[]);
 });
+for(const partial of [false,true])test('150000-item copy retains unfinished paths and retry after '+(partial?'partial batch':'failed preflight'),async t=>{
+ const {api,errors,calls}=await fixture(t,{
+   extraScript:'window.qa={transferResources,get task(){return runningTransfer.task}}',
+   transferPreviewHook:partial?undefined:()=>({ok:false,status:409,text:async()=>'preflight failed'}),
+   requestHook:({route,body})=>{
+     if(route==='transfer-batch')return {ok:true,body:new ReadableStream({start(controller){
+       const result={Finished:true,Copied:1,CompletedPaths:[body.Items[0].Path],PartialError:'copy failed'};
+       controller.enqueue(new TextEncoder().encode(JSON.stringify(result)+'\n'));controller.close();
+     }})};
+   }
+ });
+ const items=Array.from({length:150000},(_,i)=>file('item'+i));
+ const transfer=api.transferResources(items,'F:\\dest','copy'),task=api.task;
+ await transfer;
+ assert.equal(calls.filter(c=>c.route==='transfer-batch').length,partial?1:0);
+ assert.equal(task.result,'未完成');
+ const done=partial?1:0;
+ assert.equal(task.done,done);
+ const {pending,copy}=task.details;
+ assert.equal(pending.length,items.length-done);
+ assert.equal(copy.retry.length,pending.length);
+ assert(pending.every((path,i)=>path===items[i+done].Path&&copy.retry[i].Path===path));
+ assert.deepEqual(errors,[]);
+});
 test('a transfer completing during a foreground rename leaves the new name selected',async t=>{
  let complete;
  const f=await fixture(t,{mutateHook:({body})=>new Promise(resolve=>{complete=()=>{

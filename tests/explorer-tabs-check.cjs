@@ -27,6 +27,13 @@ const add=async t=>{const count=t.d.querySelectorAll('#fileTabs [role=tab]').len
  const missing=setup(true,{workspace:saved,listHook:({body})=>body.Path==='E:\\videos\\clips'?{ok:false,status:400,text:async()=>'directory missing'}:null});
  await wait(()=>missing.$('notice').textContent.includes('上次的目录已不存在'),'unavailable restore explanation');assert.equal(missing.$('location').value,'');assert.equal(active(missing).path,'');missing.dom.window.close();
 
+ // A temporary Windows access failure must not reset the tab or its history.
+ const offline=setup(true,{windowsShell:true,workspace:saved,listHook:({body})=>body.Path==='E:\\videos\\clips'?{ok:false,status:400,text:async()=>'drive offline'}:null});
+ await wait(()=>offline.$('notice').textContent==='drive offline','offline location retained');
+ assert.equal(active(offline).path,'E:\\videos\\clips');
+ assert.deepEqual(active(offline).back,JSON.parse(saved).tabs.find(t=>t.path==='E:\\videos\\clips').back);
+ offline.dom.window.close();
+
  // Guest restore accepts only currently authorized roots and relative paths.
  const guestKey='hamster.files.tabs.v1.guest';
  const guestWorkspace=JSON.stringify({version:1,active:'bad',tabs:[{id:'bad',root:'removed-share',path:'private'},{id:'absolute',root:'share-id',path:'C:\\private'},{id:'good',root:'share-id',path:'photos',back:[],forward:[],view:'grid'}]});

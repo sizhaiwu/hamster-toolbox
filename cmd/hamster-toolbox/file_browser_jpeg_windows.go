@@ -59,6 +59,33 @@ func (s *sampledJPEG) At(x, y int) color.Color {
 	return color.RGBA{R: s.pixels[i+2], G: s.pixels[i+1], B: s.pixels[i], A: 255}
 }
 
+// Preserve both rounding steps in At, but map columns once per thumbnail.
+// WIC's BGR and grayscale buffers are opaque, so no alpha blending or
+// per-pixel color.Color allocation is needed.
+func (s *sampledJPEG) drawThumbnail(dst *image.RGBA, width, height, orientation int) {
+	w, h := int64(s.bounds.Dx()), int64(s.bounds.Dy())
+	columns := make([]int, width)
+	for x := range columns {
+		columns[x] = int(int64(x)*w/int64(width)*int64(s.w)/w) * s.channels
+	}
+	for y := 0; y < height; y++ {
+		row := int(int64(y)*h/int64(height)*int64(s.h)/h) * s.w * s.channels
+		for x, offset := range columns {
+			i := row + offset
+			b := s.pixels[i]
+			pixel := color.RGBA{R: b, G: b, B: b, A: 255}
+			if s.channels == 3 {
+				pixel.R, pixel.G = s.pixels[i+2], s.pixels[i+1]
+			}
+			dx, dy := x, y
+			if orientation != 1 {
+				dx, dy = binOrientedPoint(x, y, width, height, orientation)
+			}
+			dst.SetRGBA(dx, dy, pixel)
+		}
+	}
+}
+
 // Map the validated handle read-only. The stream references this memory
 // until its last COM release. Never reopen a filename or map remote files.
 func scaledBrowserJPEG(ctx context.Context, f *os.File, size int64, width, height, wantW, wantH int) image.Image {

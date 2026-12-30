@@ -49,6 +49,14 @@ async function check(page,root){
   await page.waitForSelector('#entries .entry');
   await navigate(page,a,'one.txt');
   const ring=scope=>scope.locator('#listingScroll').evaluate(el=>getComputedStyle(el).outlineStyle);
+  const checkGutter=async scope=>{
+    const gap=await scope.locator('#listingScroll').evaluate(el=>{
+      const list=el.closest('.explorer-listing'),offset=parseFloat(getComputedStyle(el).outlineOffset);
+      const style=getComputedStyle(list);
+      return [offset,parseFloat(style.paddingLeft),parseFloat(style.paddingRight)];
+    });
+    assert(gap[0]>=3&&gap[1]>gap[0]&&gap[2]>gap[0],'the pane ring must clear row selection on both sides');
+  };
   await page.keyboard.press('Tab');
   await page.focus('#entries');
   assert.equal(await page.locator('#entries').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
@@ -78,11 +86,13 @@ async function check(page,root){
   await entry(second,'target.txt').waitFor();
   await checkSplit(page,'one.txt',[b2,c]);
   assert.equal(await ring(second),'solid');
+  await checkGutter(second);
   assert.equal(await ring(page),'none');
   await entry(page,'Alpha-child').dblclick();
   await checkSplit(page,'source.txt',[b2,c]);
   assert.equal(await ring(second),'none');
   assert.equal(await ring(page),'solid');
+  await checkGutter(page);
   console.log('PASS group two tabs, add a third and navigate independently');
 
   // Exercise the real clipboard and local copy API with a disposable source and destination.
@@ -166,9 +176,16 @@ async function check(page,root){
   await entry(secondary,'target.txt').click();
   await page.keyboard.press('Alt+Enter');
   await secondary.locator('#propertiesDialog[open]').waitFor();
+  // Read-only panels can be dismissed with the pane. Modal dialogs must
+  // still prevent a teardown while awaiting user input.
+  await secondary.locator('#deleteDialog').evaluate(el=>el.showModal());
   await page.click('#paneToggle');
   assert.equal(await page.locator(panes).count(),1,'do not tear down an unfinished dialog');
-  await secondary.locator('#propertiesClose').click();
+  await secondary.locator('#deleteDialog').evaluate(el=>el.close());
+  await page.click('#paneToggle');
+  await page.locator(panes).first().waitFor({state:'hidden'});
+  await page.click('#paneToggle');
+  await checkSplit(page,'source.txt',[b2]);
   await tab(page,'Charlie').click();
   await entry(page,'three.txt').waitFor();
   await page.click('#paneToggle');

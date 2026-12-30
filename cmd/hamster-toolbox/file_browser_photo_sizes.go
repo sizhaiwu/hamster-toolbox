@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/toolbox"
@@ -36,12 +37,29 @@ func (b *fileBrowser) photoSizes(w http.ResponseWriter, r *http.Request, local b
 	// Preserve indices. A stale, unreadable or unsupported file only falls
 	// back to the thumbnail for that one entry.
 	sizes := make([]photoSize, len(req.Items))
-	for i, item := range req.Items {
-		if ctx.Err() != nil {
-			break
+	read := func(start, step int) {
+		for i := start; i < len(req.Items) && ctx.Err() == nil; i += step {
+			item := req.Items[i]
+			sizes[i] = b.photoSize(r, local, item.Path, item.Version)
 		}
-		sizes[i] = b.photoSize(r, local, item.Path, item.Version)
 	}
+	// Borrow only an idle reader. Two panes and multiple clients still share
+	// the same global I/O limit, and neither waits for a second slot.
+	step := 1
+	var workers sync.WaitGroup
+	if local && len(req.Items) >= 8 {
+		select {
+		case slots <- struct{}{}:
+			step = 2
+			workers.Go(func() {
+				defer func() { <-slots }()
+				read(1, 2)
+			})
+		default:
+		}
+	}
+	read(0, step)
+	workers.Wait()
 	send(w, sizes)
 }
 

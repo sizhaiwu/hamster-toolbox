@@ -6,7 +6,73 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestNativeMixedDisplays(t *testing.T) {
+	main := nativeDisplay{name: "DISPLAY1", width: 1920, height: 1040, dpi: 96}
+	uhd := nativeDisplay{name: "DISPLAY3", index: 1, width: 3840, height: 2100, dpi: 144}
+	portrait := nativeDisplay{name: "DISPLAY2", index: 2, width: 1440, height: 2510, dpi: 120}
+	dir := t.TempDir()
+	b, _ := newFileBrowser(dir, "owner")
+	m := b.nativePlayer()
+	s := &nativePlayback{view: nativePlaybackView{Kind: "video", Width: 900, Height: 600}, display: main, windowDirty: true}
+	m.rememberWindow(s)
+	if got := uhd.remembered(m.windowMemory, "video"); got != (nativeWindowMemory{1350, 900}) {
+		t.Fatal("150% first open", got)
+	}
+	s.windowDirty = true
+	s.view.Width, s.view.Height = 1350, 900
+	s.changeDisplay(uhd)
+	m.rememberWindow(s)
+	if s.windowDirty || !s.memorySuppressedUntil.After(time.Now()) || len(m.windowMemory) != 2 {
+		t.Fatal("DPI transition changed memory", m.windowMemory)
+	}
+	s.view.Width, s.view.Height, s.windowDirty = 1800, 1200, true
+	m.rememberWindow(s)
+	again, _ := newFileBrowser(dir, "owner")
+	m = again.nativePlayer()
+	for display, want := range map[nativeDisplay]nativeWindowMemory{main: {900, 600}, uhd: {1800, 1200}, portrait: {1500, 1000}} {
+		if got := display.remembered(m.windowMemory, "video"); got != want {
+			t.Fatalf("%s size=%v want=%v", display.name, got, want)
+		}
+		if got := display.remembered(m.windowMemory, "image"); got != (nativeWindowMemory{}) {
+			t.Fatal("video memory applied to image")
+		}
+	}
+	rescaled := main
+	rescaled.dpi = 120
+	if got := rescaled.remembered(m.windowMemory, "video"); got != (nativeWindowMemory{1125, 750}) {
+		t.Fatalf("changing main DPI picked up the secondary size: %v", got)
+	}
+	if err := m.setWindowSize("medium"); err != nil || len(m.windowMemory) != 0 {
+		t.Fatal("preset did not clear screen-specific settings", err)
+	}
+	for preset, fit := range map[string]string{"compact": "1200x900", "medium": "1650x1238", "large": "75%x80%"} {
+		args := uhd.launchArgs(nativePlayerArgs("a b.mp4", "ipc", 4, preset), preset, 4)
+		joined := strings.Join(args, "\n")
+		for _, expected := range []string{"--screen=1\n--\na b.mp4", "--geometry=+58%+58%", "--autofit=" + fit, "--autofit-larger=90%x90%"} {
+			if !strings.Contains(joined, expected) {
+				t.Fatalf("missing %s in %v", expected, args)
+			}
+		}
+	}
+	sessions := []*nativePlayback{{display: main}, {display: portrait}, {display: main}, {display: portrait}, {display: uhd}}
+	places := nativePlacements(sessions, []nativeDisplay{main, uhd, portrait})
+	for i, want := range []nativePlacement{{2, 0, false}, {2, 0, true}, {2, 1, false}, {2, 1, true}, {1, 0, false}} {
+		if places[i] != want {
+			t.Fatal("wrong screen grouping", places)
+		}
+	}
+	if !strings.HasPrefix(places[0].geometry(true), "43%x82%") || !strings.HasPrefix(places[1].geometry(true), "88%x40%") {
+		t.Fatal("portrait and landscape layout", places)
+	}
+	for _, p := range nativePlacements(sessions, []nativeDisplay{main}) {
+		if p.count != 5 {
+			t.Fatal("unplug left a gap", p)
+		}
+	}
+}
 
 func TestNativeWindowMemoryPersistenceAndPresetReset(t *testing.T) {
 	dir := t.TempDir()

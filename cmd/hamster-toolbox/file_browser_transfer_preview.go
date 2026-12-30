@@ -49,7 +49,9 @@ func (b *fileBrowser) transferOwner(r *http.Request, local bool) transferOwner {
 // Only random IDs and relative conflict descriptions go to the renderer.
 // Re-resolve both endpoints on execution; the plan never grants write access.
 type transferPlan struct {
+	duplicate bool // Another source in this selection has claimed the same name.
 	owner     transferOwner
+	lease     string
 	action    string
 	item      transferItem
 	root      string
@@ -106,16 +108,29 @@ func (b *fileBrowser) transferSource(r *http.Request, local bool, action string,
 	return src, ref, nil
 }
 
-func (b *fileBrowser) previewTransferItem(r *http.Request, owner transferOwner, action string, item transferItem, limit int) (*transferPlan, bool, error) {
+func (b *fileBrowser) previewTransferItem(r *http.Request, owner transferOwner, action string, item transferItem, limit int, duplicate bool) (*transferPlan, bool, error) {
 	dst, scope, err := b.resolve(r, owner.local, true, item.Target)
 	if err != nil {
 		return nil, false, err
 	}
-	dstInfo, statErr := os.Lstat(dst)
 	src, ref, err := b.transferSource(r, owner.local, action, item, scope)
 	if err != nil {
 		return nil, false, err
 	}
+	if duplicate {
+		// No snapshot of the first item's future output can authorize replacing it.
+		if err := ref.Check(src); err != nil {
+			return nil, false, err
+		}
+		p := &transferPlan{owner: owner, action: action, item: item, scope: scope, duplicate: true,
+			conflicts: []toolbox.BrowserMergeConflict{{Rel: "."}}}
+		if !owner.local {
+			p.root = r.URL.Query().Get("root")
+		}
+		p.pathBytes = len(item.Path) + len(item.Target) + len(p.root) + len(owner.user)
+		return p, false, nil
+	}
+	dstInfo, statErr := os.Lstat(dst)
 	// A missing destination needs no plan. Avoid reading the source twice
 	// for ordinary local files; transfer and copyFileBatch still pin and
 	// validate the source before writing, with no replacement allowed.
@@ -163,16 +178,26 @@ func (b *fileBrowser) previewTransferItem(r *http.Request, owner transferOwner, 
 
 func (b *fileBrowser) transferPreview(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
-		Action   string
-		Continue string
-		Items    []transferItem
-		Release  []string
+		Action     string
+		Continue   string
+		Lease      string
+		Items      []transferItem
+		Duplicates []int
+		Release    []string
 	}
-	if !decodeTransferRequest(r, &req) ||
+	if !decodeTransferRequest(r, &req) || req.Lease != "" && (!local || len(req.Lease) != 48 || req.Release != nil) ||
 		(req.Release != nil && (len(req.Release) > transferPlanLimit || req.Items != nil || req.Action != "" || req.Continue != "")) ||
 		(req.Release == nil && (len(req.Items) == 0 || len(req.Items) > transferPreviewItems || req.Action != "copy" && req.Action != "move")) {
 		fail(w, errors.New("传输参数无效"))
 		return
+	}
+	duplicates := make([]bool, len(req.Items))
+	for _, i := range req.Duplicates {
+		if i < 0 || i >= len(duplicates) || duplicates[i] {
+			fail(w, errors.New("传输参数无效"))
+			return
+		}
+		duplicates[i] = true
 	}
 	b.operations.Lock()
 	defer b.operations.Unlock()
@@ -181,7 +206,7 @@ func (b *fileBrowser) transferPreview(w http.ResponseWriter, r *http.Request, lo
 	pathBytes, stored := 0, 0
 	counted := make(map[*transferNames]bool)
 	for id, p := range b.transferPlans {
-		if !now.Before(p.expires) {
+		if !b.transferPlanLive(p, now) {
 			delete(b.transferPlans, id)
 			continue
 		}
@@ -238,7 +263,7 @@ func (b *fileBrowser) transferPreview(w http.ResponseWriter, r *http.Request, lo
 	plans := make([]transferPreviewResult, 0, len(req.Items))
 	remaining := transferPreviewLimit
 	for i, item := range req.Items {
-		p, merge, err := b.previewTransferItem(r, owner, req.Action, item, remaining)
+		p, merge, err := b.previewTransferItem(r, owner, req.Action, item, remaining, duplicates[i])
 		if r.Context().Err() != nil {
 			for _, plan := range plans {
 				delete(b.transferPlans, plan.ID)
@@ -262,6 +287,7 @@ func (b *fileBrowser) transferPreview(w http.ResponseWriter, r *http.Request, lo
 		}
 		id := randomID()
 		p.names = names
+		p.lease = req.Lease
 		p.expires = time.Now().Add(transferPlanTTL)
 		b.transferPlans[id] = p
 		stored += len(p.conflicts)
@@ -280,9 +306,9 @@ func (b *fileBrowser) consumeTransferPlan(r *http.Request, local bool, req trans
 		return nil, errors.New("传输计划已过期，请重新选择")
 	}
 	delete(b.transferPlans, req.Plan)
-	if !time.Now().Before(p.expires) || p.scope != scope || !local && p.root != r.URL.Query().Get("root") ||
+	if !b.transferPlanLive(p, time.Now()) || p.scope != scope || !local && p.root != r.URL.Query().Get("root") ||
 		p.item != req.transferItem || p.action != req.Action ||
-		len(req.Policies) != len(p.conflicts) || p.target.Check(dst) != nil {
+		len(req.Policies) != len(p.conflicts) || !p.duplicate && p.target.Check(dst) != nil {
 		return nil, errors.New("传输计划已变化，请重新选择")
 	}
 	decisions := make([]toolbox.BrowserMergeDecision, len(p.conflicts))
@@ -291,7 +317,7 @@ func (b *fileBrowser) consumeTransferPlan(r *http.Request, local bool, req trans
 		// Only the local comparison dialog may explicitly forgo the undo
 		// backup. Existing clients and shared folders keep overwrite semantics.
 		replace := policy == "overwrite" || (local && policy == "replace")
-		if policy != "rename" && policy != "skip" && (!replace || c.Same || c.Dir || c.ExistingDir) {
+		if policy != "rename" && policy != "skip" && (p.duplicate || !replace || c.Same || c.Dir || c.ExistingDir) {
 			return nil, errors.New("同名项目处理方式无效")
 		}
 		if c.Rel == "." && policy == "rename" {

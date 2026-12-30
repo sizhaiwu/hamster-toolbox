@@ -21,6 +21,10 @@ func shellMenuIcon(bitmap uintptr) string {
 		return ""
 	}
 	icon := shellBitmap(bitmap, 64, true)
+	return shellPNG(icon)
+}
+
+func shellPNG(icon *image.RGBA) string {
 	if icon == nil {
 		return ""
 	}

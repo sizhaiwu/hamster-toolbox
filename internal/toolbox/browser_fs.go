@@ -54,6 +54,18 @@ func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 	return &BrowserItemRef{path: p, id: id, size: st.Size(), modified: st.ModTime()}, nil
 }
 
+type listedBrowserAlias struct {
+	os.FileInfo
+	parent string
+}
+
+// ListedBrowserAlias keeps the canonical parent returned by BrowseOpen when
+// the caller displays a Windows 8.3 path. Only use for a direct, ordinary
+// child from the same verified directory handle, never for user input.
+func ListedBrowserAlias(parent *os.File, listed os.FileInfo) os.FileInfo {
+	return listedBrowserAlias{listed, parent.Name()}
+}
+
 // CaptureListedBrowserItem accepts only ordinary direct children enumerated
 // by a verified directory handle with file IDs. Refresh attributes separately:
 // a Windows directory index can have a stale last-write time. Resolve and
@@ -61,6 +73,12 @@ func CaptureBrowserItem(path string) (*BrowserItemRef, error) {
 func CaptureListedBrowserItem(path string, listed os.FileInfo) (*BrowserItemRef, error) {
 	if listed == nil {
 		return CaptureBrowserItem(path)
+	}
+	if alias, ok := listed.(listedBrowserAlias); ok {
+		if filepath.Base(path) != alias.Name() {
+			return nil, errors.New("文件路径已变化，请刷新后重新选择")
+		}
+		path, listed = filepath.Join(alias.parent, alias.Name()), alias.FileInfo
 	}
 	st, err := os.Lstat(path)
 	if err != nil {
@@ -161,6 +179,12 @@ func (s *BrowserScope) Resolve(relative string, write bool) (string, error) {
 	}
 	if e != nil || !pathContains(s.Root, p) {
 		return "", errors.New("路径不可用或超出共享范围")
+	}
+	// A shared drive can contain a second Windows installation outside the
+	// current SystemRoot. Only reserve this name at a drive share's root.
+	if filepath.Separator == '\\' && len(filepath.VolumeName(s.Root)) == 2 && filepath.Dir(s.Root) == s.Root &&
+		pathContains(filepath.Join(s.Root, "Windows"), p) {
+		return "", errors.New("共享范围内的系统、配置或凭据目录不可访问")
 	}
 	return p, nil
 }

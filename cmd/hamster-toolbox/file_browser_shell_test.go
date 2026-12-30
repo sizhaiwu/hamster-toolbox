@@ -12,7 +12,112 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestSharedBinRead(t *testing.T) {
+	b := &fileBrowser{}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	first, cancel := context.WithCancel(ctx)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "$Recycle.Bin", "S-1-test", "$Rsample.png")
+	started, release := make(chan struct{}), make(chan struct{})
+	run := func(worker context.Context, input explorerShellInput) (explorerShellResult, error) {
+		close(started)
+		select {
+		case <-worker.Done():
+			return explorerShellResult{}, worker.Err()
+		case <-release:
+			return explorerShellResult{Bin: []explorerBinItem{{Key: "one", Kind: "image", MediaPath: path}}}, nil
+		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.readExplorerBin(first, run)
+		done <- err
+	}()
+	<-started
+	go func() {
+		result, err := b.readExplorerBin(ctx, run)
+		if err == nil && (len(result.Bin) != 1 || result.Bin[0].MediaPath != "") {
+			err = fmt.Errorf("invalid shared result: %+v", result)
+		}
+		done <- err
+	}()
+	for {
+		b.listingMu.Lock()
+		joined := b.binRead != nil && b.binRead.users == 2
+		b.listingMu.Unlock()
+		if joined {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("second reader did not join")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("first reader: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("second reader: %v", err)
+	}
+	if b.binMedia["one"] != path || b.binRead != nil {
+		t.Fatal("shared thumbnail index not published")
+	}
+}
+
+func TestStaleBinReadCannotPublish(t *testing.T) {
+	b := &fileBrowser{binMedia: map[string]string{"deleted": "old", "other": "valid"}}
+	started, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		_, err := b.readExplorerBin(context.Background(), func(worker context.Context, _ explorerShellInput) (explorerShellResult, error) {
+			close(started)
+			<-release
+			if worker.Err() == nil {
+				t.Error("stale worker was not canceled")
+			}
+			return explorerShellResult{}, nil
+		})
+		done <- err
+	}()
+	<-started
+	b.invalidateBinRead([]string{"deleted"}, true)
+	if b.binMedia["deleted"] != "" || b.binMedia["other"] != "valid" {
+		t.Error("wrong deletion delta")
+	}
+	path := filepath.Join(t.TempDir(), "$Recycle.Bin", "S-1-test", "$Rsample.png")
+	_, err := b.readExplorerBin(context.Background(), func(context.Context, explorerShellInput) (explorerShellResult, error) {
+		return explorerShellResult{Bin: []explorerBinItem{{Key: "latest", Kind: "image", MediaPath: path}}}, nil
+	})
+	close(release)
+	if stale := <-done; stale == nil || err != nil || b.binMedia["latest"] != path {
+		t.Fatalf("old snapshot replaced newer result: stale=%v, latest=%v, index=%v", stale, err, b.binMedia)
+	}
+}
+
+func TestLastBinReaderStopsWorker(t *testing.T) {
+	b := &fileBrowser{}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	_, err := b.readExplorerBin(ctx, func(worker context.Context, _ explorerShellInput) (explorerShellResult, error) {
+		cancel()
+		<-worker.Done()
+		close(stopped)
+		return explorerShellResult{}, worker.Err()
+	})
+	if err != context.Canceled {
+		t.Fatalf("canceled read returned %v", err)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no readers remain but the worker was not canceled")
+	}
+}
 
 func TestShellSelectionPaths(t *testing.T) {
 	b, err := newFileBrowser(t.TempDir(), "shell")
@@ -222,7 +327,7 @@ func TestBinPreviewIndexAndAccess(t *testing.T) {
 		{Key: "folder", Kind: "image", MediaPath: name, Dir: true},
 		{Key: "text", Kind: "text", MediaPath: name},
 	}
-	b.indexBinMedia(items)
+	b.binMedia = extractBinMedia(items)
 	for _, item := range items {
 		if item.MediaPath != "" {
 			t.Fatal("internal path exposed")
@@ -248,7 +353,7 @@ func TestBinPreviewIndexAndAccess(t *testing.T) {
 	if runtime.GOOS == "windows" && get(true, host, key) != 200 {
 		t.Fatal("no thumbnail")
 	}
-	b.indexBinMedia(nil)
+	b.binMedia = extractBinMedia(nil)
 	if get(true, host, key) != 404 {
 		t.Fatal("stale thumbnail")
 	}

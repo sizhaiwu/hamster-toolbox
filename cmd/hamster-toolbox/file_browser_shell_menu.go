@@ -15,7 +15,7 @@ const shellReadLimit = 12
 // own COM apartment. A read worker never changes roles or executes a command.
 func serveShellReads(input explorerShellInput, in *json.Decoder, out *json.Encoder, handle func(explorerShellInput, func()) (explorerShellResult, error)) {
 	action := input.Action
-	if action != "menu" && action != "video-cover" {
+	if action != "menu" && action != "video-cover" && action != "shortcut-icons" {
 		return
 	}
 	for n := 1; input.Action == action; n++ {
@@ -49,6 +49,7 @@ type shellReadPool struct {
 }
 
 var shellMenuWorkers = shellReadPool{ttl: 20 * time.Second, action: "menu"}
+var shortcutIconWorkers = shellReadPool{ttl: 10 * time.Second, action: "shortcut-icons"}
 
 func startShellReadWorker(cmd *exec.Cmd) (*shellReadWorker, error) {
 	in, err := cmd.StdinPipe()

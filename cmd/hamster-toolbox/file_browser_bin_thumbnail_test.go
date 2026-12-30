@@ -98,7 +98,7 @@ func TestBinSmallThumbnail(t *testing.T) {
 	if err = os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	b.indexBinMedia([]explorerBinItem{{Key: "example", Kind: "image", MediaPath: path}})
+	b.binMedia = extractBinMedia([]explorerBinItem{{Key: "example", Kind: "image", MediaPath: path}})
 	request := func(option string, wantWidth, wantHeight int) {
 		t.Helper()
 		r := httptest.NewRequest("GET", "/files/bin-thumb?key=example"+option, nil)

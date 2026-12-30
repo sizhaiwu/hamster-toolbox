@@ -13,8 +13,13 @@ function menu(t,index=0){t.$('entries').children[index].querySelector('.entry-mo
  t.d.querySelector('.property-size-button').click();await wait(()=>release,'size requested');assert.equal(t.calls.find(c=>c.route==='properties-size').body.Version,'fixture-version');release();await wait(()=>t.$('propertiesList').textContent.includes('3.00 KiB'),'size displayed');assert(t.$('propertiesStatus').textContent.includes('2 个文件，1 个子目录'));
  release=null;t.d.querySelector('.property-size-button').click();await wait(()=>release,'recalculate');t.$('propertiesClose').click();assert(sizeSignal.aborted);release();await new Promise(r=>setTimeout(r,10));assert(!t.$('propertiesDialog').open);
  for(const index of [1,3]){menu(t,index);t.d.dispatchEvent(new t.w.MouseEvent('pointerdown',{bubbles:true}))}
- t.$('entries').dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:10,clientY:20}));for(const b of t.$('contextMenu').children)assert(b.querySelector('svg'),b.textContent);
- t.$('contextMenu').hidden=true;t.$('fileTabs').querySelector('.browser-tab').dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));for(const b of t.$('contextMenu').children)assert(b.querySelector('svg'),b.textContent);
+ t.$('entries').dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:10,clientY:20}));
+ for(const b of t.$('contextMenu').children){
+   if(b.getAttribute('role')==='separator')assert(b.previousElementSibling&&b.nextElementSibling);
+   else assert(b.querySelector('svg'),b.textContent);
+ }
+ t.$('contextMenu').dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ t.$('fileTabs').querySelector('.browser-tab').dispatchEvent(new t.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));for(const b of t.$('contextMenu').children)assert(b.querySelector('svg'),b.textContent);
  assert.equal(t.errors.length,0);t.dom.window.close();
  const pending=[];
  const listing=setup(true,{extraEntries:[{Name:'另一个目录',Path:'E:\\demo\\other',Dir:true,Kind:'file'}],directorySizeHook:({body,signal})=>new Promise(resolve=>pending.push({body,signal,resolve}))});await ready(listing);

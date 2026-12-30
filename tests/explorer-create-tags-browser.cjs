@@ -19,7 +19,8 @@ runPaneTest(async(page,root)=>{
  await page.keyboard.press('Escape');
  assert((await fs.stat(path.join(folder,'新建文件夹 (2)'))).isDirectory());
  await page.mouse.click(740,590,{button:'right'});
- await page.locator('#contextMenu').getByText('新建文件',{exact:true}).click();
+ await page.locator('#contextMenu').getByText('新建',{exact:true}).click();
+ await page.locator('#contextSubmenu').getByText('新建文件',{exact:true}).click();
  await field.waitFor();
  assert.equal(await field.inputValue(),'新建文件 (2).txt');
  assert.equal(await field.evaluate(e=>e.value.slice(e.selectionEnd)),'.txt');

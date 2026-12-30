@@ -13,7 +13,7 @@ const plansFor=items=>items.map(({Version},Index)=>({Index,ID:'plan-'+Version,Co
 const success=value=>({ok:true,status:200,json:async()=>value});
 const failure=(status,message)=>({ok:false,status,text:async()=>message});
 
-async function fixture(t,preview,transferHook){
+async function fixture(t,preview,transferHook,batchResult){
  const ui=setup(true,{
   extraScript:'window.qaTransfer=transferResources',
   transferPreviewHook:({body})=>body.Release?success({OK:true}):preview(body),
@@ -21,7 +21,7 @@ async function fixture(t,preview,transferHook){
   requestHook:({route,body})=>{
    if(route!=='transfer-batch')return;
    return {ok:true,body:new ReadableStream({start(controller){
-    controller.enqueue(new TextEncoder().encode(JSON.stringify({Finished:true,Copied:body.Items.length})+'\n'));
+    controller.enqueue(new TextEncoder().encode(JSON.stringify({Finished:true,Copied:body.Items.length,...batchResult})+'\n'));
     controller.close();
    }})};
   }
@@ -151,6 +151,53 @@ test('a stale plan cannot fall back to an unplanned overwrite or a second prompt
  assert.equal(writes()[0].Conflict,'planned');
  assert(!d.querySelector('.transfer-conflict-dialog'));
  assert.match($('notice').textContent,/destination changed/);
+});
+
+test('same batch collisions across preview requests never inherit overwrite',async t=>{
+ const items=[source('A.txt'),...files(63),{...source('a.txt'),Path:'E:\\other\\a.txt'}];
+ const {compare,previews,writes}=await fixture(t,body=>success({Plans:(body.Duplicates||[]).map(Index=>({Index,ID:'extra',Conflicts:[conflict()]}))}));
+ const {rows,bulk,confirm}=await compare(items,'move');
+ assert.deepEqual(previews()[1].Duplicates,[0]);
+ assert(rows()[0].textContent.includes(items[0].Path));
+ assert(rows()[0].querySelector('[data-policy=overwrite]').disabled);
+ bulk('overwrite');await confirm();
+ assert.deepEqual(writes().at(-1).Policies,['rename']);
+});
+
+test('each interrupted task keeps its own safe retry subset and destination',async t=>{
+ let fail=true;
+ const {run,writes,d,$}=await fixture(t,()=>success({Plans:[]}),()=>fail?failure(500,'stream lost'):null);
+ const items=files(3);
+ await run(items,target,'copy');
+ await run(files(2),'P:\\other','move');
+ $('operationsButton').click();
+ const buttons=d.querySelectorAll('#operationsList [data-action=details]');
+ assert.equal(buttons.length,2);
+ buttons[1].click();
+ const dialog=d.querySelector('.transfer-details');
+ assert(dialog.textContent.includes(target));
+ const retry=[...dialog.querySelectorAll('.transfer-groups button')].find(b=>b.textContent.includes('可重试'));
+ retry.click();
+ assert.equal(dialog.querySelector('textarea').value,items.slice(1).map(item=>item.Path).join('\n'));
+ fail=false;
+ dialog.querySelector('.primary').click();
+ await wait(()=>writes().length===4&&$('uploadProgress').hidden,'retry finished');
+ assert.deepEqual(writes().slice(2).map(x=>[x.Action,x.Version,x.Target]),items.slice(1).map(item=>['copy',item.Version,target+'\\'+item.Name]));
+ $('clearOperations').click();
+ assert($('lastTransferDetails').hidden);
+});
+
+test('a partial parallel copy retries only files outside the reported completed set',async t=>{
+ const items=files(10);
+ const complete=[items[1].Path,items[9].Path];
+ const {run,d,$}=await fixture(t,()=>success({Plans:[]}),null,
+   {PartialError:'interrupted',Copied:complete.length,CompletedPaths:complete});
+ await run(items,target,'copy');
+ $('lastTransferDetails').click();
+ const box=d.querySelector('.transfer-details');
+ const retry=[...box.querySelectorAll('.transfer-groups button')].find(b=>b.textContent.includes('可重试'));
+ retry.click();
+ assert.equal(box.querySelector('textarea').value,items.filter(item=>!complete.includes(item.Path)).map(item=>item.Path).join('\n'));
 });
 
 test('small-file copy batches stop at each planned conflict',async t=>{

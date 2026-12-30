@@ -43,10 +43,33 @@ func (b *fileBrowser) transfer(w http.ResponseWriter, r *http.Request, local boo
 	}
 	var decisions []toolbox.BrowserMergeDecision
 	if req.Conflict == "planned" {
+		plan := b.transferPlans[req.Plan]
 		decisions, err = b.consumeTransferPlan(r, local, req, scope, dst)
 		if err != nil {
 			browserFail(w, local, err)
 			return
+		}
+		if plan.duplicate {
+			if decisions[0].Policy == "skip" {
+				send(w, map[string]any{"Finished": true, "Skipped": 1})
+				return
+			}
+			info, err := os.Lstat(src)
+			if err == nil {
+				dst, err = toolbox.BrowserAlternateName(r.Context(), dst, info.IsDir(), plan.names.reserved)
+			}
+			if err == nil && !local {
+				var relative string
+				if relative, err = filepath.Rel(scope.Root, dst); err == nil {
+					dst, err = scope.Resolve(filepath.ToSlash(relative), true)
+				}
+			}
+			if err != nil {
+				browserFail(w, local, err)
+				return
+			}
+			// Always publish the new sibling via the no-replace path.
+			req.Conflict = ""
 		}
 	}
 	if st, e := os.Lstat(dst); e == nil && req.Conflict == "" {

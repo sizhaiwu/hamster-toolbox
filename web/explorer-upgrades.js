@@ -188,7 +188,59 @@ function cancelPendingCut(){
  if(clip.notice===noticeRevision)say('');
  return true;
 }
+// Hold the exact snapshots the user saw, never re-list by path on expiry.
+// A pane, the shared clipboard and each queued transfer have independent
+// lifetimes. Renew without waiting behind a paused transfer's write lock.
+const transferLeases=new Set();
+let paneLease,clipboardLease,leasedClipboard,leaseTimer;
+function renewTransferLeases(){
+ const Renew=Array.from(transferLeases,l=>l.id).filter(Boolean);
+ if(Renew.length)void api('transfer-lease',{Renew},'').catch(()=>{});
+}
+function releaseTransferLease(lease,replace=false){
+ if(!lease||!transferLeases.delete(lease))return;
+ if(!transferLeases.size){clearInterval(leaseTimer);leaseTimer=null}
+ if(replace)return lease.id;
+ if(lease.id)void api('transfer-lease',{Release:[lease.id]},'').catch(()=>{});
+}
+function holdTransferLease(items,batch,release){
+ if(!local||!boot?.TransferLeases||!batch&&!items?.length)return;
+ const lease={id:''};
+ transferLeases.add(lease);
+ if(!leaseTimer)leaseTimer=setInterval(renewTransferLeases,120000);
+ lease.ready=(async()=>{
+   for(let i=0;i<(batch?1:items.length);i+=16384){
+     const body=batch?{Batch:batch,Release:release?[release]:undefined}:{Versions:items.slice(i,i+16384).map(item=>item.Version),Append:lease.id};
+     const data=await api('transfer-lease',body,'');
+     if(!data.ID)break;
+     if(!transferLeases.has(lease)){
+       void api('transfer-lease',{Release:[data.ID]},'').catch(()=>{});
+       return;
+     }
+     lease.id=data.ID;
+   }
+ })().catch(()=>{}); // Cache limits and older servers retain normal validation.
+ return lease;
+}
+function holdListingReferences(data){
+ const release=releaseTransferLease(paneLease,!!data.ReferenceBatch);
+ paneLease=holdTransferLease(null,data.ReferenceBatch,release);
+}
+function syncClipboardLease(clip){
+ if(window.explorerPanes?.child||leasedClipboard===clip)return;
+ leasedClipboard=clip;
+ const old=clipboardLease;
+ clipboardLease=holdTransferLease(clip?.items);
+ if(clipboardLease)void clipboardLease.ready.then(()=>releaseTransferLease(old));
+ else releaseTransferLease(old);
+}
+function clearTransferLeases(){
+ for(const lease of transferLeases)releaseTransferLease(lease);
+ leasedClipboard=clipboardLease=paneLease=null;
+}
+window.addEventListener('pagehide',event=>{if(!event.persisted)clearTransferLeases()});
 function syncResourceClipboard(){
+ syncClipboardLease(resourceClipboard);
  const items=selected(),stable=items.length>0&&items.every(item=>item.Version&&item.Kind!=='drive'),ready=!loading&&!mutating;
  $('copy').hidden=$('cut').hidden=!items.length;$('copy').disabled=$('cut').disabled=!stable||!ready||!writable();
  $('paste').disabled=!canPasteResources();
@@ -223,12 +275,30 @@ function updateFileHistory(){
   }
   explorerOperations.render();
 }
-// Keep only the last interrupted operation in this tab. Large lists use a
-// single read-only field, never thousands of interactive DOM nodes.
+// The toolbar links to the latest interruption. Each retained operation
+// owns its details and may hand its original reference lease to one retry.
 let lastTransferDetails=null;
-function saveTransferDetails(done,pending,skipped=[],backups=[],move=null){
-  lastTransferDetails={done,pending,skipped,backups,move};
+function expireRetry(details){
+  clearTimeout(details.timer);
+  releaseTransferLease(details.lease);details.lease=null;
+  const job=details.move||details.copy;
+  if(job)job.retry=[];
+}
+function discardTransferDetails(details){
+  if(!details)return;
+  expireRetry(details);
+  if(details===lastTransferDetails){
+    lastTransferDetails=null;$('lastTransferDetails').hidden=$('noticeDetails').hidden=true;
+  }
+}
+function saveTransferDetails(done,pending,skipped=[],backups=[],move=null,copy=null){
+  const retry=(move||copy)?.retry;
+  const details={done,pending,skipped,backups,move,copy,lease:holdTransferLease(retry)};
+  if(retry?.length)details.timer=setTimeout(()=>expireRetry(details),30*60*1000);
+  lastTransferDetails=details;
   $('lastTransferDetails').hidden=false;
+  $('noticeDetails').onclick=()=>showTransferDetails();
+  return details;
 }
 function showTransferDetails(details=lastTransferDetails){
   if(!details)return;
@@ -236,7 +306,8 @@ function showTransferDetails(details=lastTransferDetails){
   $('moreActions').open=false;
   const dialog=document.createElement('dialog'),heading=document.createElement('h2');
   dialog.className='transfer-details explorer-dialog';
-  const title=details.completed?'备份位置（{count}）':'上次中断的传输';
+  const job=move||details.copy;
+  const title=details.completed?'备份位置（{count}）':details===lastTransferDetails?'上次中断的传输':'传输未全部完成';
   setExplorerCopy(heading,title,{count:backups.length});
   explorerCopyAttribute(dialog,'aria-label',title,{count:backups.length});
   const groups=document.createElement('div'),paths=document.createElement('textarea');
@@ -250,16 +321,16 @@ function showTransferDetails(details=lastTransferDetails){
   sections.push(['已跳过（{count}）',skipped],['备份位置（{count}）',backups]);
   const actions=document.createElement('div');actions.className='dialog-actions';
   let retry;
-  if(move?.retry.length&&local&&root===move.root){
+  if(job?.retry.length&&local&&root===job.root){
     // Only offer the original, untouched selections with their original versions.
     // Show the exact list and destination before starting a fresh conflict policy.
-    sections.push(['可重试（{count}）',move.retry,item=>item.Path]);
-    retry=explorerAction('重试移动 {count} 项',()=>{
-      if(details!==lastTransferDetails||mutating||loading||!local||root!==move.root||!move.retry.length)return;
-      const items=move.retry,clip=resourceClipboard?.items===items?resourceClipboard:null;
+    sections.push(['可重试（{count}）',job.retry,item=>item.Path]);
+    retry=explorerAction(move?'重试移动 {count} 项':'重试复制 {count} 项',()=>{
+      if(mutating||loading||!local||root!==job.root||!job.retry.length)return;
+      const items=job.retry,clip=resourceClipboard?.items===items?resourceClipboard:null;
       dialog.close();
-      transferResources(items,move.target,'move',move.root,clip);
-    },'primary',{count:move.retry.length});
+      transferResources(items,job.target,move?'move':'copy',job.root,clip,details);
+    },'primary',{count:job.retry.length});
     actions.append(retry);
   }
   for(const [label,entries,format] of details.completed?[]:sections){
@@ -268,17 +339,17 @@ function showTransferDetails(details=lastTransferDetails){
     const action=explorerAction(label,()=>{
       for(const tab of groups.children)tab.setAttribute('aria-pressed',String(tab===action));
       explorerCopyAttribute(paths,'aria-label',label,values);
-      if(retry)retry.hidden=entries!==move.retry;
-      paths.value=format?entries.map(format).join(entries===move.issues?'\n\n':'\n'):entries.join('\n');
+      if(retry)retry.hidden=entries!==job.retry;
+      paths.value=format?entries.map(format).join(entries===move?.issues?'\n\n':'\n'):entries.join('\n');
       paths.scrollTop=0;
     },'',values);
     groups.append(action);
   }
   actions.append(explorerAction('关闭',()=>dialog.close()));
   dialog.append(heading);
-  if(move&&local){
+  if(job&&local){
     const destination=document.createElement('p');
-    setExplorerCopy(destination,'移动目标：{path}',{path:move.target});dialog.append(destination);
+    setExplorerCopy(destination,move?'移动目标：{path}':'复制目标：{path}',{path:job.target});dialog.append(destination);
   }
   if(details.completed){
     explorerCopyAttribute(paths,'aria-label',title,{count:backups.length});
@@ -418,17 +489,19 @@ function localTransferTouchesListing(state){
 function localTransferUses(clip){
  return runningTransfer?.clipboard===clip||pendingTransfers.some(job=>job.clipboard===clip);
 }
-function enqueueExplorerTransfer(label,items,requestRoot,target,run,clipboard=null,directories=[]){
+function enqueueExplorerTransfer(label,items,requestRoot,target,run,clipboard=null,directories=[],retained=null){
  if(mutating||!items.length)return;
  if(clipboard?.action==='move'&&(localTransferUses(clipboard)||window.explorerPanes?.other('using',clipboard)))return;
  return new Promise((resolve,reject)=>{
    const touched=new Set([explorerDragPath(target)]);
    for(const item of items)if(item.Path)touched.add(explorerDragPath(explorerDragParent(item.Path)));
    const job={items,requestRoot,target,touched,run,resolve,reject,clipboard,paths:transferPathIndex(items,target,directories),tab:activeFileTab,revision:requestID,notice:noticeRevision};
+   if(items[0].Version)job.lease=retained||holdTransferLease(items);
    job.cancel=()=>{
      const index=pendingTransfers.indexOf(job);
      if(index<0)return;
      pendingTransfers.splice(index,1);
+     releaseTransferLease(job.lease);
      window.explorerPanes?.notify('update');
      explorerOperations.finish(job.task,{cancelled:true,done:0});
      actions();resolve();
@@ -451,6 +524,8 @@ async function runExplorerTransfers(){
      explorerOperations.finish(job.task,{failed:true,done:0,error:error.message});
      job.reject(error);
    }finally{
+     if(job.task.details?.lease)void job.task.details.lease.ready.then(()=>releaseTransferLease(job.lease));
+     else releaseTransferLease(job.lease);
      transferController=null;runningTransfer=null;clearTransferPause();actions();
      window.explorerPanes?.notify('update');
    }
@@ -534,20 +609,40 @@ async function toggleTransferPause(){
 // within a short-lived server plan, never by a path typed into the dialog.
 async function previewTransfer(items,target,action,requestRoot,signal,plans){
  if(!boot.TransferPreview)return;
- const rows=[];
+ const lease=runningTransfer?.lease;
+ if(lease)await lease.ready;
+ const rows=[],first=new Map();
+ // An item already in the destination owns its name, even if it occurs
+ // later in recursive search results. Reserve names across all batches.
+ const key=name=>separator()==='\\'||['windows','darwin'].includes(boot.Platform)?name.toUpperCase():name;
+ for(const item of items){
+   const name=key(item.Name);
+   if(!first.has(name)||sameBrowserPath(item.Path,join(target,item.Name)))first.set(name,item);
+ }
  let firstPlan;
  explorerOperations.phase('正在检查同名项目');
  for(let start=0;start<items.length;start+=64){
   await waitTransferTurn(signal);
-  const batch=items.slice(start,start+64).map(({Path,Version,Name})=>({Path,Version,Target:join(target,Name)}));
+  const duplicates=[];
+  const batch=items.slice(start,start+64).map((item,i)=>{
+   const {Path,Version,Name}=item;
+   if(first.get(key(Name))!==item)duplicates.push(i);
+   return {Path,Version,Target:join(target,Name)};
+  });
   // The first live plan ties later batches to the same keep-both name index.
-  const data=await api('transfer-preview',{Action:action,Items:batch,Continue:firstPlan},requestRoot,signal);
+  const data=await api('transfer-preview',{Action:action,Items:batch,Continue:firstPlan,...(duplicates.length&&{Duplicates:duplicates}),...(lease?.id&&{Lease:lease.id})},requestRoot,signal);
   for(const plan of data.Plans||[]){
    const index=start+plan.Index;
    plans.set(index,plan);
    if(plan.Error)continue;
    firstPlan??=plan.ID;
    plan.Policies=[];
+   if(duplicates.includes(plan.Index)){
+    const item=items[index];
+    plan.Policies.push('rename');
+    rows.push({name:item.Path,conflict:item,peer:first.get(key(item.Name)),choices:['rename','skip'],plan,position:0});
+    continue;
+   }
    for(const conflict of plan.Conflicts||[]){
     const choices=['rename','overwrite','skip'].filter(policy=>{
      if(policy==='overwrite')return !conflict.Same&&!!conflict.Dir===!!conflict.ExistingDir;
@@ -624,6 +719,11 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
    const newer=Date.parse(c.Modified)-Date.parse(c.ExistingModified);
    for(const existing of [false,true]){
     const line=element('div','conflict-meta');
+    if(existing&&row.peer){
+     line.classList.add('conflict-name');line.title=row.peer.Path;
+     line.append(explorerMessage('同批同名：{path}',{path:row.peer.Path}));
+     info.append(line);continue;
+    }
     const dir=existing?c.ExistingDir:c.Dir;
     line.append(explorerMessage(existing?'已有的：{size} · {date}':'此项目：{size} · {date}',{
      size:()=>dir?explorerText('文件夹'):bytes(existing?c.ExistingSize:c.Size),
@@ -644,16 +744,47 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
    item.append(explorerIcon(explorerIconKind({Name:name,Dir:c.Dir})),info,group);
    return item;
   }
-  // Keep opening a 1,000-file conflict list cheap. Bulk choices also cover
-  // rows that haven't been rendered yet.
-  function appendRows(){
-   const batch=document.createDocumentFragment();
-   for(const row of rows.slice(mounted.length,mounted.length+40)){batch.append(renderRow(row));mounted.push(row)}
-   list.append(batch);
+  // Decisions live in the plans. Keep overlapping rows (and keyboard focus)
+  // intact when moving the window, including large scrollbar jumps.
+  const limit=40,windowed=rows.length>limit;
+  const before=element('div',''),after=element('div','');
+  let start=0,height=0,observer;
+  if(windowed){list.classList.add('windowed');list.append(before,after)}
+  function mount(index){
+   const row=rows[index],item=renderRow(row);
+   item.setAttribute('aria-posinset',index+1);
+   item.setAttribute('aria-setsize',rows.length);
+   return item;
   }
-  appendRows();
-  list.addEventListener('scroll',()=>{
-   if(mounted.length<rows.length&&list.scrollTop+list.clientHeight>=list.scrollHeight-320)appendRows();
+  function unmount(row){
+   row.group.parentElement.remove();row.group=null;
+  }
+  function draw(from){
+   const end=Math.min(rows.length,from+limit);
+   while(mounted.length&&start<from){unmount(mounted.shift());start++}
+   while(mounted.length&&start+mounted.length>end)unmount(mounted.pop());
+   if(!mounted.length)start=from;
+   while(start>from){before.after(mount(--start));mounted.unshift(rows[start])}
+   const batch=document.createDocumentFragment();
+   for(let i=start+mounted.length;i<end;i++){batch.append(mount(i));mounted.push(rows[i])}
+   list.insertBefore(batch,windowed?after:null);
+   before.style.height=start*height+'px';
+   after.style.height=(rows.length-end)*height+'px';
+  }
+  draw(0);
+  function measure(){
+   const next=(after.offsetTop-before.offsetTop-before.offsetHeight)/mounted.length;
+   if(next<=0||next===height)return;
+   const anchor=height?list.scrollTop/height:0;
+   height=next;draw(start);list.scrollTop=anchor*height;
+  }
+  if(windowed)list.addEventListener('scroll',()=>{
+   if(!height)return;
+   const top=list.scrollTop,visible=Math.ceil(list.clientHeight/height);
+   const from=Math.floor(top/height);
+   if(from>=start+5&&from+visible<start+limit-5)return;
+   const next=Math.max(0,Math.min(rows.length-limit,from-12));
+   if(next!==start)draw(next);
   });
   const hint=element('div','hint conflict-hint');
   if(rows.some(row=>row.plan.Merge))hint.append(explorerMessage('同名文件夹会合并，子文件的冲突已列出。'));
@@ -673,9 +804,13 @@ function chooseTransferPlans(rows,target,signal,requestRoot){
   actions.append(explorerAction('取消',cancel),proceed);
   dialog.append(heading,summary,bulk,list,hint,actions);
   dialog.addEventListener('close',()=>{
-   signal.removeEventListener('abort',cancel);dialog.remove();resolve(confirmed&&!signal.aborted);
+   observer?.disconnect();signal.removeEventListener('abort',cancel);dialog.remove();resolve(confirmed&&!signal.aborted);
   },{once:true});
   document.body.append(dialog);dialog.showModal();
+  if(windowed){
+   measure();
+   if(window.ResizeObserver){observer=new ResizeObserver(measure);observer.observe(list)}
+  }
   signal.addEventListener('abort',cancel,{once:true});
   if(signal.aborted)cancel();else list.focus({preventScroll:true});
  });
@@ -775,20 +910,25 @@ function independentMoves(items,target){
  }
  return true;
 }
-function transferResources(items,target,action,requestRoot=root,clipboard=null){
+function transferResources(items,target,action,requestRoot=root,clipboard=null,details=lastTransferDetails){
  if(mutating||!items.length)return;
- if(lastTransferDetails?.move?.retry===items)lastTransferDetails.move.retry=[];
- const snapshot=items.map(({Path,Name,Version,Dir,Size,Network})=>({Path,Name,Version,Dir,Size,Network}));
+ const retry=(details?.move||details?.copy)?.retry===items;
+ const snapshot=items.map(({Path,Name,Version,Dir,Size,Modified,Network})=>({Path,Name,Version,Dir,Size,Modified,Network}));
  const label=action==='copy'?'复制':clipboard?'剪切':'移动';
- return enqueueExplorerTransfer(label,snapshot,requestRoot,target,
-   task=>executeExplorerTransfer(task,snapshot,target,action,requestRoot,clipboard),clipboard);
+ const result=enqueueExplorerTransfer(label,snapshot,requestRoot,target,
+   task=>executeExplorerTransfer(task,snapshot,target,action,requestRoot,clipboard),clipboard,[],retry?details.lease:null);
+ if(retry&&result){
+   details.lease=null; // The queued job now owns the lease.
+   expireRetry(details);
+ }
+ return result;
 }
 async function executeExplorerTransfer(task,items,target,action,requestRoot,clipboard){
  const {signal}=transferController,policies=new Map(),plans=new Map(),backups=[],tokens=[];
  let index=0,message='',values={},bad=false,skipped=0,batchUntil=0,resumeAt=0,historyUnavailable=false,replaced=0;
  const donePaths=[],pendingPaths=[],skippedPaths=[],skippedItems=[],movedNames=[];
  const move=action==='move'?{target,root:requestRoot,issues:[],folders:[],files:[],partial:[],waiting:[],retry:[]}:null;
- let independent,attempting=false,stopped='';
+ let independent,attempting=false,stopped='',safeStart=0;
  function recordMoveIssue(item,result){
    const cancelled=result.Cancelled||signal.aborted;
    move.issues.push({path:result.FailedPath||item.Path,kind:cancelled?'':result.FailureKind,
@@ -825,18 +965,22 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
      }
      if(batch.length>=8){
        batchUntil=index+batch.length;
+       safeStart=batchUntil; // A disconnected stream may already have published files.
        const result=await streamTransfer(item,target,action,requestRoot,signal,'','',{files:batch,start:index,total:items.length});
        if(result){
          rememberResult(result);
          if(result.PartialError||result.Cancelled||result.Copied!==batch.length){
            const done=new Set(result.CompletedPaths||[]);
+           if(result.SpaceRequired||Array.isArray(result.CompletedPaths)&&done.size===result.Copied)safeStart=index;
            for(const entry of batch)(done.has(entry.Path)?donePaths:pendingPaths).push(entry.Path);
            resumeAt=batchUntil;
            if(!pendingPaths.length)index=batchUntil;
            throw Error(result.Cancelled?'已取消，已完成的副本保留。':result.PartialError||'传输未完成，请核对目标目录。');
          }
-         donePaths.push(...batch.map(entry=>entry.Path));
-         for(const entry of batch)releaseTransferItem(entry);
+         for(const entry of batch){
+           donePaths.push(entry.Path);
+           releaseTransferItem(entry);
+         }
          index+=batch.length;
          continue;
        }
@@ -847,6 +991,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
    const plan=plans.get(index);
    let result,hadConflict=!!plan;
    try{
+    safeStart=index+1;
     if(plan?.Error)result={Error:plan.Error,CanContinue:true};
     else result=await streamTransfer(item,dest,action,requestRoot,signal,'','',null,plan);
     plans.delete(index);
@@ -877,6 +1022,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
        if(!proceed)break;
        continue;
      }
+     if(result.SpaceRequired&&!result.History&&!result.Backup&&!result.CompletedPaths?.length)safeStart=index;
      for(const path of result.CompletedPaths||[])donePaths.push(path);
      for(const path of result.PendingPaths||[])pendingPaths.push(path);
      if(!pendingPaths.length)pendingPaths.push(item.Path);
@@ -899,16 +1045,18 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
   }
   message='传输完成：{count} 项{skip}{backup}';values={count:index,skip:()=>skipped?explorerText('；跳过 {count} 个同名文件，移动时这些源文件保留',{count:skipped}):'',backup:()=>backups.length?explorerText('；已备份到 {count} 个位置',{count:backups.length}):''};
  }catch(e){
+  bad=true;
   stopped=e.name==='AbortError'?'已取消，已完成的副本保留。':e.message;
   if(move){
     if(attempting)recordMoveIssue(items[index++],{Error:stopped});
   }else{
-    if(!pendingPaths.length)pendingPaths.push(...items.slice(index).map(item=>item.Path));
-    else pendingPaths.push(...items.slice(resumeAt||index+1).map(item=>item.Path));
+    // A partial item or batch already contributed its own paths. Append the
+    // untouched tail without exceeding the engine's argument limit.
+    const start=pendingPaths.length?(resumeAt||index+1):index;
+    for(let i=start;i<items.length;i++)pendingPaths.push(items[i].Path);
     message='传输未全部完成：已完成 {count} 项；{error}';
     values={count:donePaths.length,error:()=>transferErrorText(stopped)};
   }
-  bad=true;
  }finally{
   if(runningTransfer.discarded){
     explorerOperations.finish(task,{cancelled:true,done:donePaths.length});
@@ -921,9 +1069,6 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
     const waiting=items.slice(index);
     move.waiting=waiting.map(item=>item.Path);
     if(local&&waiting.length&&(independent??independentMoves(items,target)))move.retry=move.retry.concat(waiting);
-    // Listing refreshes can update a row's Version in place. A retry must
-    // check the original reference, even if the same path is selected again.
-    move.retry=move.retry.map(({Name,Path,Version,Dir})=>({Name,Path,Version,Dir}));
     message='移动未全部完成：已完成 {done}/{total} 项{partial}{waiting}{skip}。{error}';
     values={done:donePaths.length,total:items.length,
       partial:()=>move.partial.length?explorerText('；未完成目录中已移走 {count} 个文件',{count:move.partial.length}):'',
@@ -938,12 +1083,21 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
     window.explorerPanes?.notify('clipboard',resourceClipboard);
   }
   const interrupted=bad;
-  if(interrupted)saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups,move);
+  if(interrupted){
+    let copy=null;
+    if(!move&&local){
+      const completed=new Set(donePaths);
+      const retry=safeStart<items.length&&independentMoves(items,target)?
+        items.slice(safeStart).filter(item=>!completed.has(item.Path)):[];
+      copy={target,root:requestRoot,retry};
+    }
+    task.details=saveTransferDetails(donePaths,pendingPaths,skippedPaths,backups,move,copy);
+  }
   // A successful replacement must not discard an earlier retry snapshot.
   else if(backups.length)task.backupDetails={completed:true,backups};
   const details=interrupted||!!task.backupDetails;
   const backupDetails=task.backupDetails;
-  if(details)$('noticeDetails').onclick=()=>showTransferDetails(backupDetails);
+  if(backupDetails)$('noticeDetails').onclick=()=>showTransferDetails(backupDetails);
   if(replaced){
     // Never offer an undo for just the other items of this same transfer.
     tokens.length=0;fileRedo.length=0;
@@ -963,7 +1117,7 @@ async function executeExplorerTransfer(task,items,target,action,requestRoot,clip
   const editingHere=root===requestRoot&&sameBrowserPath(path,target)&&
     (mutating||inlineRename||$('deleteDialog').open||runningTransfer.keepSelection);
   if(move)rememberMovedSelection(requestRoot,target,editingHere?[]:movedNames);
-  explorerOperations.finish(task,{failed:bad,cancelled:signal.aborted,done:donePaths.length,skipped,tokens,details:interrupted});
+  explorerOperations.finish(task,{failed:bad,cancelled:signal.aborted,done:donePaths.length,skipped,tokens});
   await refreshTransferResult(message,values,bad,details);
  }
 }
@@ -974,10 +1128,55 @@ function pasteSelectedResources(target=path){
  return transferResources(resourceClipboard.items,target,resourceClipboard.action,root,resourceClipboard)
 }
 
+// Use logical cells, including those outside the mounted viewport. The two
+// open edges mirror getBoundingClientRect hit testing even in the gutters.
+function explorerMarqueeGrid({left,top,width,height,stepX,stepY,columns,groups},count,keyAt){
+ const sections=groups||[{start:0,end:count,top:0}];
+ return (x0,y0,x1,y1,hit)=>{
+  if(x1<=left||x0>=left+(columns-1)*stepX+width)return;
+  const startColumn=columns===1?0:Math.max(0,Math.floor((x0-left-width)/stepX)+1);
+  const endColumn=columns===1?1:Math.min(columns,Math.ceil((x1-left)/stepX));
+  if(startColumn>=endColumn)return;
+  // A group starts a fresh line after its heading. Skip preceding groups
+  // without walking thousands of headers on every pointermove.
+  let low=0,high=sections.length;
+  while(low<high){
+   const mid=(low+high)>>>1;
+   if(top+sections[mid].top<=y0)low=mid+1;else high=mid;
+  }
+  for(let g=Math.max(0,low-1);g<sections.length;g++){
+   const section=sections[g],origin=top+section.top;
+   if(origin>=y1)break;
+   const first=Math.max(0,Math.floor((y0-origin-height)/stepY)+1);
+   const end=Math.min(Math.ceil((section.end-section.start)/columns),Math.ceil((y1-origin)/stepY));
+   for(let row=first;row<end;row++){
+    const base=section.start+row*columns,limit=Math.min(base+endColumn,section.end);
+    for(let i=base+startColumn;i<limit;i++)hit(keyAt(i));
+   }
+  }
+ };
+}
+function explorerMarqueeBounds(rect,left){
+ if(listingWindow?.photos)return listingWindow.marquee(rect,left);
+ const cell=listingWindow?.geometry();
+ if(!cell)return;
+ const top=cell.top-rect.top;
+ const grid=explorerMarqueeGrid({...cell,left:cell.left-left,top},rows.length,i=>rows[i].Path);
+ // An expanded folder adds a variable-height panel between two list rows.
+ // Measure that interval directly. The next sibling may be a heading or
+ // a spacer, and the preceding groups use up space before the folder.
+ const panel=expandedFolder?.panel,next=panel?.nextElementSibling;
+ if(!next)return grid;
+ const from=panel.getBoundingClientRect().top-rect.top;
+ const extra=next.getBoundingClientRect().top-rect.top-from;
+ const logical=y=>y<=from?y:Math.max(from,y-extra);
+ return (x0,y0,x1,y1,hit)=>grid(x0,logical(y0),x1,logical(y1),hit);
+}
+
 // Work in viewport pixels so a zoomed listing and its fixed overlay agree.
 // Cache row rectangles in content coordinates. Scrolling then only moves the
 // origin, without remeasuring every row on every pointer event.
-function bindExplorerMarquee(container,{enabled,blank,items,selection,apply,top=()=>0,focusTarget}){
+function bindExplorerMarquee(container,{enabled,blank,items,bounds:virtualBounds,selection,apply,top=()=>0,focusTarget}){
  let cancel=null,suppressClick=false;
  const swallow=event=>{
   if(suppressClick&&(event.detail||event.pointerType)){event.preventDefault();event.stopImmediatePropagation()}
@@ -1019,7 +1218,7 @@ function bindExplorerMarquee(container,{enabled,blank,items,selection,apply,top=
    const t=Math.max(0,top(),rect.top),b=Math.min(innerHeight,rect.bottom);
    if(l>=r||t>=b)return cancel?.();
    if(!geometry||geometry.width!==rect.width||geometry.height!==rect.height){
-    const bounds=Array.from(items(),({card,path})=>{
+    const bounds=virtualBounds?.(rect,left)??Array.from(items(),({card,path})=>{
      const row=card.getBoundingClientRect();
      return {path,l:row.left-left,r:row.right-left,t:row.top-rect.top,b:row.bottom-rect.top};
     });
@@ -1033,10 +1232,13 @@ function bindExplorerMarquee(container,{enabled,blank,items,selection,apply,top=
    // Always combine with the selection at pointerdown, even when reversing.
    const next=new Set(toggle||add?initial:[]);
    let anchor='';
-   for(const row of geometry.bounds){
-    if(row.r<=x0||row.l>=x1||row.b<=y0||row.t>=y1)continue;
-    if(toggle&&initial.has(row.path))next.delete(row.path);
-    else{next.add(row.path);anchor=row.path}
+   const hit=path=>{
+    if(toggle&&initial.has(path))next.delete(path);
+    else{next.add(path);anchor=path}
+   };
+   if(typeof geometry.bounds==='function')geometry.bounds(x0,y0,x1,y1,hit);
+   else for(const row of geometry.bounds){
+    if(row.r>x0&&row.l<x1&&row.b>y0&&row.t<y1)hit(row.path);
    }
    if(final||next.size!==previous.size||[...next].some(key=>!previous.has(key))){
     previous=next;apply(next,anchor||next.values().next().value||'',final);
@@ -1144,6 +1346,7 @@ function beginExplorerResourceDrag(item,kind){
  closeContextMenu();stopVideoHover();
  const drag={
   kind,root,path,tab:activeFileTab,preview:sources.includes(item)?item:sources[0],
+  sourceCard:selectionCards.find(row=>row.card.explorerEntry===item)?.card,
   items:sources.map(({Path,Name,Dir,Version,Size,Network})=>({Path,Name,Dir,Version,Size,Network})),
   current:()=>explorerResourceDrag===drag&&!window.closed&&activeFileTab===drag.tab&&root===drag.root&&path===drag.path&&
     !loading&&!mutating&&!inlineRename&&writable()&&!explorerBlockingDialog(),
@@ -1169,10 +1372,12 @@ function clearExplorerDragVisuals(){
 }
 function cancelExplorerResourceDrag(){
  cancelFileMarquee?.();
+ const pinned=explorerResourceDrag?.sourceCard;
  explorerResourceDrag?.stopPointer?.();
  explorerResourceDrag?.clearTarget?.();
  clearTimeout(explorerTouchPress?.timer);explorerTouchPress=null;explorerResourceDrag=null;
  clearExplorerDragVisuals();document.body.classList.remove('explorer-resource-dragging');
+ if(pinned)listingWindow?.schedule();
 }
 function planExplorerResourceDrop(element,event,drag=activeExplorerDrag()){
  if(!drag?.current()||root!==drag.root||loading||mutating||inlineRename||viewingRecycleBin()||
@@ -1346,7 +1551,7 @@ function initializeExplorerResourceDrag(){
  cancelFileMarquee=bindExplorerMarquee($('listingScroll'),{
   focusTarget:entries,
   enabled:()=>!loading&&!mutating&&!explorerResourceDrag&&!viewingRecycleBin()&&selectionCards.length>0,
-  blank:explorerMarqueeBlank,items:()=>selectionCards,selection:()=>selection,
+  blank:explorerMarqueeBlank,items:()=>selectionCards,bounds:explorerMarqueeBounds,selection:()=>selection,
   top:()=>Math.max(navigation.getBoundingClientRect().bottom,$('listHeadingBar').getBoundingClientRect().bottom),
   apply(next,anchor,final){
    selection=next;
@@ -1508,9 +1713,9 @@ async function executeExplorerUpload(task,files,directories,folder,itemRoot){
   const message=!failed.length?'上传完成 {done} 项':files.length?'上传完成 {done} 项；未完成 {failed} 项：{errors}{more}':'{errors}{more}';
   if(failed.length){
     const pending=files.filter(file=>!uploaded.has(file)).map(uploadRelativeName);
-    saveTransferDetails([...uploaded].map(uploadRelativeName),pending.length?pending:directories);
+    task.details=saveTransferDetails([...uploaded].map(uploadRelativeName),pending.length?pending:directories);
   }
-  explorerOperations.finish(task,{failed:!!failed.length,done:files.length?completed:foldersDone,cancelled:signal.aborted,details:!!failed.length});
+  explorerOperations.finish(task,{failed:!!failed.length,done:files.length?completed:foldersDone,cancelled:signal.aborted});
   await refreshTransferResult(message,values,Boolean(failed.length),Boolean(failed.length));
  }
 }

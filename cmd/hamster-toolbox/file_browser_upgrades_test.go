@@ -80,7 +80,7 @@ func TestSystemPreviewPreference(t *testing.T) {
 
 func TestGeneralSettingsPartialUpdateAndValidation(t *testing.T) {
 	s := &server{dataDir: t.TempDir(), token: "test-session"}
-	w := requestAPI(t, s, "/api/ui-settings", map[string]any{"BrowserAutoPlay": false, "BrowserMuted": true, "RememberPlayback": true, "RestoreTabs": true, "FontScale": 110, "ThumbnailCacheMB": 0, "DefaultPlayer": "mpv", "ImagePreviewMode": "current", "VideoPreviewMode": "floating"})
+	w := requestAPI(t, s, "/api/ui-settings", map[string]any{"AutoHideMediaBars": false, "BrowserAutoPlay": false, "BrowserMuted": true, "RememberPlayback": true, "RestoreTabs": true, "FontScale": 110, "ThumbnailCacheMB": 0, "DefaultPlayer": "mpv", "ImagePreviewMode": "current", "VideoPreviewMode": "floating"})
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
@@ -89,6 +89,9 @@ func TestGeneralSettingsPartialUpdateAndValidation(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	p, err := (&server{dataDir: s.dataDir}).loadPreferences()
+	if err != nil || p.AutoHideMediaBars == nil || *p.AutoHideMediaBars {
+		t.Fatal("unrelated settings must preserve pinned media bars", p, err)
+	}
 	if err != nil || p.BrowserAutoPlay == nil || *p.BrowserAutoPlay || !(*p.BrowserMuted) || !(*p.RememberPlayback) || !(*p.RestoreTabs) || p.FontScale != 110 || p.ThumbnailCacheMB == nil || *p.ThumbnailCacheMB != 0 || p.DefaultPlayer != "mpv" || p.ImagePreviewMode != "current" || p.VideoPreviewMode != "floating" {
 		t.Fatal(p, err)
 	}

@@ -1,7 +1,12 @@
 // One completion notice per executed plan. Store IDs only, never paths or task logs.
 (() => {
   const el = id => document.getElementById(id);
-  const statusCopy = (message, values) => settingsCopy(el('generalSettingsStatus'),message,values);
+  function statusCopy(message,values){
+    const status=el('generalSettingsStatus');
+    status.toggleAttribute('data-error',values?.error!=null);
+    settingsCopy(status,message,values);
+    status.scrollTop=0;
+  }
   const storageKey = 'hamster.toolbox.task-notices.v1';
   const readKey='hamster.toolbox.task-badges-read.v1';
   let readTasks=new Set();
@@ -26,7 +31,8 @@
     if (Array.isArray(stored)) records = stored.filter(r => typeof r?.id === 'string').slice(-512);
   } catch {}
   const defaultMediaPreview=window.hamsterDesktop?.mediaSettings?"desktop":"current";
-  const prefs = {UILanguage:'zh-CN',UITheme:'light',UIAccent:'green',UIFont:'default',CloseDialogOnBackdrop:false,TaskPopup:true, TaskSound:true,BrowserAutoPlay:true,BrowserMuted:false,RememberPlayback:false,RestoreTabs:false,TextOpenMode:'editor',ImagePreviewMode:defaultMediaPreview,VideoPreviewMode:defaultMediaPreview,FontScale:100,ThumbnailCacheMB:256};
+  const cacheSettings=['ThumbnailCacheMB','SheetCacheMB','SheetDiskMB','MetadataDiskMB','CacheRetentionDays'];
+  const prefs = {UILanguage:'zh-CN',UITheme:'light',UIAccent:'green',UIFont:'default',CloseDialogOnBackdrop:false,TaskPopup:true, TaskSound:true,BrowserAutoPlay:true,ListVideoPreview:'hover',ListVideoQuality:'auto',ListVideoSeconds:6,AutoHideMediaBars:true,BrowserMuted:false,RememberPlayback:false,RestoreTabs:false,TextOpenMode:'editor',ImagePreviewMode:defaultMediaPreview,VideoPreviewMode:defaultMediaPreview,FontScale:100,ThumbnailCacheMB:256,SheetCacheMB:16,SheetDiskMB:256,MetadataDiskMB:8,CacheRetentionDays:0};
   window.toolboxSettings=prefs;
   let generalAPI,refreshGeneralSettings;
   window.addEventListener('storage',event=>{if(event.key==='hamster.toolbox.general.refresh')refreshGeneralSettings?.().catch(()=>{})});
@@ -327,8 +333,10 @@
       button.tabIndex=active?0:-1;
       el(button.getAttribute('aria-controls')).hidden=!active;
     }
+    statusCopy('');
     el('generalSettingsContent').scrollTop=0;
     if(narrowSettings?.matches)tab.scrollIntoView?.({block:'nearest',inline:'nearest'});
+    if(panel.id==='generalPerformance')refreshCacheInfo();
     if(panel.id==='generalStartup')refreshStartup();
     if(panel.id==='generalWindow')refreshDesktop();
     if(panel.id==='generalUpdate')refreshApplicationUpdate();else stopUpdateStatus();
@@ -356,6 +364,7 @@
     statusCopy('');
     el('generalSettingsDialog').showModal();
     if(el('generalSettingsDialog').hasAttribute('data-layout-only'))return;
+    if(!el('generalPerformance').hidden)refreshCacheInfo();
     if(el('generalTabStartup').getAttribute('aria-selected')==='true')refreshStartup();
     if(el('generalTabWindow').getAttribute('aria-selected')==='true')refreshDesktop();
     if(el('generalTabUpdate')?.getAttribute('aria-selected')==='true')refreshApplicationUpdate();
@@ -363,14 +372,54 @@
   el('closeGeneralSettings').onclick = () => el('generalSettingsDialog').close();
   el('generalSettingsDialog').addEventListener('close', () => {startupRevision++;desktopRevision++;stopUpdateStatus();el('openGeneralSettings').focus()});
   for(const key of ['ImagePreviewMode','VideoPreviewMode'])el(key).querySelector('[value=desktop]').disabled=!window.hamsterDesktop?.mediaSettings;
+  // Keep an invalid draft editable. In particular, an empty number field
+  // must never turn into a saved zero (which disables the cache).
+  const numberInputs=Object.keys(prefs).map(el).filter(input=>input.type==='number');
+  function validateNumber(input){
+    const valid=Number.isInteger(input.valueAsNumber)&&input.validity.valid;
+    const error=el(input.id+'Error');
+    if(valid){
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+      error.hidden=true;
+    }else{
+      input.setAttribute('aria-invalid','true');
+      input.setAttribute('aria-describedby',error.id);
+      error.hidden=false;
+      settingsCopy(error,'请输入 {min}–{max} 之间的整数',{min:input.min,max:input.max});
+    }
+    return valid;
+  }
+  function resetNumberDrafts(){
+    for(const input of numberInputs)if(input.hasAttribute('aria-invalid')){
+      input.value=prefs[input.id];
+      validateNumber(input);
+    }
+  }
+  for(const input of numberInputs){
+    const error=document.createElement('span');
+    error.id=input.id+'Error';error.className='settings-input-error';error.hidden=true;
+    error.setAttribute('role','alert');
+    input.closest('label').querySelector('.settings-copy small').before(error);
+    const range=input.closest('.cache-limit')?.querySelector('small');
+    if(range)range.textContent=input.min+'–'+input.max+' MB';
+    input.addEventListener('input',()=>{
+      statusCopy('');
+      validateNumber(input);
+    });
+  }
+  el('generalSettingsDialog').addEventListener('close',resetNumberDrafts);
   for (const key of Object.keys(prefs)) el(key).onchange = () => {
-    const value = el(key).type==='checkbox'?el(key).checked:el(key).type==='number'||key==='FontScale'?Number(el(key).value):el(key).value;
+    const input=el(key);
+    if(input.type==='number'&&!validateNumber(input))return;
+    const value = input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:key==='FontScale'||key==='CacheRetentionDays'?Number(input.value):input.value;
     statusCopy('正在保存…');
-    const input = el(key); input.disabled = true;
+    input.disabled = true;
     writes = writes.catch(() => {}).then(async () => {
       try {
         await save({[key]:value}); prefs[key] = value; applyGeneralStyle();try{localStorage.setItem('hamster.toolbox.general.refresh',String(Date.now()))}catch{}if(typeof persistTabs==='function')persistTabs();
         statusCopy('已自动保存');
+        if(cacheSettings.includes(key))refreshCacheInfo();
       } catch (error) {
         if(input.type==='checkbox')input.checked=prefs[key];else input.value=prefs[key];
         statusCopy('保存失败：{error}',{error:error.message});
@@ -383,27 +432,162 @@
     try { if (context?.state === 'suspended') await context.resume(); } catch {}
     statusCopy(await chime() ? '已播放提示音；没有听到时，请检查系统音量和浏览器静音设置。' : '浏览器暂时无法播放声音，请检查声音权限。');
   };
+  let listVideoMode,listVideoSeconds,listVideoQuality;
   function applyGeneralStyle(){
+    if(listVideoMode!==prefs.ListVideoPreview||listVideoSeconds!==prefs.ListVideoSeconds||listVideoQuality!==prefs.ListVideoQuality){
+      listVideoQuality=prefs.ListVideoQuality;
+      el('listVideoQualityRow').hidden=prefs.ListVideoPreview!=='auto';
+      listVideoSeconds=prefs.ListVideoSeconds;
+      el('listVideoSecondsRow').hidden=prefs.ListVideoPreview==='off';
+      listVideoMode=prefs.ListVideoPreview;
+      window.dispatchEvent(new Event('toolbox-list-video-preview'));
+    }
+    document.documentElement.classList.toggle('viewer-bars-pinned',prefs.AutoHideMediaBars===false);
     document.body.dataset.fontScale=String(prefs.FontScale||100);
     document.documentElement.style.setProperty('--user-font-scale',String((prefs.FontScale||100)/100));
     window.hamsterPresentation?.apply({language:prefs.UILanguage,theme:prefs.UITheme,accent:prefs.UIAccent,font:prefs.UIFont,fontScale:prefs.FontScale||100});
   }
-  el('clearThumbnailCache').onclick=async()=>{
-    const button=el('clearThumbnailCache');
+  const cacheNames={thumbnails:'缩略图缓存',sheets:'自动预览帧',hover:'悬停短片',images:'图片预览',segments:'视频分段',metadata:'媒体信息'};
+  let cacheRevision=0,folderRevision=0,cacheRoot='',parentPath='';
+  function cacheSize(bytes){
+    if(bytes<1024)return bytes+' B';
+    const unit=bytes<1048576?1:bytes<1073741824?2:3;
+    return Number((bytes/1024**unit).toFixed(2))+' '+['B','KiB','MiB','GiB'][unit];
+  }
+  function describeCache(node,item){
+    const size=item.Bytes<0?'':cacheSize(item.Bytes)+(item.Limit?' / '+cacheSize(item.Limit):'')+' · ';
+    const count=document.createElement('span');
+    settingsCopy(count,'{count} 项',{count:item.Count.toLocaleString()});
+    node.replaceChildren(size,count);
+  }
+  function showCache(data){
+    if(!data?.Disk||!Array.isArray(data.Memory))return;
+    cacheRoot=data.Root||'';
+    el('cacheDirectory').textContent=el('cacheDirectory').title=data.Directory||cacheRoot||'—';
+    el('cacheError').textContent=data.Error||'';
+    el('cacheDiskTotal').textContent=cacheSize(data.Disk.Bytes+data.DiskSheets.Bytes+data.DiskMetadata.Bytes);
+    el('cacheLowSpace').hidden=!data.LowSpace;
+    el('cacheLocalActions').hidden=el('pruneCacheRow').hidden=!data.Local;
+    const {Memory,Disk,Generated}=data.PreviewStats,total=Memory+Disk+Generated;
+    el('previewHitRate').textContent=total?Math.round(100*(Memory+Disk)/total)+'%':'—';
+    settingsCopy(el('previewCacheBreakdown'),'本次运行 · 内存命中 {memory} · 磁盘命中 {disk} · 新生成 {generated}',{memory:Memory,disk:Disk,generated:Generated});
+    for(const [id,item] of [['cacheDisk',data.Disk],['cacheSheet',data.DiskSheets],['cacheMeta',data.DiskMetadata]]){
+      describeCache(el(id+'Usage'),item);
+      const meter=el(id+'Meter');
+      meter.hidden=!item.Limit;
+      meter.max=item.Limit||1;meter.value=item.Bytes;
+    }
+    el('cacheMemoryUsage').textContent=cacheSize(data.Memory.reduce((total,item)=>total+Math.max(0,item.Bytes),0));
+    const categories=el('cacheCategories');
+    categories.replaceChildren(...data.Memory.map(item=>{
+      const row=document.createElement('div'),copy=document.createElement('div'),title=document.createElement('span');
+      const usage=document.createElement('small'),clear=document.createElement('button');
+      row.className='settings-row';copy.className='settings-copy';
+      settingsCopy(title,cacheNames[item.Kind]||item.Kind);describeCache(usage,item);
+      clear.type='button';clear.dataset.clearCache=item.Kind;clear.disabled=!item.Count;
+      settingsCopy(clear,'清理');
+      copy.append(title,usage);row.append(copy,clear);
+      return row;
+    }));
+  }
+  async function refreshCacheInfo(refresh=false){
+    if(!generalAPI)return;
+    const revision=++cacheRevision;
+    try{
+      const info=await generalAPI('cache-info',{Refresh:refresh});
+      if(revision===cacheRevision)showCache(info);
+    }catch(error){if(revision===cacheRevision)el('cacheError').textContent=error.message}
+  }
+  async function clearCache(button,kind){
     button.disabled=true;
     try{
       if(!generalAPI){statusCopy('请从资源管理器打开设置后清理');return}
-      await generalAPI('cache-clear');
-      window.dispatchEvent(new Event('toolbox-thumbnail-cache-cleared'));
-      statusCopy('缩略图缓存已清空');
+      await generalAPI('cache-clear',kind?{Kind:kind}:{});
+      if(!kind||['all','memory','thumbnails'].includes(kind))window.dispatchEvent(new Event('toolbox-thumbnail-cache-cleared'));
+      statusCopy(kind?'缓存已清理':'缩略图缓存已清空');
+      await refreshCacheInfo();
     }catch(error){
       statusCopy('清理缓存失败：{error}',{error:error.message});
     }finally{button.disabled=false}
+  }
+  el('clearThumbnailCache').onclick=()=>clearCache(el('clearThumbnailCache'),'');
+  el('refreshCacheInfo').onclick=()=>refreshCacheInfo(true);
+  el('openCacheFolder').onclick=async()=>{
+    try{await generalAPI('cache-open')}catch(error){el('cacheError').textContent=error.message}
   };
+  el('pruneCache').onclick=async()=>{
+    const button=el('pruneCache');
+    button.disabled=true;
+    statusCopy('正在检查缓存…');
+    try{
+      const result=await generalAPI('cache-prune');
+      statusCopy('已清理 {count} 项失效缓存',{count:result.Removed});
+      await refreshCacheInfo();
+    }catch(error){statusCopy('清理缓存失败：{error}',{error:error.message})}
+    finally{button.disabled=false}
+  };
+  el('generalPerformance').addEventListener('click',event=>{
+    const button=event.target.closest('[data-clear-cache]');
+    if(button&&!button.disabled)clearCache(button,button.dataset.clearCache);
+  });
+  function editCacheFolder(open){
+    folderRevision++;
+    el('cacheFolderEditor').hidden=!open;
+    el('changeCacheFolder').setAttribute('aria-expanded',String(open));
+    el('cacheFolders').hidden=true;
+    el('cacheFolderUp').disabled=true;
+    el('restoreCacheFolder').disabled=!cacheRoot;
+    if(open){
+      el('cacheParent').value=cacheRoot;
+      el('cacheParent').focus();
+      el('cacheParent').select();
+    }
+  }
+  async function browseCacheFolder(path){
+    const revision=++folderRevision;
+    try{
+      const data=await generalAPI('browse',{Path:path,Kind:'directory'});
+      if(revision!==folderRevision)return;
+      el('cacheError').textContent='';
+      parentPath=data.Parent===data.Path?'':data.Parent;
+      el('cacheParent').value=data.Path;
+      el('cacheFolderUp').disabled=!data.Path;
+      const folders=el('cacheFolders');
+      folders.replaceChildren(...data.Dirs.map(dir=>{
+        const button=document.createElement('button');
+        button.type='button';button.textContent=data.Path?dir.slice(data.Path.length).replace(/^[\\/]/,''):dir;
+        button.title=dir;button.onclick=()=>browseCacheFolder(dir);
+        return button;
+      }));
+      folders.hidden=!data.Dirs.length;
+      folders.scrollTop=0;
+    }catch(error){if(revision===folderRevision)el('cacheError').textContent=error.message}
+  }
+  async function applyCacheFolder(root){
+    if(root===''){el('cacheParent').focus();return}
+    const apply=el('applyCacheFolder'),restore=el('restoreCacheFolder');
+    apply.disabled=restore.disabled=true;
+    try{
+      const info=await generalAPI('cache-location',{Root:root||''});
+      cacheRevision++;
+      showCache(info);editCacheFolder(false);statusCopy('已自动保存');
+    }catch(error){el('cacheError').textContent=error.message}
+    finally{apply.disabled=false;restore.disabled=!cacheRoot}
+  }
+  el('changeCacheFolder').onclick=()=>editCacheFolder(el('cacheFolderEditor').hidden);
+  el('cancelCacheFolder').onclick=()=>editCacheFolder(false);
+  el('browseCacheParent').onclick=()=>browseCacheFolder(el('cacheParent').value.trim());
+  el('cacheParent').oninput=()=>{folderRevision++;el('cacheFolders').hidden=true;el('cacheFolderUp').disabled=true};
+  el('cacheParent').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();el('browseCacheParent').click()}};
+  el('cacheFolderUp').onclick=()=>browseCacheFolder(parentPath);
+  el('applyCacheFolder').onclick=()=>applyCacheFolder(el('cacheParent').value.trim());
+  el('restoreCacheFolder').onclick=()=>applyCacheFolder(null);
   window.toolboxFeedback = {
+    listVideoMode:()=>listVideoMode,
     init(settings, persistSettings, toolLabel,requestAPI) {
       if(requestAPI){generalAPI=requestAPI;refreshGeneralSettings=async()=>window.toolboxFeedback.init(await requestAPI('settings'),persistSettings,toolLabel,requestAPI);window.toolboxNetworkSettings?.configure({read:()=>requestAPI('sharing-status'),save:body=>requestAPI('sharing-save',body),security:body=>requestAPI('workspace-security',body),list:body=>requestAPI('sharing-folders',body)});}
-      for(const key of Object.keys(prefs)){if(key==='TextOpenMode')prefs[key]=settings[key]==='system'?'system':'editor';else if(key==='ImagePreviewMode'||key==='VideoPreviewMode')prefs[key]=['current','floating','desktop','mpv','system'].includes(settings[key])?settings[key]:defaultMediaPreview;else if(settings[key]!=null && settings[key]!=='' && settings[key]!==0 || settings[key]===false || key==='ThumbnailCacheMB'&&settings[key]===0)prefs[key]=settings[key];if(el(key).type==='checkbox')el(key).checked=prefs[key];else el(key).value=prefs[key];}applyGeneralStyle();
+      resetNumberDrafts();
+      for(const key of Object.keys(prefs)){if(key==='TextOpenMode')prefs[key]=settings[key]==='system'?'system':'editor';else if(key==='ImagePreviewMode'||key==='VideoPreviewMode')prefs[key]=['current','floating','desktop','mpv','system'].includes(settings[key])?settings[key]:defaultMediaPreview;else if(settings[key]!=null && settings[key]!=='' && settings[key]!==0 || settings[key]===false || (cacheSettings.includes(key))&&settings[key]===0)prefs[key]=settings[key];if(el(key).type==='checkbox')el(key).checked=prefs[key];else el(key).value=prefs[key];}applyGeneralStyle();
       save = persistSettings; label = toolLabel; initialized = true;
       openLinkedSettings();
     },

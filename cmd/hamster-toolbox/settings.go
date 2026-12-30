@@ -17,6 +17,7 @@ type preferences struct {
 	DesktopLaunch         string `json:",omitempty"`
 	CloseDialogOnBackdrop *bool  `json:",omitempty"`
 	BrowserAutoPlay       *bool  `json:",omitempty"`
+	AutoHideMediaBars     *bool  `json:",omitempty"`
 	BrowserMuted          *bool  `json:",omitempty"`
 	RememberPlayback      *bool  `json:",omitempty"`
 	RestoreTabs           *bool  `json:",omitempty"`
@@ -24,8 +25,16 @@ type preferences struct {
 	TextOpenMode          string `json:",omitempty"`
 	ImagePreviewMode      string `json:",omitempty"`
 	VideoPreviewMode      string `json:",omitempty"`
+	ListVideoPreview      string `json:",omitempty"`
+	ListVideoQuality      string `json:",omitempty"`
+	ListVideoSeconds      int    `json:",omitempty"`
 	FontScale             int
-	ThumbnailCacheMB      *int `json:",omitempty"`
+	ThumbnailCacheMB      *int   `json:",omitempty"`
+	ThumbnailCacheRoot    string `json:",omitempty"`
+	SheetCacheMB          *int   `json:",omitempty"`
+	SheetDiskMB           *int   `json:",omitempty"`
+	MetadataDiskMB        *int   `json:",omitempty"`
+	CacheRetentionDays    int    // Zero explicitly switches other open windows back to quota-only cleanup.
 	Version               int
 	LastTool              string
 	Workspaces            map[string]toolbox.Config
@@ -33,6 +42,18 @@ type preferences struct {
 	ArchiveAdvancedOpen   bool
 	TaskPopup             *bool `json:",omitempty"`
 	TaskSound             *bool `json:",omitempty"`
+}
+
+func validListVideoPreview(mode string) bool {
+	return mode == "hover" || mode == "off" || mode == "auto"
+}
+
+func validListVideoQuality(mode string) bool {
+	switch mode {
+	case "auto", "96", "160", "224", "320":
+		return true
+	}
+	return false
 }
 
 func validMediaPreviewMode(mode string) bool {
@@ -44,9 +65,13 @@ func validMediaPreviewMode(mode string) bool {
 }
 
 func (s *server) loadPreferences() (preferences, error) {
-	p := preferences{Version: 1, LastTool: "format", Workspaces: map[string]toolbox.Config{}}
+	p := preferences{Version: 1, LastTool: "format", ListVideoSeconds: 6, ListVideoQuality: "auto", Workspaces: map[string]toolbox.Config{}}
 	b, e := os.ReadFile(filepath.Join(s.dataDir, "settings.json"))
 	if errors.Is(e, os.ErrNotExist) {
+		mb := 256
+		p.SheetDiskMB = &mb
+		meta := 8
+		p.MetadataDiskMB = &meta
 		return p, nil
 	}
 	if e != nil {
@@ -54,6 +79,23 @@ func (s *server) loadPreferences() (preferences, error) {
 	}
 	if e = json.Unmarshal(b, &p); e != nil {
 		return p, fmt.Errorf("设置文件损坏，未覆盖原文件：%w", e)
+	}
+	if p.SheetDiskMB == nil {
+		mb := 256
+		if p.ThumbnailCacheMB != nil && *p.ThumbnailCacheMB == 0 {
+			mb = 0
+		}
+		p.SheetDiskMB = &mb
+	}
+	if p.MetadataDiskMB == nil {
+		mb := 8
+		if p.ThumbnailCacheMB != nil && *p.ThumbnailCacheMB == 0 && *p.SheetDiskMB == 0 {
+			mb = 0
+		}
+		p.MetadataDiskMB = &mb
+	}
+	if !validCacheAge(p.CacheRetentionDays) {
+		p.CacheRetentionDays = 0
 	}
 	if !validUILanguage(p.UILanguage) {
 		p.UILanguage = ""
@@ -72,6 +114,15 @@ func (s *server) loadPreferences() (preferences, error) {
 	}
 	if p.TextOpenMode != "system" && p.TextOpenMode != "editor" {
 		p.TextOpenMode = ""
+	}
+	if !validListVideoPreview(p.ListVideoPreview) {
+		p.ListVideoPreview = ""
+	}
+	if !validListVideoQuality(p.ListVideoQuality) {
+		p.ListVideoQuality = "auto"
+	}
+	if p.ListVideoSeconds < 1 || p.ListVideoSeconds > 15 {
+		p.ListVideoSeconds = 6
 	}
 	for _, mode := range []*string{&p.ImagePreviewMode, &p.VideoPreviewMode} {
 		if !validMediaPreviewMode(*mode) {

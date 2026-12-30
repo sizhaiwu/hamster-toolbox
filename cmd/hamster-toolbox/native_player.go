@@ -55,6 +55,7 @@ type nativePlayback struct {
 	memoryTimer           *time.Timer
 	memoryEpoch           uint64
 	windowDirty           bool
+	display               nativeDisplay
 	memorySuppressedUntil time.Time
 	focusMuted            bool
 	controlsOptions       string
@@ -89,7 +90,7 @@ func (b *fileBrowser) nativePlayer() *nativePlayerManager {
 					b.native.rememberWindows = *c.RememberWindows
 				}
 				for kind, size := range c.Windows {
-					if (kind == "image" || kind == "video") && validNativeWindowMemory(size) {
+					if validNativeMemoryKey(kind) && validNativeWindowMemory(size) {
 						b.native.windowMemory[kind] = size
 					}
 				}
@@ -278,12 +279,20 @@ func nativePlayerArgs(file, endpoint string, index int, size string) []string {
 	return args
 }
 func (m *nativePlayerManager) open(file, kind string) error {
+	display, _ := nativeDisplays()
 	m.mu.Lock()
 	program := resolveNativePlayer(m.program)
 	windowSize := m.windowSize
-	memory, remember, epoch := m.windowMemory[kind], m.rememberWindows, m.memoryEpoch
-	index := len(m.sessions)
+	memory, remember, epoch := display.remembered(m.windowMemory, kind), m.rememberWindows, m.memoryEpoch
 	m.mu.Unlock()
+	index := 0
+	for _, session := range m.mediaSessions() {
+		session.mu.Lock()
+		if session.display.name == display.name {
+			index++
+		}
+		session.mu.Unlock()
+	}
 	if program == "" {
 		return errors.New("未找到 mpv，请在原生播放器设置中选择程序或按指引下载")
 	}
@@ -298,17 +307,24 @@ func (m *nativePlayerManager) open(file, kind string) error {
 	}
 	dir = controllerDir
 	args := nativePlayerArgs(file, endpoint, index, windowSize)
+	args = display.launchArgs(args, windowSize, index)
 	args = append(args[:len(args)-2], "--script="+controller, "--", file)
 	args = m.mediaPlaybackArgs(args, kind)
 	if remember && validNativeWindowMemory(memory) {
 		args = replaceNativeFit(args, memory)
+		if kind == "video" {
+			// mpv already knows the selected track's display ratio before opening
+			// the window. Keep the saved fit as a fallback for unknown dimensions.
+			area := fmt.Sprintf("--script-opts-append=hamster-area=%d", memory.Width*memory.Height)
+			args = append(args[:len(args)-2], area, "--", file)
+		}
 	}
 	cmd := exec.Command(program, args...)
 	prepareNativePlayerCommand(cmd)
 	diagnostics := &nativePlayerBuffer{}
 	cmd.Stderr = diagnostics
 	cmd.Stdout = io.Discard
-	s := &nativePlayback{view: nativePlaybackView{ID: id, Name: filepath.Base(file), Path: file, Kind: kind, Muted: false, OnTop: true, Volume: 100, Speed: 1}, cmd: cmd, endpoint: endpoint, tempDir: dir, memoryEpoch: epoch}
+	s := &nativePlayback{view: nativePlaybackView{ID: id, Name: filepath.Base(file), Path: file, Kind: kind, Muted: false, OnTop: true, Volume: 100, Speed: 1}, cmd: cmd, endpoint: endpoint, tempDir: dir, memoryEpoch: epoch, display: display}
 	for _, arg := range args {
 		if value, ok := strings.CutPrefix(arg, "--script-opts="); ok {
 			s.controlsOptions = value
@@ -408,7 +424,7 @@ func (s *nativePlayback) monitor(parent context.Context, manager *nativePlayerMa
 		}
 		s.mu.Unlock()
 	}()
-	for index, name := range []string{"hwdec-current", "video-codec", "time-pos", "duration", "pause", "mute", "ontop", "volume", "fullscreen", "window-maximized", "osd-dimensions", "speed", "track-list", "decoder-frame-drop-count", "frame-drop-count", "video-params/w", "video-params/h", "focused", "video-rotate"} {
+	for index, name := range []string{"hwdec-current", "video-codec", "time-pos", "duration", "pause", "mute", "ontop", "volume", "fullscreen", "window-maximized", "osd-dimensions", "speed", "track-list", "decoder-frame-drop-count", "frame-drop-count", "video-params/w", "video-params/h", "focused", "video-rotate", "display-names", "display-hidpi-scale"} {
 		if s.send([]any{"observe_property", index + 1, name}) != nil {
 			return
 		}
@@ -476,6 +492,24 @@ func (s *nativePlayback) monitor(parent context.Context, manager *nativePlayerMa
 			json.Unmarshal(message.Data, &s.fullscreen)
 		case "window-maximized":
 			json.Unmarshal(message.Data, &s.maximized)
+		case "display-names":
+			var names []string
+			if runtime.GOOS == "windows" && json.Unmarshal(message.Data, &names) == nil && len(names) > 0 && names[0] != s.display.name {
+				_, displays := nativeDisplays()
+				for _, d := range displays {
+					if d.name == names[0] {
+						s.changeDisplay(d)
+						break
+					}
+				}
+			}
+		case "display-hidpi-scale":
+			var scale float64
+			if s.display.name != "" && json.Unmarshal(message.Data, &scale) == nil && scale > 0 && scale <= 5 {
+				d := s.display
+				d.dpi = int(scale*96 + 0.5)
+				s.changeDisplay(d)
+			}
 		case "osd-dimensions":
 			var d struct{ W, H int }
 			if json.Unmarshal(message.Data, &d) == nil && d.W > 0 && d.H > 0 {

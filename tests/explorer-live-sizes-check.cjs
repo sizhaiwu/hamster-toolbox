@@ -7,6 +7,46 @@ const reply=data=>({ok:true,json:async()=>data});
 const entry=(Name,Dir=false)=>({Name,Path:folder+'\\'+Name,Dir,Kind:Dir?'file':'archive',Size:0,Modified:'2026-12-27T11:00:00Z'});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
+test('offscreen selection totals use bounded batches, retry only unfinished rows and abort on deselect',async t=>{
+ const files=Array.from({length:40},(_,i)=>({...entry('dir'+i,true),Version:'version'+i}));
+ const scans=[];
+ class HiddenObserver {observe(){}unobserve(){}disconnect(){}}
+ const {w,d,$,errors}=setup(true,{IntersectionObserver:HiddenObserver,
+   requestHook:({route,body})=>{
+     if(route==='list'&&body.Path===folder&&!body.DirectoriesOnly)return reply({Path:folder,Offset:0,Total:files.length,Entries:files});
+   },
+   directorySizeHook:({body,signal})=>new Promise(resolve=>{
+     const result={Size:1024,Complete:true,Files:1,Directories:0,Skipped:0};
+     scans.push({body,signal,finish:n=>resolve(reply({...result,More:(body.More||[]).slice(0,n).map(()=>result)}))});
+   })});
+ t.after(()=>w.close());
+ Object.defineProperty(d,'hidden',{value:false,configurable:true});
+ await wait(()=>$('entries').children.length,'home');
+ $('location').value=folder;$('go').click();
+ await wait(()=>$('entries').querySelectorAll('.entry').length===files.length&&!$('newFolder').disabled,'listing');
+ $('selectMode').click();$('selectAll').click();
+ await wait(()=>scans.length===1,'first batch');
+ assert.equal(scans[0].body.More.length,15);
+ $('clearSelection').click();
+ assert(scans[0].signal.aborted);
+ scans[0].finish();
+ $('selectAll').click();
+ await wait(()=>scans.length===2,'restart selection');
+ assert.equal(scans[1].body.Path,files[0].Path);
+ scans[1].finish(2);
+ await wait(()=>scans.length===3,'retry unfinished suffix');
+ assert.equal(scans[2].body.Path,files[3].Path);
+ assert.match($('summary').textContent,/至少 3.00 KiB/);
+ scans[2].finish();
+ await wait(()=>scans.length===4,'next batch');
+ scans[3].finish();
+ await wait(()=>scans.length===5,'last batch');
+ scans[4].finish();
+ await wait(()=>$('summary').textContent.endsWith('40.00 KiB'),'total of selected folders');
+ assert(!$('summary').textContent.includes('至少'));
+ assert.deepEqual(errors,[]);
+});
+
 async function fixture(t,preferences={},...extras){
  const files=[entry('A',true),entry('B',true),entry('active.7z'),...extras],scans=[],lists=[];
  const sizeObservers=new WeakMap();

@@ -1,5 +1,40 @@
 (()=>{
  'use strict';
+ // Keep native document scrolling (focus, keyboard, history and virtual rows).
+ // Give the draggable scrollbar its own bounds so even its hit area stops at
+ // the header. Explorer also uses this in each pane without a desktop bridge.
+ window.createWorkspaceScrollTrack=(host,content,id)=>{
+  if(!window.ResizeObserver||!window.matchMedia?.('(any-pointer:fine)').matches)return;
+  const track=document.createElement('div'),range=document.createElement('div');
+  track.id=id;track.tabIndex=-1;track.hidden=true;track.setAttribute('aria-hidden','true');
+  track.append(range);host.append(track);
+  let mirroredY=0;
+  function sync(){
+   if(track.hidden)return;
+   if(Math.abs(track.scrollTop-window.scrollY)>.5)track.scrollTop=window.scrollY;
+   mirroredY=track.scrollTop;
+  }
+  function update(){
+   const doc=document.scrollingElement,extent=doc.scrollHeight-doc.clientHeight;
+   track.hidden=extent<=0;
+   range.style.height='calc(100% + '+Math.max(0,extent)+'px)';
+   sync();
+  }
+  track.addEventListener('scroll',()=>{
+   if(track.hidden||track.scrollTop===mirroredY)return;
+   mirroredY=track.scrollTop;
+   window.scrollTo({top:mirroredY,behavior:'instant'});
+  },{passive:true});
+  // A delayed document event must not undo a newer thumb movement.
+  window.addEventListener('scroll',()=>{
+   if(Math.abs(window.scrollY-mirroredY)>.5)sync();
+  },{passive:true});
+  // Observing the track itself would feed its own size changes back into layout.
+  // F11 can change just the caption padding without resizing the content box.
+  new ResizeObserver(update).observe(content,{box:'border-box'});
+  window.addEventListener('resize',update);
+  return {track,update};
+ };
  const bridge=window.hamsterDesktop;if(!bridge)return;
  // Overlay geometry is in viewport CSS pixels. Explorer's own zoom is
  // additional to the desktop zoom, so convert to row units only in CSS.
@@ -7,6 +42,20 @@
  const preview=document.getElementById('viewer');
  const previewHeader=preview?.querySelector('.viewer-header');
  let nativeFullscreen=false,captionDark;
+ function initWorkspaceScroll(){
+  // Explorer has one track per pane. The terminal only scrolls inside its panes.
+  if(document.body.matches('.workspace-explorer,.workspace-terminal'))return;
+  const header=document.querySelector('body>main>header,body>header');
+  if(!header)return;
+  const scroll=window.createWorkspaceScrollTrack(document.body,document.body,'workspaceScroll');
+  if(!scroll)return;
+  document.documentElement.classList.add('workspace-scroll');
+  const measure=()=>{
+   const sticky=getComputedStyle(header).position==='sticky';
+   scroll.track.style.setProperty('--workspace-header',sticky?Math.ceil(header.getBoundingClientRect().height)+'px':'0px');
+  };
+  new ResizeObserver(measure).observe(header,{box:'border-box'});
+ }
  // Switching to a native drag region can itself end DOM hover. Keep the
  // toolbar visible until the mouse actually moves onto other content.
  function releasePreviewHeader(){
@@ -49,13 +98,21 @@
   if(tabs&&getComputedStyle(navigation).position==='sticky'){
    const zoom=Number(getComputedStyle(navigation.closest('main')).zoom)||1;
    const strip=document.body.classList.contains('explorer-split')?tabs:navigation;
-   if(strip.getBoundingClientRect().width-reserved>=320*zoom)layout='tabs';
+   // The explorer's page gutter and vertical scrollbar already keep part
+   // of the strip clear of the Windows caption buttons.
+   const box=strip.getBoundingClientRect();
+   const inset=Math.max(0,Math.ceil((box.right??innerWidth)-rect.right+8));
+   root.style.setProperty('--caption-tab-inset',inset+'px');
+   if(box.width-reserved>=320*zoom)layout='tabs';
   }else if(document.querySelector('#toolboxSidebar')&&innerWidth-reserved>=940){
    layout='header';
   }
   root.style.setProperty('--caption-height',Math.ceil(rect.height)+'px');
   root.style.setProperty('--caption-buttons',reserved+'px');
-  if(root.dataset.desktopCaption!==layout)root.dataset.desktopCaption=layout;
+  if(root.dataset.desktopCaption!==layout){
+   root.dataset.desktopCaption=layout;
+   if(!root.classList.contains('workspace-scroll'))initWorkspaceScroll();
+  }
  }
  if(windowControls){
   const caption=document.createElement('div');
@@ -159,7 +216,7 @@
  term.onkeydown=event=>{event.stopPropagation();if(event.isComposing||findComposing||event.keyCode===229)return;if(event.key==='Tab')findWantedFocus=false;if(event.key==='Enter'){event.preventDefault();search(!event.shiftKey)}if(event.key==='Escape'){event.preventDefault();closeFind()}};
  document.addEventListener('pointerdown',event=>{if(!find.contains(event.target))findWantedFocus=false},true);
  window.addEventListener('blur',()=>{findWantedFocus=false});
- function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open&&(editor.classList.contains("editor-expanded")||editor.contains(document.activeElement))){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]:not(#fileEditor:not(.editor-expanded))')].at(-1);if(!modal&&!window.dispatchEvent(new Event('hamster-explorer-find',{cancelable:true}))){if(findOpen)closeFind();return}(modal||document.body).append(find);const selectText=!findOpen||document.activeElement!==term;find.hidden=false;findOpen=true;findWantedFocus=true;term.focus();if(selectText)term.select()}
+ function showFind(){const editor=document.getElementById('fileEditor');if(editor?.open&&(editor.classList.contains("editor-expanded")||editor.contains(document.activeElement))){if(document.getElementById('fileEditorSearchPanel')?.hidden)document.getElementById('fileEditorSearchToggle')?.click();document.getElementById('fileEditorFind')?.focus();return}const modal=[...document.querySelectorAll('dialog[open]:not(#propertiesDialog):not(#fileEditor:not(.editor-expanded))')].at(-1);if(!modal&&!window.dispatchEvent(new Event('hamster-explorer-find',{cancelable:true}))){if(findOpen)closeFind();return}(modal||document.body).append(find);const selectText=!findOpen||document.activeElement!==term;find.hidden=false;findOpen=true;findWantedFocus=true;term.focus();if(selectText)term.select()}
  bridge.onChange(sync);bridge.onCommand(command=>{
   if(command.action==='window-fullscreen'){nativeFullscreen=command.full;layoutCaption()}
  if(command.action==='settings')document.getElementById('openGeneralSettings')?.click();

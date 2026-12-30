@@ -6,8 +6,10 @@ const {runPaneTest}=require('./explorer-panes-browser.cjs');
 
 async function check(page){
   const url=new URL(page.url());
+  const explorerURL=url.href;
   url.pathname='/';
   await page.addInitScript(()=>{
+    if(window!==window.top)return;
     const overlay=Object.assign(new EventTarget(),{
       visible:true,getTitlebarAreaRect:()=>({right:innerWidth-138,height:34})
     });
@@ -56,5 +58,28 @@ async function check(page){
   await page.keyboard.press('Escape');
   assert.equal(await page.getAttribute('#previewFullscreen','aria-pressed'),'false');
   console.log('PASS toolbox preview and log controls, caption bounds, resize, F11 and Escape');
+  await page.goto(explorerURL);
+  await page.waitForSelector('#entries .entry');
+  const operations=page.locator('#operationsButton');
+  for(const split of [false,true]){
+    if(split){
+      await page.click('#paneToggle');
+      await page.waitForSelector('#explorerPanes iframe');
+    }
+    for(const [width,scale] of [[1540,100],[1330,90],[1790,125]]){
+      await page.evaluate(value=>{
+        explorerOptions.scale=String(value);
+        applyExplorerAppearance();
+      },scale);
+      await resize(width,'tabs');
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      const gap=await operations.evaluate(el=>navigator.windowControlsOverlay.getTitlebarAreaRect().right-el.getBoundingClientRect().right);
+      assert(gap>=7&&gap<=10,`file operations gap ${gap}px at ${width}px, ${scale}%, split=${split}`);
+      await operations.click();
+      await page.waitForSelector('#operationsPanel');
+      await operations.click();
+    }
+  }
+  console.log('PASS file operations align to caption controls in single and split layouts at 90%, 100% and 125%');
 }
 runPaneTest(check).catch(error=>{console.error(error);process.exitCode=1});

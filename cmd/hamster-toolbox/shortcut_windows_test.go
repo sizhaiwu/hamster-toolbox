@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -95,5 +96,60 @@ func TestDirectoryShortcutNavigationAndSharedScope(t *testing.T) {
 	}
 	if w = shortcutTestRequest(b, link, version, true, ""); w.Code != 400 {
 		t.Fatal("stale selection accepted")
+	}
+}
+
+func TestShortcutLocalActions(t *testing.T) {
+	b, err := newFileBrowser(t.TempDir(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "program.lnk")
+	target := filepath.Join(t.TempDir(), "missing.exe")
+	createShortcutFixture(t, link, target)
+	version := shortcutTestReference(t, b, link)
+	request := func(action string, local, loopback bool) *httptest.ResponseRecorder {
+		data, _ := json.Marshal(map[string]string{"Path": link, "Version": version, "Action": action})
+		r := httptest.NewRequest("POST", "/files/api/shortcut", bytes.NewReader(data))
+		if loopback {
+			r.RemoteAddr = "127.0.0.1:12345"
+		}
+		r.Header.Set("X-Hamster-Browser", "1")
+		w := httptest.NewRecorder()
+		b.dispatch(w, r, local, "api/shortcut")
+		return w
+	}
+	for _, action := range []string{"open", "target"} {
+		if request(action, false, true).Code != 404 || request(action, true, false).Code != 404 {
+			t.Fatal("shortcut action exposed", action)
+		}
+	}
+	if w := request("target", true, true); w.Code != 200 || !strings.Contains(w.Body.String(), "missing.exe") {
+		t.Fatal(w.Body.String())
+	}
+	if w := request("open", true, true); w.Code != 400 {
+		t.Fatal("missing executable accepted", w.Code)
+	}
+	version = "expired"
+	if request("open", true, true).Code != 400 {
+		t.Fatal("expired link")
+	}
+}
+
+func TestShortcutSteamOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Game.url")
+	for _, address := range []string{"steam://rungameid/123", "steam://rungameid/", "steam://rungameid/123?args", "steam://install/123", "file:///C:/test", "https://example.com", "steam://rungameid/12\nURL=other"} {
+		data := "[InternetShortcut]\r\nURL=" + address + "\r\nIconFile=C:\\test.ico\r\n"
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, icon := steamShortcut(path)
+		if address == "steam://rungameid/123" {
+			if got != address || icon != `C:\test.ico` {
+				t.Fatal(got, icon)
+			}
+		} else if got != "" || icon != "" {
+			t.Fatal("unexpected protocol", got)
+		}
 	}
 }

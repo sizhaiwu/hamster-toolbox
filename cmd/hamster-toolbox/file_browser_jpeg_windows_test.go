@@ -13,6 +13,33 @@ import (
 	"testing"
 )
 
+func TestBrowserJPEGWindowsSampling(t *testing.T) {
+	for _, channels := range []int{1, 3} {
+		s := &sampledJPEG{image.Rect(0, 0, 719, 481), make([]byte, 180*121*channels), 180, 121, channels}
+		for i := range s.pixels {
+			s.pixels[i] = byte(i*7 + i/128)
+		}
+		for turn := 1; turn <= 8; turn++ {
+			original := renderBrowserThumbnailSize(struct{ image.Image }{s}, 128, 128, turn)
+			if got := renderBrowserThumbnailSize(s, 128, 128, turn); len(got) == 0 || !bytes.Equal(got, original) {
+				t.Fatalf("sampling differs with %d channels and orientation %d", channels, turn)
+			}
+		}
+	}
+}
+
+func BenchmarkBrowserJPEGWindowsTile(b *testing.B) {
+	s := &sampledJPEG{image.Rect(0, 0, 3000, 2000), make([]byte, 375*250*3), 375, 250, 3}
+	for name, src := range map[string]image.Image{"generic": struct{ image.Image }{s}, "reduced": s} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				renderBrowserThumbnailSize(src, 256, 256, 1)
+			}
+		})
+	}
+}
+
 func TestBrowserJPEGWindowsReducedDecode(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "scaled-*.jpg")
 	if err != nil {

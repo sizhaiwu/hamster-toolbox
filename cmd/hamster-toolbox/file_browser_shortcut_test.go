@@ -29,7 +29,7 @@ func shortcutTestReference(t *testing.T, b *fileBrowser, path string) string {
 		t.Fatal(err)
 	}
 	id := randomID()
-	b.references[id] = browserReference{ref, time.Now()}
+	b.references[id] = browserReference{Ref: ref, At: time.Now(), leaseOwner: "local"}
 	return id
 }
 func TestDirectoryShortcutInvalidInput(t *testing.T) {

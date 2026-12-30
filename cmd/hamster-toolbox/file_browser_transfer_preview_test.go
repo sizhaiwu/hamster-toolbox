@@ -43,6 +43,43 @@ func previewFinished(t *testing.T, response *httptest.ResponseRecorder) map[stri
 	return result
 }
 
+func TestBrowserTransferPreviewDuplicateFolder(t *testing.T) {
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "from", "album"), filepath.Join(root, "to", "album")
+	previewWrite(t, filepath.Join(src, "item.txt"), "new")
+	previewWrite(t, filepath.Join(dst, "item.txt"), "original")
+	item := transferItem{Path: src, Version: shortcutTestReference(t, b, src), Target: dst}
+	request := func(policy string) transferRequest {
+		plans := previewPlans(t, explorerSettingsRequest(b, "transfer-preview", map[string]any{
+			"Action": "move", "Items": []transferItem{item}, "Duplicates": []int{0},
+		}, true))
+		if len(plans) != 1 || plans[0].Merge || plans[0].ID == "" {
+			t.Fatal(plans)
+		}
+		return transferRequest{transferItem: item, Action: "move", Conflict: "planned", Plan: plans[0].ID, Policies: []string{policy}}
+	}
+	for _, policy := range []string{"overwrite", "replace"} {
+		if w := explorerSettingsRequest(b, "transfer", request(policy), true); w.Code == 200 {
+			t.Fatal("duplicate authorized replacement", w.Body.String())
+		}
+	}
+	if result := previewFinished(t, explorerSettingsRequest(b, "transfer", request("skip"), true)); result["Skipped"] != float64(1) {
+		t.Fatal(result)
+	}
+	req := request("rename")
+	previewWrite(t, filepath.Join(dst+" (2)", "item.txt"), "late")
+	result := previewFinished(t, explorerSettingsRequest(b, "transfer", req, true))
+	if result["TargetName"] != "album (3)" || result["History"] == nil {
+		t.Fatal(result)
+	}
+	for name, want := range map[string]string{dst: "original", dst + " (2)": "late", dst + " (3)": "new"} {
+		if got, err := os.ReadFile(filepath.Join(name, "item.txt")); err != nil || string(got) != want {
+			t.Fatal(name, err, string(got))
+		}
+	}
+}
+
 func TestBrowserTransferPreviewMergeHistory(t *testing.T) {
 	b, _ := newFileBrowser(t.TempDir(), "owner")
 	for _, local := range []bool{true, false} {

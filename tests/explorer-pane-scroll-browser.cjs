@@ -26,8 +26,16 @@ async function check(page,root){
   const divider=page.locator('.pane-separator');
   const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))));
   const measure=()=>page.evaluate(()=>{
-    const proxy=document.getElementById('primaryPaneScroll');
     const frame=document.querySelector('#explorerPanes iframe');
+    function track(doc){
+      const el=doc.getElementById('primaryPaneScroll');
+      if(!el?.getClientRects().length)return null;
+      const {top,bottom,right}=el.getBoundingClientRect();
+      const nav=doc.querySelector('.sticky-navigation').getBoundingClientRect();
+      const heading=doc.getElementById('listHeadingBar').getBoundingClientRect();
+      const footer=doc.querySelector('.explorer-footer').getBoundingClientRect();
+      return {...bar(el),edge:right,top,bottom,start:nav.bottom+heading.height,end:footer.top};
+    }
     function bar(el){
       const w=el.ownerDocument.defaultView;
       const css=pseudo=>w.getComputedStyle(el,pseudo);
@@ -41,7 +49,7 @@ async function check(page,root){
     }
     return {
       main:bar(document.documentElement),right:frame&&bar(frame.contentDocument.documentElement),
-      proxy:proxy?.getClientRects().length?{...bar(proxy),edge:proxy.getBoundingClientRect().right}:null,
+      proxy:track(document),rightProxy:frame&&track(frame.contentDocument),
       divider:document.querySelector('.pane-separator')?.getBoundingClientRect().left
     };
   });
@@ -50,14 +58,18 @@ async function check(page,root){
     assert(width>0&&width<=8&&bar.space>0&&bar.space<=8,'thin scrollbar: '+JSON.stringify(bar));
     assert(bar.noButtons,'scrollbar has no arrow buttons: '+JSON.stringify(bar));
   }
+  function checkTrack(doc,track){
+    assert(track,'missing pane scrollbar');
+    assert(doc.space===0&&(doc.style==='none'||doc.width==='0px'),'no document scrollbar in the title strip');
+    assert(Math.abs(track.start-track.top)<=1&&Math.abs(track.end-track.bottom)<=1,'track must stay between header and footer: '+JSON.stringify(track));
+    assert(Math.abs(doc.max-track.max)<=1&&Math.abs(doc.y-track.y)<=1,'scrollbar must track the full listing');
+    thin(track);
+  }
   async function aligned(){
     await settle();
-    const {main,right,proxy,divider}=await measure();
-    assert(proxy,'missing scrollbar immediately to the left of the first divider: '+JSON.stringify({main,right,divider}));
-    assert(main.space===0&&(main.style==='none'||main.width==='0px'),'no second scrollbar on the far right: '+JSON.stringify(main));
+    const {main,right,proxy,rightProxy,divider}=await measure();
+    checkTrack(main,proxy);checkTrack(right,rightProxy);
     assert(Math.abs(proxy.edge-divider)<=1,'main scrollbar must follow the separator');
-    assert(Math.abs(main.max-proxy.max)<=1&&Math.abs(main.y-proxy.y)<=1,'primary scrollbar must track the full listing');
-    thin(proxy);thin(right);
   }
   async function wheel(scope){
     const box=await scope.locator('#listingScroll').boundingBox();
@@ -118,12 +130,31 @@ async function check(page,root){
   assert((await measure()).divider<before.x-120,'divider drag changed the left width');
   await page.setViewportSize({width:1820,height:860});
   await aligned();
+  await page.evaluate(()=>document.querySelector('[data-layout=list]').click());
+  await page.waitForSelector('#listHeadingBar');
+  await aligned();
+  await page.evaluate(()=>{explorerOptions.scale='125';applyExplorerAppearance()});
+  await aligned();
   await page.click('#paneToggle');
   await page.locator(panes).waitFor({state:'hidden'});
   await settle();
   const single=await measure();
-  assert(!single.proxy,'split scrollbar must not survive ungrouping');
-  thin(single.main);
+  checkTrack(single.main,single.proxy);
+  assert.equal(single.proxy.edge,page.viewportSize().width);
+  await page.click('#backTop');
+  await page.waitForFunction(()=>scrollY===0);
+  await page.mouse.click(single.proxy.edge-3,12);
+  await settle();
+  assert.equal((await measure()).main.y,0,'click in the title strip cannot page the list');
+  const bar=await page.locator('#primaryPaneScroll').boundingBox();
+  await page.mouse.move(bar.x+bar.width-3,bar.y+10);
+  await page.mouse.down();
+  await page.mouse.move(bar.x+bar.width-3,bar.y+bar.height-1,{steps:10});
+  await page.mouse.up();
+  await settle();
+  const bottom=await measure();
+  checkTrack(bottom.main,bottom.proxy);
+  assert(Math.abs(bottom.main.max-bottom.main.y)<=1,'fast drag must reach the final row');
   await page.click('#backTop');
   await page.waitForFunction(()=>scrollY===0);
   await wheel(page);

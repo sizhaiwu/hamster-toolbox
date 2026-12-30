@@ -1,13 +1,15 @@
 /* One tab strip spans all columns. Each secondary Explorer retains its own
    address bar, file actions, scroll position, status bar and task controls. */
-html:has(>body.explorer-split){scrollbar-width:none}
-html:has(>body.explorer-split)::-webkit-scrollbar{display:none}
+html.explorer-scroll{scrollbar-width:none}
+html.explorer-scroll::-webkit-scrollbar{display:none}
 html.explorer-embedded,html.explorer-embedded body{overscroll-behavior-y:contain}
 #primaryPaneScroll{
-  position:absolute;inset:0 100% 0 auto;width:8px;overflow:hidden auto;
+  position:fixed;right:0;z-index:7;width:8px;overflow:hidden auto;
   overscroll-behavior:contain;overflow-anchor:none;outline:none
 }
 #primaryPaneScroll>div{width:1px}
+@media (hover:none) and (pointer:coarse){#primaryPaneScroll{pointer-events:none}}
+body.explorer-split #primaryPaneScroll{right:calc(var(--pane-reserved,0px) * var(--explorer-zoom,1))}
 @supports selector(::-webkit-scrollbar){
   html, #primaryPaneScroll, #app #listingScroll{scrollbar-width:auto;scrollbar-color:auto}
   :is(html,#primaryPaneScroll,#app #listingScroll)::-webkit-scrollbar{width:7px;height:7px}
@@ -27,7 +29,7 @@ body.explorer-split #viewer.pane-preview[open]{
   z-index:30;width:auto;height:auto;max-width:none;max-height:none;margin:0
 }
 #viewer.viewer-compact.pane-preview .viewer-more-panel{max-width:calc(100% - 16px)}
-body.explorer-split.viewer-open #primaryPaneScroll{visibility:hidden}
+body.viewer-open #primaryPaneScroll{visibility:hidden}
 #app #paneToggle:not([hidden]){
   display:grid;place-items:center;flex:none;width:31px;height:30px;min-height:0;
   padding:0;border:1px solid transparent;border-radius:6px;color:var(--ui-text);background:transparent
@@ -52,8 +54,14 @@ body.explorer-split.viewer-open #primaryPaneScroll{visibility:hidden}
 /* Marquee selection moves focus to the listing. Only split panes need a
    pane-level focus ring. Individual rows keep their keyboard indicators. */
 #app :is(#entries,#listingScroll):focus{outline:none}
+/* Reserve the same gutter in both panes. Keep the heading and rows aligned
+   and draw the ring outside the scrollport, even when scrolled sideways. */
+:is(.explorer-split,.explorer-embedded) #app .explorer-listing{
+  --pane-gutter:5px;padding-inline:var(--pane-gutter)
+}
+:is(.explorer-split,.explorer-embedded) #app #listingScroll{margin-block:var(--pane-gutter)}
 :is(.explorer-split,.explorer-embedded) #app>main.pane-focused #listingScroll{
-  outline:1px solid var(--ui-focus);outline-offset:-1px
+  outline:1px solid var(--ui-focus);outline-offset:calc(var(--pane-gutter) - 1px)
 }
 /* Keep selections visible in inactive panes without suggesting keyboard focus. */
 :is(.explorer-split,.explorer-embedded) #app>main:not(.pane-focused)
@@ -93,7 +101,7 @@ body:has(.pane-separator.resizing){cursor:col-resize;user-select:none}
 .explorer-split #app .explorer-content,.explorer-embedded #app .explorer-content{grid-template-columns:minmax(0,1fr)}
 .explorer-split #app .explorer-content:has(#detailsPane:not([hidden])),
 .explorer-embedded #app .explorer-content:has(#detailsPane:not([hidden])){grid-template-rows:auto 1fr}
-:is(.explorer-split,.explorer-embedded) #app #detailsPane{grid-area:1/1;position:static;max-height:40dvh;overflow:auto}
+:is(.explorer-split,.explorer-embedded) #app #detailsFrame{grid-area:1/1}
 :is(.explorer-split,.explorer-embedded) #app .explorer-content:has(#detailsPane:not([hidden])) .explorer-listing{grid-area:2/1}
 
 /* A narrow desktop pane should not silently acquire the phone tile size

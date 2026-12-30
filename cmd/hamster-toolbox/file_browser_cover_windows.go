@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"path/filepath"
 	"syscall"
 	"unsafe"
@@ -24,6 +25,15 @@ func windowsVideoCover(path string) []byte {
 	default:
 		return nil
 	}
+	const thumbnailOnly, cacheOnly = 0x08, 0x10
+	picture := shellItemImage(path, 512, false, thumbnailOnly|cacheOnly, thumbnailOnly)
+	if picture == nil {
+		return nil
+	}
+	return renderBrowserThumbnail(picture, false, 1)
+}
+
+func shellItemImage(path string, edge uintptr, useAlpha bool, modes ...uintptr) *image.RGBA {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil
@@ -37,24 +47,22 @@ func windowsVideoCover(path string) []byte {
 	}
 	defer shellRelease(factory)
 
-	const edge = 512
-	const thumbnailOnly, cacheOnly = 0x08, 0x10
-	for _, flags := range []uintptr{thumbnailOnly | cacheOnly, thumbnailOnly} {
+	for _, flags := range modes {
 		var bitmap uintptr
 		// IShellItemImageFactory::GetImage takes a SIZE by value.
 		if unsafe.Sizeof(uintptr(0)) == 4 {
 			hr, _, _ = syscall.SyscallN(factory.table[3], uintptr(unsafe.Pointer(factory)), edge, edge, flags, uintptr(unsafe.Pointer(&bitmap)))
 		} else {
-			size := uint64(edge)<<32 | edge
+			size := uint64(edge)<<32 | uint64(edge)
 			hr, _, _ = syscall.SyscallN(factory.table[3], uintptr(unsafe.Pointer(factory)), uintptr(size), flags, uintptr(unsafe.Pointer(&bitmap)))
 		}
 		if int32(hr) < 0 || bitmap == 0 {
 			continue
 		}
-		picture := shellBitmap(bitmap, edge, false)
+		picture := shellBitmap(bitmap, int32(edge), useAlpha)
 		explorerGDI.NewProc("DeleteObject").Call(bitmap)
 		if picture != nil {
-			return renderBrowserThumbnail(picture, false, 1)
+			return picture
 		}
 	}
 	return nil

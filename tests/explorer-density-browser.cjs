@@ -104,6 +104,13 @@ async function checkBinColumns(page,settle,appearance){
   return measure('Location');
 }
 
+async function expectBackgroundMenu(page){
+  // Blank space and item menus share styling. Check the directory action instead.
+  const menu=page.locator('#contextMenu:not([hidden])');
+  await menu.getByText('刷新当前目录',{exact:true}).waitFor();
+  assert.equal(await menu.getByText('剪切',{exact:true}).count(),0);
+}
+
 async function checkListWhitespace(page,settle,out){
   const handle=page.locator('[data-resize-column=name]');
   const row=page.locator('#entries>.entry').first();
@@ -124,7 +131,7 @@ async function checkListWhitespace(page,settle,out){
   await page.mouse.click(x,y);
   assert.equal(await page.locator('#entries .entry.selected').count(),0,'blank click clears selection');
   await page.mouse.click(x,y,{button:'right'});
-  await page.waitForSelector('#contextMenu:not(.resource-context-menu):not([hidden]) button');
+  await expectBackgroundMenu(page);
   await page.keyboard.press('Escape');
   await page.mouse.move(x,card.y+6);
   await page.mouse.down();
@@ -349,7 +356,7 @@ async function check(page,folder,out){
     assert(Math.abs(footer.y+footer.height-page.viewportSize().height)<2,mode+' footer must reach the viewport bottom');
     assert(footer.y-card.y-card.height>80,mode+' must leave usable space below a single item');
     await page.mouse.click(footer.x+footer.width/2,footer.y-40,{button:'right'});
-    await page.waitForSelector('#contextMenu:not(.resource-context-menu):not([hidden]) button');
+    await expectBackgroundMenu(page);
     if(mode==='list')await page.screenshot({path:path.join(out,'short-folder-menu.png'),scale:'css'});
     await page.keyboard.press('Escape');
     if(mode!=='list')continue;

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,7 +30,8 @@ func TestBatchRenameSharingViolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		if release {
-			time.AfterFunc(100*time.Millisecond, func() { windows.CloseHandle(reader) })
+			// A busy thumbnail worker can outlast the old 1.24 s retry budget.
+			time.AfterFunc(1700*time.Millisecond, func() { windows.CloseHandle(reader) })
 		}
 		w := explorerSettingsRequest(b, "rename-batch", map[string]any{"Name": "video", "Items": items}, true)
 		if !release {
@@ -55,5 +58,34 @@ func TestBatchRenameSharingViolation(t *testing.T) {
 				t.Fatalf("undo %s: %v", item.Path, err)
 			}
 		}
+	}
+}
+
+func TestRenameBusyCancellation(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "busy.mp4"), filepath.Join(dir, "new.mp4")
+	if err := os.WriteFile(src, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newFileBrowser(t.TempDir(), "owner")
+	ref, err := b.propertyReference(shortcutTestReference(t, b, src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := windows.CreateFile(windows.StringToUTF16Ptr(src), windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(reader)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+	if err := renameBrowserItem(ctx, ref, src, dst); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected cancellation while waiting for reader, got %v", err)
+	}
+	if data, err := os.ReadFile(src); err != nil || string(data) != "original" {
+		t.Fatalf("source changed: %q %v", data, err)
+	}
+	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+		t.Fatalf("unexpected destination: %v", err)
 	}
 }

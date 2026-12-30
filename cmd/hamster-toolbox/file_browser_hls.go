@@ -89,6 +89,7 @@ func (b *fileBrowser) playBrowserHLS(w http.ResponseWriter, r *http.Request, f *
 	state := b.mediaState()
 	program := b.thumbnailProgram()
 	key := fmt.Sprintf("%s\x00%s\x00%s\x00%.3f\x00%.3f", browserMediaKey(f, st), program, mode, segmentStart, duration)
+	revision := state.hls.revision()
 	data, ok := state.hls.get(key)
 	if !ok {
 		wait, cancel := context.WithTimeout(r.Context(), 4*time.Second)
@@ -110,7 +111,7 @@ func (b *fileBrowser) playBrowserHLS(w http.ResponseWriter, r *http.Request, f *
 				browserFail(w, local, err)
 				return
 			}
-			state.hls.put(key, data, len(data))
+			state.hls.store(revision, key, data, len(data))
 		}
 	}
 	w.Header().Set("Content-Type", "video/mp2t")

@@ -185,6 +185,28 @@ func TestExplorerGridGapPersistenceAndCompatibility(t *testing.T) {
 	}
 }
 
+func TestExplorerDetailsSizing(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := newFileBrowser(dir, "owner")
+	for _, change := range []map[string]int{
+		{"detailsWidth": 3500, "previewHeight": 4400}, {"detailsHeight": 3300}, {"previewHeight": 0},
+	} {
+		if w := explorerSettingsRequest(b, "preferences", change, true); w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	for _, change := range []map[string]int{{"detailsWidth": -1}, {"detailsHeight": 5501}, {"previewHeight": 7001}} {
+		if w := explorerSettingsRequest(b, "preferences", change, true); w.Code != 400 {
+			t.Fatal("invalid details size accepted", change)
+		}
+	}
+	restarted, _ := newFileBrowser(dir, "owner")
+	p, err := restarted.loadExplorerPreferences()
+	if err != nil || p == nil || p.DetailsWidth != 3500 || p.DetailsHeight != 3300 || p.PreviewHeight != 0 {
+		t.Fatal("details sizing lost", p, err)
+	}
+}
+
 func TestExplorerLayoutsPersistWithWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	b, _ := newFileBrowser(dir, "owner")

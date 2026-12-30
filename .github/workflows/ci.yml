@@ -51,26 +51,32 @@ jobs:
         run: npm ci --ignore-scripts
       - name: UI tests
         run: npm run test:ui
-      - name: Explorer browser tests (Chrome)
+      - name: Explorer and workspace browser tests (Chrome)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           # Keep the executable separate from the temporary test files it must be able to move.
           $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'explorer-cli')
-          # Duration and bitrate sorting use the same FFprobe as the Windows release.
+          # Generate video fixtures and probe media with the verified Windows release tools.
           $ffmpeg = (Get-Content -Raw tools-manifest.json | ConvertFrom-Json).Assets | Where-Object Name -eq 'ffmpeg'
           $archive = Join-Path $dir.FullName 'ffmpeg.7z'
           curl.exe --proto '=https' -fsSL --retry 3 --max-time 120 -o $archive $ffmpeg.URL
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $ffmpeg.SHA256) { throw 'FFmpeg checksum mismatch.' }
           $bin = Join-Path $dir.FullName 'tools/ffmpeg/bin'
-          7z e $archive "-o$bin" -r ffprobe.exe
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath "$bin/ffprobe.exe")) { throw 'FFprobe extraction failed.' }
+          7z e $archive "-o$bin" -r ffmpeg.exe ffprobe.exe
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg extraction failed.' }
+          foreach ($tool in 'ffmpeg.exe','ffprobe.exe') {
+            if (!(Test-Path -LiteralPath (Join-Path $bin $tool) -PathType Leaf)) { throw "Missing $tool in FFmpeg archive." }
+          }
+          $env:FFMPEG = Join-Path $bin 'ffmpeg.exe'
+          $env:PATH = "$bin;$env:PATH"
           $exe = Join-Path $dir.FullName 'hamster-toolbox.exe'
           go build -o $exe ./cmd/hamster-toolbox
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $tests = Get-ChildItem -File -LiteralPath tests -Filter 'explorer-*-browser.cjs' | Sort-Object Name
+          $tests = @(Get-ChildItem -File -LiteralPath tests -Filter 'explorer-*-browser.cjs' | Sort-Object Name)
           if (-not $tests) { throw 'No Explorer browser tests found.' }
+          $tests += Get-Item -LiteralPath 'tests/desktop-workspace-scroll-browser.cjs','tests/servers-workspace-browser.cjs' -ErrorAction Stop
           foreach ($test in $tests) {
             Write-Host "Running $($test.Name)"
             node $test.FullName $exe chrome

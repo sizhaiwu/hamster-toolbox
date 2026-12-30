@@ -73,14 +73,20 @@ func (b *fileBrowser) startSizeScan(ctx context.Context, auto bool) (context.Con
 	}
 }
 
+type directorySizeTarget struct {
+	Path, Version string
+}
+
 func (b *fileBrowser) resourceDirectorySize(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
 		Path, Version string
 		Auto, Full    bool
+		More          []directorySizeTarget
 	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if d.Decode(&req) != nil || (req.Auto && (!local || req.Version == "" || networkSizePath(req.Path))) {
+	if d.Decode(&req) != nil || (req.Auto && (!local || req.Version == "" || networkSizePath(req.Path))) ||
+		len(req.More) > 0 && (!req.Auto || req.Full || len(req.More) > 15) {
 		browserFail(w, local, errors.New("目录统计请求无效"))
 		return
 	}
@@ -114,32 +120,72 @@ func (b *fileBrowser) resourceDirectorySize(w http.ResponseWriter, r *http.Reque
 		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 	}
+	started := time.Now()
+	result, err := b.measureDirectorySize(ctx, p, ref, scope, local, req.Auto)
+	if err != nil {
+		browserFail(w, local, err)
+		return
+	}
+	if len(req.More) == 0 {
+		send(w, result)
+		return
+	}
+	// Amortize requests for a large selection without starting parallel walks.
+	// Stop at the first slow, stale or ineligible sibling. The caller moves
+	// the unreturned suffix to the normal per-item validation and retry path.
+	quick, stop := context.WithDeadline(ctx, started.Add(80*time.Millisecond))
+	defer stop()
+	var more []toolbox.DirectorySize
+	for _, target := range req.More {
+		if quick.Err() != nil || target.Version == "" || networkSizePath(target.Path) {
+			break
+		}
+		path, _, e := b.resolve(r, true, false, target.Path)
+		if e != nil {
+			break
+		}
+		next, e := b.propertyReference(target.Version)
+		if e != nil || next == nil || next.CheckReadMetadata(path) != nil {
+			break
+		}
+		size, e := b.measureDirectorySize(quick, path, next, nil, true, true)
+		if e != nil || quick.Err() != nil || size.TimedOut {
+			break
+		}
+		more = append(more, size)
+	}
+	send(w, struct {
+		toolbox.DirectorySize
+		More []toolbox.DirectorySize
+	}{result, more})
+}
+
+func (b *fileBrowser) measureDirectorySize(ctx context.Context, p string, ref *toolbox.BrowserItemRef, scope *toolbox.BrowserScope, local, auto bool) (toolbox.DirectorySize, error) {
 	var result toolbox.DirectorySize
 	var samples map[string]toolbox.DirectorySizeSample
 	var epoch uint64
+	var err error
 	started := time.Now()
 	if local && ref != nil && !networkSizePath(p) {
 		b.listingMu.Lock()
 		epoch = b.listingEpoch
 		b.listingMu.Unlock()
-		result, samples, err = toolbox.LocalDirectorySizes(ctx, p, req.Auto)
+		result, samples, err = toolbox.LocalDirectorySizes(ctx, p, auto)
 	} else {
 		result, err = toolbox.BrowserDirectorySize(ctx, p, scope)
 	}
 	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded) {
-		browserFail(w, local, err)
-		return
+		return result, err
 	}
 	if ref != nil {
 		if err := ref.CheckReadMetadata(p); err != nil {
-			browserFail(w, local, err)
-			return
+			return result, err
 		}
 	}
 	if samples != nil && !errors.Is(ctx.Err(), context.Canceled) {
 		b.cacheFolderSizes(ref.SnapshotPath(), samples, epoch, time.Since(started))
 	}
-	send(w, result)
+	return result, nil
 }
 
 func (b *fileBrowser) resourceProperties(w http.ResponseWriter, r *http.Request, local bool) {

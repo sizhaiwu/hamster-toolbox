@@ -66,6 +66,12 @@ async function check(page,root){
       if(!await source.locator('#copy').isVisible())await source.locator('#moreActions > summary').click();
       await source.locator('#copy').click();
     }else await page.keyboard.press(cut?'Control+x':'Control+c');
+    await page.waitForFunction(()=>Boolean(clipboardLease?.id));
+    // The outer window owns a single clipboard lease, even when the item
+    // was picked in a secondary frame which may disappear before paste.
+    for(const frame of page.frames().slice(1)){
+      if(await frame.locator('#entries').count())assert.equal(await frame.evaluate(()=>Boolean(clipboardLease)),false);
+    }
     await activate();
     assert.equal(await dest.locator('#location').inputValue(),path.dirname(target));
     assert.equal(await page.locator('#fileTabs .tab-label[aria-selected=true] .location-name').textContent(),folder);
@@ -74,6 +80,8 @@ async function check(page,root){
     // Check the preflight before waiting for a file. A misdirected paste can
     // otherwise get stuck behind a same-name dialog in the source pane.
     const plan=request.postDataJSON();
+    assert.match(plan.Lease,/^[a-f0-9]{48}$/,'each queued task must retain its own references before preflight');
+    assert.notEqual(plan.Lease,await page.evaluate(()=>clipboardLease?.id));
     assert.equal(plan.Action,cut?'move':'copy');
     assert.deepEqual(plan.Items.map(i=>[i.Path,i.Target]),[[sourceFile,target]],'Ctrl+V must use the visually focused pane');
     await entry(dest,name).waitFor();

@@ -130,7 +130,8 @@ func readSearchDir(ctx context.Context, path string, previous *searchDir, opts s
 			return d, nil
 		}
 	}
-	useIDs := opts.listed != nil && f.Name() == filepath.Clean(path) && !networkSizePath(path) && browserListingIDs(f)
+	alias := f.Name() != filepath.Clean(path)
+	useIDs := opts.listed != nil && browserParentIDs(f, path)
 	for {
 		items, e := f.ReadDir(512)
 		for _, item := range items {
@@ -151,7 +152,11 @@ func readSearchDir(ctx context.Context, path string, previous *searchDir, opts s
 			// Bound the extra ID map even in a flat directory with millions of files.
 			// Remaining visible hits use the normal per-path reference check.
 			if useIDs && len(opts.listed) < 8192 && browserOrdinaryEntry(st) && toolbox.BrowserName(item.Name()) {
-				opts.listed[item.Name()] = st
+				info := st
+				if alias {
+					info = toolbox.ListedBrowserAlias(f, st)
+				}
+				opts.listed[item.Name()] = info
 			}
 			d.cacheBytes += len(item.Name())
 			d.Entries = append(d.Entries, searchNode{item.Name(), st.Size(), st.ModTime().UnixNano(), st.IsDir(), browserHiddenAttribute(st), browserSystemAttribute(st)})

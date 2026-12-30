@@ -215,16 +215,12 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		send(w, info)
-	case "/api/cache-clear":
+	case "/api/cache-clear", "/api/cache-info", "/api/cache-location", "/api/cache-open", "/api/cache-prune":
 		if s.browser == nil {
 			fail(w, fmt.Errorf("资源管理器尚未就绪"))
 			return
 		}
-		if err := s.browser.clearDiskThumbnails(); err != nil {
-			fail(w, err)
-			return
-		}
-		send(w, map[string]bool{"OK": true})
+		s.mediaCacheAPI(w, r)
 	case "/api/sharing-status", "/api/sharing-save", "/api/sharing-folders":
 		if s.browser == nil {
 			fail(w, fmt.Errorf("共享服务尚未就绪"))
@@ -250,6 +246,15 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, e)
 			return
 		}
+		if p.ListVideoPreview == "" {
+			p.ListVideoPreview = "hover"
+			// Respect the previous Explorer switch until a general preference is set.
+			if s.browser != nil {
+				if old, _ := s.browser.loadExplorerPreferences(); old != nil && old.HoverPreview != nil && !*old.HoverPreview {
+					p.ListVideoPreview = "off"
+				}
+			}
+		}
 		send(w, p)
 	case "/api/save-settings":
 		var c toolbox.Config
@@ -272,6 +277,7 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			UIAccent              *string
 			UIFont                *string
 			BrowserAutoPlay       *bool
+			AutoHideMediaBars     *bool
 			BrowserMuted          *bool
 			RememberPlayback      *bool
 			RestoreTabs           *bool
@@ -279,8 +285,15 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			TextOpenMode          *string
 			ImagePreviewMode      *string
 			VideoPreviewMode      *string
+			ListVideoPreview      *string
+			ListVideoQuality      *string
+			ListVideoSeconds      *int
 			FontScale             *int
 			ThumbnailCacheMB      *int
+			SheetCacheMB          *int
+			SheetDiskMB           *int
+			MetadataDiskMB        *int
+			CacheRetentionDays    *int
 			SidebarCollapsed      *bool
 			ArchiveAdvancedOpen   *bool
 			TaskPopup             *bool
@@ -317,6 +330,18 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, fmt.Errorf("文本打开方式无效"))
 			return
 		}
+		if change.ListVideoSeconds != nil && (*change.ListVideoSeconds < 1 || *change.ListVideoSeconds > 15) {
+			fail(w, fmt.Errorf("预览时长须为 1–15 秒"))
+			return
+		}
+		if change.ListVideoQuality != nil && !validListVideoQuality(*change.ListVideoQuality) {
+			fail(w, fmt.Errorf("预览尺寸无效"))
+			return
+		}
+		if change.ListVideoPreview != nil && !validListVideoPreview(*change.ListVideoPreview) {
+			fail(w, fmt.Errorf("默认预览方式无效"))
+			return
+		}
 		for _, mode := range []*string{change.ImagePreviewMode, change.VideoPreviewMode} {
 			if mode != nil && !validMediaPreviewMode(*mode) {
 				fail(w, fmt.Errorf("默认预览方式无效"))
@@ -325,6 +350,22 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if change.FontScale != nil && !validUIFontScale(*change.FontScale) {
 			fail(w, fmt.Errorf("字号无效"))
+			return
+		}
+		if change.SheetCacheMB != nil && (*change.SheetCacheMB < 0 || *change.SheetCacheMB > 256) {
+			fail(w, fmt.Errorf("自动预览缓存须为 0–256 MB"))
+			return
+		}
+		if change.MetadataDiskMB != nil && (*change.MetadataDiskMB < 0 || *change.MetadataDiskMB > 128) {
+			fail(w, fmt.Errorf("媒体信息缓存须为 0–128 MB"))
+			return
+		}
+		if change.CacheRetentionDays != nil && !validCacheAge(*change.CacheRetentionDays) {
+			fail(w, fmt.Errorf("缓存保留天数无效"))
+			return
+		}
+		if change.SheetDiskMB != nil && (*change.SheetDiskMB < 0 || *change.SheetDiskMB > 4096) {
+			fail(w, fmt.Errorf("自动预览磁盘缓存上限须为 0–4096 MB"))
 			return
 		}
 		if change.ThumbnailCacheMB != nil && (*change.ThumbnailCacheMB < 0 || *change.ThumbnailCacheMB > 4096) {
@@ -364,6 +405,9 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			if change.BrowserAutoPlay != nil {
 				p.BrowserAutoPlay = change.BrowserAutoPlay
 			}
+			if change.AutoHideMediaBars != nil {
+				p.AutoHideMediaBars = change.AutoHideMediaBars
+			}
 			if change.BrowserMuted != nil {
 				p.BrowserMuted = change.BrowserMuted
 			}
@@ -385,11 +429,32 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			if change.VideoPreviewMode != nil {
 				p.VideoPreviewMode = *change.VideoPreviewMode
 			}
+			if change.ListVideoPreview != nil {
+				p.ListVideoPreview = *change.ListVideoPreview
+			}
+			if change.ListVideoQuality != nil {
+				p.ListVideoQuality = *change.ListVideoQuality
+			}
+			if change.ListVideoSeconds != nil {
+				p.ListVideoSeconds = *change.ListVideoSeconds
+			}
 			if change.FontScale != nil {
 				p.FontScale = *change.FontScale
 			}
 			if change.ThumbnailCacheMB != nil {
 				p.ThumbnailCacheMB = change.ThumbnailCacheMB
+			}
+			if change.SheetCacheMB != nil {
+				p.SheetCacheMB = change.SheetCacheMB
+			}
+			if change.SheetDiskMB != nil {
+				p.SheetDiskMB = change.SheetDiskMB
+			}
+			if change.MetadataDiskMB != nil {
+				p.MetadataDiskMB = change.MetadataDiskMB
+			}
+			if change.CacheRetentionDays != nil {
+				p.CacheRetentionDays = *change.CacheRetentionDays
 			}
 			e = s.writePreferences(p)
 			if e == nil && change.UILanguage != nil {
@@ -400,6 +465,14 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			fail(w, e)
 			return
+		}
+		if s.browser != nil {
+			if change.SheetCacheMB != nil {
+				s.browser.mediaState().sheets.resize(s.browser.thumbnailConfig().sheetMB << 20)
+			}
+			if change.ThumbnailCacheMB != nil || change.SheetDiskMB != nil || change.MetadataDiskMB != nil || change.CacheRetentionDays != nil {
+				s.browser.trimDiskCache()
+			}
 		}
 		send(w, p)
 	case "/api/dependencies":
@@ -491,7 +564,7 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		for _, d := range entries {
 			if d.IsDir() && d.Type()&os.ModeSymlink == 0 {
 				dirs = append(dirs, filepath.Join(p, d.Name()))
-			} else if d.Type()&os.ModeSymlink == 0 {
+			} else if req.Kind != "directory" && d.Type()&os.ModeSymlink == 0 {
 				ext := strings.ToLower(filepath.Ext(d.Name()))
 				info, _ := d.Info()
 				if req.Kind == "file" || req.Kind == "program" && info != nil && selectableProgram(d.Name(), info) || req.Kind == "font" && (ext == ".ttf" || ext == ".ttc" || ext == ".otf") {

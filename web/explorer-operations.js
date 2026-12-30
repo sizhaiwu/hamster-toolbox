@@ -98,19 +98,22 @@ const explorerOperations=(()=>{
    controls();
    return active;
  }
- function finish(op,{failed=false,cancelled=false,done=op.total,skipped=0,tokens,error='',details=false}={}){
+ function trimRecords(limit){
+   let count=0;
+   records=records.filter(item=>{
+     if(!item.result||++count<=limit)return true;
+     discardTransferDetails(item.details);
+     return false;
+   });
+ }
+ function finish(op,{failed=false,cancelled=false,done=op.total,skipped=0,tokens,error=''}={}){
    if(!op||op.result)return;
    scheduleDriveSpace();
    delete op.cancelPending;
    op.result=cancelled?'已取消':failed?'未完成':'已完成';
-   if(records.length>40){
-     let count=0;
-     records=records.filter(item=>!item.result||++count<=40);
-   }
+   if(records.length>40)trimRecords(40);
    op.done=done;op.skipped=skipped;op.tokens=tokens;op.error=cancelled?'':error;
    op.elapsed=(time()-op.started)/1000;
-   // Only the most recent interrupted transfer owns a retry snapshot.
-   if(details){for(const previous of records)previous.details=false;op.details=true}
    if(op===active){
      delete op.currentName;
      active=null;clearTimeout(timer);timer=0;
@@ -232,7 +235,7 @@ const explorerOperations=(()=>{
          command('cancel','取消',cancelTransfer,$('cancelUpload').disabled);
        }else if(op.cancelPending)command('cancel','取消',op.cancelPending);
      }else{
-       if(op.details&&lastTransferDetails)command('details','查看明细',()=>{open(false);showTransferDetails()});
+       if(op.details)command('details','查看明细',()=>{open(false);showTransferDetails(op.details)});
        if(op.backupDetails)command('details','查看明细',()=>{open(false);showTransferDetails(op.backupDetails)});
        if(op.tokens?.length&&(fileUndo.includes(op.tokens)||fileRedo.includes(op.tokens))){
          const redo=fileRedo.includes(op.tokens);
@@ -251,7 +254,7 @@ const explorerOperations=(()=>{
    $('operationsButton').onclick=()=>open($('operationsPanel').hidden);
    $('operationOpen').onclick=()=>open(true);
    $('closeOperations').onclick=()=>{open(false);$('operationsButton').focus()};
-   $('clearOperations').onclick=()=>{records=records.filter(op=>!op.result);render()};
+   $('clearOperations').onclick=()=>{trimRecords(0);render()};
    $('pauseQueue').onclick=toggleTransferPause;
    document.addEventListener('pointerdown',event=>{
      if(!$('operationsPanel').hidden&&!event.target.closest?.('#operationsPanel,#operationsButton,#operationOpen'))open(false);
@@ -273,7 +276,7 @@ const explorerOperations=(()=>{
    }
  }
  return {init,begin,finish,update,queueTransfer,beginTransfer,progress,next,controls,render,placeEntry,
-   reset(){records=[];open(false);$('operationsList').replaceChildren()},
+   reset(){trimRecords(0);records=[];open(false);$('operationsList').replaceChildren()},
    phase(label){if(active){setPhase(active,label);schedule()}},
    resumeAt(offset){if(active)active.current=offset}
  };

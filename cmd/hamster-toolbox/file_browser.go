@@ -194,6 +194,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 	if path == "api/transfer-preview" {
 		bodyLimit = 1 << 20 // up to 64 source/target path pairs
 	}
+	if local && path == "api/transfer-lease" {
+		bodyLimit = 1 << 20
+	}
 	if path == "api/transfer" {
 		bodyLimit = 512 << 10 // includes all conflict decisions for one plan
 	}
@@ -226,6 +229,12 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		}
 	case "api/transfer":
 		b.transfer(w, r, local)
+	case "api/transfer-lease":
+		if !local {
+			http.NotFound(w, r)
+			return
+		}
+		b.transferLease(w, r)
 	case "api/transfer-preview":
 		b.transferPreview(w, r, local)
 	case "api/cache-clear":
@@ -251,7 +260,11 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 					preferences.ShellPinHints = nil
 				}
 			}
-			send(w, map[string]any{"Local": true, "TransferPreview": true, "WindowsShell": explorerLocationsAllowed(r, local), "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError})
+			boot := map[string]any{"Local": true, "TransferPreview": true, "TransferLeases": true, "WindowsShell": explorerLocationsAllowed(r, local), "Sharing": b.status(), "Platform": runtime.GOOS, "Separator": string(filepath.Separator), "ToolboxURL": "/?session=" + b.ownerToken, "Preferences": preferences, "PreferencesError": preferencesError}
+			if explorerLocationsAllowed(r, local) {
+				boot["DoubleClickMS"] = explorerDoubleClickMS()
+			}
+			send(w, boot)
 			return
 		}
 		b.mu.Lock()
@@ -391,6 +404,9 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 }
 
 type browserListRequest struct {
+	FollowFolder                                              bool
+	FolderRef                                                 string
+	listingDir                                                *os.File
 	Stream, Relevance                                         bool
 	ShowAll                                                   bool
 	Live                                                      bool
@@ -464,6 +480,29 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	var e error
 	var progress searchProgress
 	advanced := server == "" && searchOwner(r, local) && req.Search != "" && !req.DirectoriesOnly
+	var folderRef string
+	if req.Live && !req.DirectoriesOnly && explorerLocationsAllowed(r, local) && filepath.IsAbs(req.Path) && !networkSizePath(req.Path) {
+		// Identify the same handle that is about to be enumerated. Never keep
+		// it alive across requests: even a background tab must allow renames.
+		dir, openErr := toolbox.BrowseOpen(req.Path)
+		location := trackLocalFolder(req.Path, dir, req.FolderRef, req.FollowFolder)
+		if dir != nil {
+			if advanced || location.Redirect != "" {
+				dir.Close()
+			} else {
+				req.listingDir = dir // directoryListing closes it.
+			}
+		}
+		if location.Redirect != "" {
+			send(w, location)
+			return
+		}
+		if openErr != nil {
+			browserFail(w, local, openErr)
+			return
+		}
+		folderRef = location.FolderRef
+	}
 	if advanced {
 		if req.Path != "" {
 			p, scope, e = b.resolve(r, local, false, req.Path)
@@ -552,23 +591,23 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	manualSize := !local || network
 	refreshOrder := false
 	refs := make([]pendingBrowserReference, 0, end-offset)
+	var snapshots []*toolbox.BrowserItemRef
+	if server == "" {
+		snapshots = capturePageReferences(r.Context(), items[offset:end], scope)
+	}
 	for i := offset; server == "" && i < end; i++ {
 		if r.Context().Err() != nil {
 			return
 		}
-		actual := items[i].Path
-		if !local {
-			actual = filepath.Join(scope.Root, filepath.FromSlash(actual))
-		}
-		ref, e := toolbox.CaptureListedBrowserItem(actual, items[i].listed)
-		if e != nil {
+		ref := snapshots[i-offset]
+		if ref == nil {
 			continue
 		}
 		version := randomID()
 		refs = append(refs, pendingBrowserReference{version, ref})
 		items[i].Version = version
 		if advanced && p == "" {
-			network = networkSizePath(actual)
+			network = networkSizePath(items[i].Path)
 			manualSize = network
 		}
 		items[i].Network = network
@@ -621,6 +660,9 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 		}
 	}
 	response := map[string]any{"WatchStamp": stamp, "Path": current, "Parent": parent, "Entries": items[offset:end], "Total": total, "Offset": offset, "PageSize": req.PageSize, "Order": req.Order, "Truncated": truncated}
+	if folderRef != "" {
+		response["FolderRef"] = folderRef
+	}
 	if advanced {
 		response["SearchInfo"] = progress
 	}
@@ -642,7 +684,14 @@ func (b *fileBrowser) listDirectory(w http.ResponseWriter, r *http.Request, loca
 	if r.Context().Err() != nil {
 		return
 	}
-	b.publishBrowserReferences(refs)
+	leaseOwner := ""
+	if local {
+		leaseOwner = b.transferOwner(r, true).user
+	}
+	b.publishOwnerReferences(leaseOwner, refs)
+	if local && req.Live && len(refs) > 0 {
+		response["ReferenceBatch"] = refs[0].version
+	}
 	if advanced && req.Stream {
 		_ = json.NewEncoder(w).Encode(response)
 		return
@@ -670,11 +719,26 @@ func (b *fileBrowser) transferConflict(w http.ResponseWriter, path string) bool 
 func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool) {
 	var req struct {
 		Action, Path, Target, Name, Version string
+		NewType                             string
 		Permanent, AutoName                 bool
 	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil {
 		fail(w, errors.New("操作参数无效"))
 		return
+	}
+	var fileType shellNewType
+	if req.NewType != "" {
+		if !explorerLocationsAllowed(r, local) || req.Action != "create" || !req.AutoName || req.Name != "" {
+			http.NotFound(w, r)
+			return
+		}
+		var ok bool
+		fileType, ok = b.newFiles.lookup(req.NewType)
+		if !ok {
+			fail(w, errors.New("新建类型已变化，请重新打开菜单"))
+			return
+		}
+		req.Name = fileType.defaultName()
 	}
 	b.operations.LockEdit()
 	defer b.operations.UnlockEdit()
@@ -750,7 +814,7 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			}
 			kind := "folder"
 			if req.Action == "create" {
-				e = toolbox.BrowserUpload(r.Context(), dst, strings.NewReader(""))
+				e = fileType.create(r.Context(), dst)
 				kind = browserKind(name)
 			} else {
 				e = toolbox.BrowserMkdir(dst)
@@ -763,6 +827,10 @@ func (b *fileBrowser) mutate(w http.ResponseWriter, r *http.Request, local bool)
 			}
 			if req.Action == "create" {
 				b.invalidateFileParents(filepath.Dir(dst))
+				if fileType.launch != nil {
+					send(w, map[string]any{"OK": true, "Launched": true})
+					return
+				}
 			} else {
 				b.invalidateDirectoryListings(dst)
 			}
@@ -989,6 +1057,7 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 		return
 	}
 	generation := state.thumbnailSettings.generation.Load()
+	memGeneration := state.thumbnails.revision()
 	writeDisk := false
 	// A search may surface dozens of unrelated folders at once. A tiny
 	// decorative cover must never force full-size decoding or make a normal
@@ -1014,7 +1083,7 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 				}
 			}
 			if cached, ok := b.diskThumbnail(key); ok {
-				state.thumbnails.put(key, cached, len(cached))
+				state.thumbnails.store(memGeneration, key, cached, len(cached))
 				return cached
 			}
 		}
@@ -1035,7 +1104,7 @@ func (b *fileBrowser) thumbnail(w http.ResponseWriter, r *http.Request, f *os.Fi
 			result = b.makeBrowserThumbnail(ctx, f, st, kind, small, nativeCover, side, cover)
 		}
 		if len(result) > 0 && ctx.Err() == nil && generation == state.thumbnailSettings.generation.Load() {
-			state.thumbnails.put(key, result, len(result))
+			state.thumbnails.store(memGeneration, key, result, len(result))
 			writeDisk = persist
 		}
 		return result
@@ -1162,6 +1231,20 @@ func renderBrowserThumbnailSize(src image.Image, maxW, maxH, orientation int) []
 		rect = image.Rect(0, 0, height, width)
 	}
 	dst := image.NewRGBA(rect)
+	if reduced, ok := src.(interface {
+		drawThumbnail(*image.RGBA, int, int, int)
+	}); ok {
+		reduced.drawThumbnail(dst, width, height, orientation)
+	} else {
+		drawBrowserThumbnail(dst, src, width, height, orientation)
+	}
+	var out bytes.Buffer
+	jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78})
+	return out.Bytes()
+}
+
+func drawBrowserThumbnail(dst *image.RGBA, src image.Image, width, height, orientation int) {
+	bounds := src.Bounds()
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			r, g, blue, alpha := src.At(bounds.Min.X+x*bounds.Dx()/width, bounds.Min.Y+y*bounds.Dy()/height).RGBA()
@@ -1173,9 +1256,6 @@ func renderBrowserThumbnailSize(src image.Image, maxW, maxH, orientation int) []
 			dst.SetRGBA(dx, dy, color.RGBA{uint8((r + white) >> 8), uint8((g + white) >> 8), uint8((blue + white) >> 8), 255})
 		}
 	}
-	var out bytes.Buffer
-	jpeg.Encode(&out, dst, &jpeg.Options{Quality: 78})
-	return out.Bytes()
 }
 
 func (b *fileBrowser) thumbnailProgram() string {

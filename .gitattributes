@@ -1,5 +1,10 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+# Windows updates compare the exact manifest bytes with the installed bundle.
+# Preserve the preparation inputs used by the v0.3.6 media tools.
+/tools-manifest.json text eol=crlf
+/prepare-tools.ps1 text eol=crlf
+/release/mpv/README.txt text eol=crlf
 *.png binary
 *.jpg binary
 *.jpeg binary

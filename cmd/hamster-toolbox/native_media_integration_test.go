@@ -49,7 +49,7 @@ func TestNativeMediaRealPlayer(t *testing.T) {
 	data := t.TempDir()
 	sub := filepath.Join(data, "demo.srt")
 	os.WriteFile(sub, []byte("1\n00:00:00,000 --> 00:00:11,000\nSynthetic subtitle\n"), 0600)
-	file := filepath.Join(data, "synthetic.mkv")
+	file := filepath.Join(data, "synthetic 长文件名 旅行记录 [1080p] example chapter three - opening sequence and closing credits.mkv")
 	t.Cleanup(func() {
 		for i := 0; i < 30; i++ {
 			e := os.Remove(file)
@@ -130,6 +130,9 @@ func TestNativeMediaRealPlayer(t *testing.T) {
 				}
 				return layout.Mode == mode && layout.Bottom && mathAbs(layout.Width*layout.Scale-float64(size.w)) < 10
 			})
+			if size.w <= 320 && (!strings.Contains(layout.Title, "…") || !strings.HasSuffix(layout.Title, ".mkv") || strings.ContainsAny(layout.Title, "\r\n")) {
+				t.Fatalf("narrow title must preserve the extension on a single line: %q", layout.Title)
+			}
 			var volumeControl bool
 			for _, control := range layout.Controls {
 				if control.ID == "mute" {
@@ -229,6 +232,10 @@ func TestNativeMediaRealPlayer(t *testing.T) {
 		if control.ID == "seek" {
 			_ = first.request([]any{"mouse", int(control.X + control.W*0.2), int(control.Y + control.H/2)})
 			_ = first.request([]any{"keydown", "MBTN_LEFT"})
+			// Hold long enough to exercise the keyframe preview before releasing.
+			time.Sleep(110 * time.Millisecond)
+			_ = first.request([]any{"mouse", int(control.X + control.W*0.65), int(control.Y + control.H/2)})
+			time.Sleep(55 * time.Millisecond)
 			_ = first.request([]any{"mouse", int(control.X + control.W*0.4), int(control.Y + control.H/2)})
 			_ = first.request([]any{"keyup", "MBTN_LEFT"})
 		}
@@ -238,6 +245,26 @@ func TestNativeMediaRealPlayer(t *testing.T) {
 		var v float64
 		return e == nil && json.Unmarshal(r, &v) == nil && v > 4.4 && v < 5.3
 	})
+	for _, step := range []struct {
+		key, property string
+		want          float64
+	}{
+		{"RIGHT", "time-pos", 9.8}, {"LEFT", "time-pos", 4.8},
+		{"Shift+RIGHT", "time-pos", 5.8}, {"Shift+LEFT", "time-pos", 4.8},
+		{"]", "speed", 1.25}, {"]", "speed", 1.5}, {"[", "speed", 1.25}, {"BS", "speed", 1},
+	} {
+		if err := first.request([]any{"keypress", step.key}); err != nil {
+			t.Fatal(err)
+		}
+		wait("video shortcut "+step.key, func() bool {
+			raw, err := nativeTestProperty(first, step.property)
+			var value float64
+			return err == nil && json.Unmarshal(raw, &value) == nil && mathAbs(value-step.want) < 0.18
+		})
+	}
+	if raw, err := nativeTestProperty(first, "pause"); err != nil || string(raw) != "true" {
+		t.Fatal("scrubbing and shortcuts must preserve pause", string(raw), err)
+	}
 	var playControl nativeControlRect
 	for _, control := range layout.Controls {
 		if control.ID == "play" {
@@ -650,6 +677,7 @@ type nativeControlRect struct {
 }
 type nativeControlLayout struct {
 	Kind                            string
+	Title                           string
 	Mode                            string
 	Width, Height, Font, Scale, Bar float64
 	Bottom, Top                     bool

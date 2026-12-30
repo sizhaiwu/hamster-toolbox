@@ -1,5 +1,9 @@
 <dialog id="generalSettingsDialog" aria-labelledby="generalSettingsTitle">
-<div class="section-title"><b id="generalSettingsTitle" data-ui-copy>通用设置</b><button id="closeGeneralSettings" type="button" data-action-icon="close" data-ui-copy>关闭</button></div>
+<div class="section-title">
+  <b id="generalSettingsTitle" data-ui-copy>通用设置</b>
+  <p id="generalSettingsStatus" role="status" aria-atomic="true" data-ui-copy></p>
+  <button id="closeGeneralSettings" type="button" data-action-icon="close" data-ui-copy>关闭</button>
+</div>
 <div class="general-settings-body">
   <div class="general-settings-tabs" role="tablist" aria-orientation="vertical" aria-label="通用设置分类" data-ui-copy data-ui-aria-label="通用设置分类">
     <button id="generalTabStartup" role="tab" aria-selected="true" aria-controls="generalStartup" data-action-icon="power" data-ui-copy>常规</button>
@@ -42,11 +46,81 @@
     </section>
 
     <section id="generalPerformance" role="tabpanel" aria-labelledby="generalTabPerformance" hidden>
-      <h2 class="settings-page-heading" data-ui-copy>性能与缓存</h2>
-      <h3 class="settings-group-heading" data-ui-copy>缩略图缓存</h3>
+      <div class="cache-actions">
+        <h2 class="settings-page-heading" data-ui-copy>性能与缓存</h2>
+        <button type="button" id="refreshCacheInfo" data-ui-copy>刷新</button>
+        <button type="button" data-clear-cache="all" data-ui-copy>清理全部缓存</button>
+      </div>
+      <p class="settings-card-note" id="cacheError" role="alert"></p>
+      <p class="settings-card-note" id="cacheLowSpace" role="status" hidden data-ui-copy>可用空间不足 512 MB，已暂停写入磁盘缓存。</p>
+      <div class="settings-card cache-summary">
+        <div class="settings-copy"><span data-ui-copy>磁盘用量</span><strong id="cacheDiskTotal">—</strong></div>
+        <div class="settings-copy"><span data-ui-copy>内存缓存</span><strong id="cacheMemoryUsage">—</strong></div>
+        <div class="settings-copy"><span data-ui-copy>自动预览命中率</span><strong id="previewHitRate">—</strong></div>
+        <small id="previewCacheBreakdown"></small>
+      </div>
+      <h3 class="settings-group-heading" data-ui-copy>磁盘缓存</h3>
       <div class="settings-card">
-        <label class="settings-row"><span class="settings-copy" data-ui-copy>磁盘缓存上限（MB）<small data-ui-copy>达到上限后自动淘汰旧项。填 0 关闭磁盘缓存。</small></span><input id="ThumbnailCacheMB" type="number" min="0" max="4096" value="256"></label>
-        <div class="settings-row"><span class="settings-copy" data-ui-copy>清理预览小图<small data-ui-copy>源文件和视频保留在原位置。</small></span><button id="clearThumbnailCache" type="button" data-action-icon="trash" data-ui-copy>清空缓存</button></div>
+        <div class="settings-row cache-location">
+          <div class="settings-copy"><span data-ui-copy>缓存位置</span><small id="cacheDirectory" dir="auto">—</small></div>
+          <div class="cache-actions" id="cacheLocalActions" hidden>
+            <button type="button" id="openCacheFolder" data-ui-copy>打开目录</button>
+            <button type="button" id="changeCacheFolder" aria-expanded="false" aria-controls="cacheFolderEditor" data-ui-copy>更改位置</button>
+          </div>
+        </div>
+        <div id="cacheFolderEditor" hidden>
+          <label for="cacheParent" data-ui-copy>选择目录</label>
+          <div class="cache-actions">
+            <input id="cacheParent" type="text" spellcheck="false" autocomplete="off">
+            <button type="button" id="browseCacheParent" data-ui-copy>浏览</button>
+            <button type="button" id="cacheFolderUp" data-ui-copy>上一级目录</button>
+          </div>
+          <div id="cacheFolders" hidden></div>
+          <p class="settings-card-note" data-ui-copy>将在所选目录下使用 HamsterToolbox-Cache 子目录。切换位置会保留原缓存，如需释放空间请先清理。</p>
+          <div class="cache-actions">
+            <button type="button" id="restoreCacheFolder" data-ui-copy>恢复默认位置</button>
+            <button type="button" id="cancelCacheFolder" data-ui-copy>取消</button>
+            <button type="button" id="applyCacheFolder" class="primary" data-ui-copy>应用</button>
+          </div>
+        </div>
+        <div class="settings-row cache-quota">
+          <label class="cache-field"><span class="settings-copy"><span data-ui-copy>缩略图磁盘上限（MB）</span><small data-ui-copy>达到上限后自动淘汰旧项。填 0 关闭磁盘缓存。</small><small id="cacheDiskUsage">—</small><progress id="cacheDiskMeter" aria-labelledby="cacheDiskUsage"></progress></span>
+          <span class="cache-limit"><input id="ThumbnailCacheMB" type="number" min="0" max="4096" value="256" required><small></small></span></label>
+          <button id="clearThumbnailCache" type="button" data-action-icon="trash" data-ui-copy>清空缓存</button>
+          <small class="settings-card-note" data-ui-copy>源文件和视频保留在原位置。</small>
+        </div>
+        <div class="settings-row cache-quota">
+          <label class="cache-field"><span class="settings-copy"><span data-ui-copy>自动预览磁盘上限（MB）</span><small data-ui-copy>重启后可复用预览帧。填 0 关闭此项磁盘缓存。</small><small id="cacheSheetUsage">—</small><progress id="cacheSheetMeter" aria-labelledby="cacheSheetUsage"></progress></span>
+          <span class="cache-limit"><input id="SheetDiskMB" type="number" min="0" max="4096" value="256" required><small></small></span></label>
+          <button type="button" data-action-icon="trash" data-clear-cache="diskSheets" data-ui-copy>清空缓存</button>
+        </div>
+        <div class="settings-row cache-quota">
+          <label class="cache-field"><span class="settings-copy"><span data-ui-copy>媒体信息磁盘上限（MB）</span><small data-ui-copy>保存时长、尺寸和编码信息。填 0 关闭。</small><small id="cacheMetaUsage">—</small><progress id="cacheMetaMeter" aria-labelledby="cacheMetaUsage"></progress></span>
+          <span class="cache-limit"><input id="MetadataDiskMB" type="number" min="0" max="128" value="8" required><small></small></span></label>
+          <button type="button" data-action-icon="trash" data-clear-cache="diskMetadata" data-ui-copy>清空缓存</button>
+        </div>
+        <label class="settings-row">
+          <span class="settings-copy" data-ui-copy>自动清理未使用的缓存<small data-ui-copy>按上次使用时间清理，达到容量上限也会淘汰旧项。</small></span>
+          <select id="CacheRetentionDays">
+            <option value="0" data-ui-copy>仅按容量清理</option>
+            <option value="7" data-ui-copy>7 天</option>
+            <option value="30" data-ui-copy>30 天</option>
+            <option value="90" data-ui-copy>90 天</option>
+          </select>
+        </label>
+        <div class="settings-row" id="pruneCacheRow" hidden>
+          <span class="settings-copy" data-ui-copy>清理失效缓存<small data-ui-copy>仅检查已记录的本机目录，跳过网络和无法访问的目录。</small></span>
+          <button type="button" id="pruneCache" data-ui-copy>检查并清理</button>
+        </div>
+      </div>
+      <h3 class="settings-group-heading" data-ui-copy>内存缓存</h3>
+      <div class="settings-card">
+        <div class="settings-row">
+          <div class="settings-copy"><small data-ui-copy>仅统计服务端缓存的数据大小，不含解码画面。媒体信息仅统计条数。</small></div>
+          <button type="button" data-clear-cache="memory" data-ui-copy>清理内存</button>
+        </div>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>自动预览内存上限（MB）<small data-ui-copy>默认 16 MB，填 0 停止在内存中缓存预览帧。</small></span><span class="cache-limit"><input id="SheetCacheMB" type="number" min="0" max="256" value="16" required><small></small></span></label>
+        <div id="cacheCategories"></div>
       </div>
     </section>
 
@@ -112,6 +186,14 @@
         <label class="settings-row"><span class="settings-copy" data-ui-copy>文本和代码默认打开方式</span><select id="TextOpenMode"><option value="editor" data-ui-copy>文件编辑器</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
         <label class="settings-row"><span class="settings-copy" data-ui-copy>图片默认预览</span><select id="ImagePreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
         <label class="settings-row"><span class="settings-copy" data-ui-copy>视频默认预览</span><select id="VideoPreviewMode"><option value="current" data-ui-copy>当前页预览</option><option value="desktop" data-ui-copy>仓鼠独立预览窗口（桌面端）</option><option value="floating" data-ui-copy>页面内悬浮查看</option><option value="mpv" data-ui-copy>mpv 原生播放器（本机）</option><option value="system" data-ui-copy>系统默认应用（Windows 本机）</option></select></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>列表视频预览<small data-ui-copy>自动模式只静音预览可见视频，滚动时暂停。</small></span><select id="ListVideoPreview"><option value="hover" data-ui-copy>悬停预览（默认）</option><option value="auto" data-ui-copy>全部自动预览（静音）</option><option value="off" data-ui-copy>关闭</option></select></label>
+        <label class="settings-row" id="listVideoQualityRow" hidden><span class="settings-copy" data-ui-copy>自动预览清晰度<small data-ui-copy>自动适应缩略图大小和屏幕缩放，也可指定最长边上限。视频密集时会减少帧数，必要时降低清晰度。</small></span><select id="ListVideoQuality"><option value="auto" data-ui-copy>自动（推荐）</option><option value="96">96 px</option><option value="160">160 px</option><option value="224">224 px</option><option value="320">320 px</option></select></label>
+        <label class="settings-row" id="listVideoSecondsRow"><span class="settings-copy" data-ui-copy>预览时长（秒）<small data-ui-copy>悬停和自动预览共用，可设为 1–15 秒，默认 6 秒。</small></span><input id="ListVideoSeconds" type="number" min="1" max="15" step="1" value="6"></label>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>自动隐藏标题栏和缩略图<small data-ui-copy>关闭后，图片和视频预览的上下栏保持显示，仍可手动隐藏缩略图。</small></span><input id="AutoHideMediaBars" type="checkbox" role="switch" checked></label>
+        <div class="settings-row" id="nativePlaybackSettings" hidden>
+          <span class="settings-copy"><strong data-ui-copy>原生播放器 · mpv</strong><small data-ui-copy>窗口大小、播放行为和程序位置</small></span>
+          <button id="openNativePlaybackSettings" type="button" data-ui-copy data-action-icon="settings" aria-haspopup="dialog" aria-controls="nativePlayerDialog">设置</button>
+        </div>
         <p class="settings-card-note" data-ui-copy>右键「打开方式」可为单个文件临时选择。独立窗口和 mpv 不可用时回到当前页预览。</p>
       </div>
       <h3 class="settings-group-heading" data-ui-copy>网页播放</h3>
@@ -156,7 +238,6 @@
         <p class="settings-card-note" data-ui-copy>留空直连 GitHub。支持 HTTPS 镜像前缀或 HTTP 代理，连接失败时回退直连。</p>
       </div>
     </section>
-    <p id="generalSettingsStatus" class="hint" role="status" data-ui-copy></p>
   </div>
 </div>
 </dialog>

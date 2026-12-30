@@ -56,24 +56,27 @@ func (state *browserMediaState) smallerThumbnail(base string, side int) []byte {
 	return nil
 }
 
-type browserThumbnailJob struct {
+type browserMediaJob[T any] struct {
 	done   chan struct{}
 	cancel context.CancelFunc
 	users  int
-	data   []byte
+	data   T
 }
 
-type browserThumbnailJobs struct {
+type browserMediaJobs[T any] struct {
 	mu   sync.Mutex
-	jobs map[string]*browserThumbnailJob
+	jobs map[string]*browserMediaJob[T]
 }
+
+type browserThumbnailJobs = browserMediaJobs[[]byte]
 
 // Each request must have opened and authorized its own source before joining.
 // The producer owns its pinned file until work returns. If it scrolls away,
 // another visible pane can still use the result. Cancel only the last reader.
-func (q *browserThumbnailJobs) load(ctx context.Context, key string, work func(context.Context) []byte) []byte {
+func (q *browserMediaJobs[T]) load(ctx context.Context, key string, work func(context.Context) T) T {
+	var zero T
 	if ctx.Err() != nil {
-		return nil
+		return zero
 	}
 	q.mu.Lock()
 	if job := q.jobs[key]; job != nil {
@@ -82,16 +85,16 @@ func (q *browserThumbnailJobs) load(ctx context.Context, key string, work func(c
 		select {
 		case <-ctx.Done():
 			q.leave(key, job)
-			return nil
+			return zero
 		case <-job.done:
 			return job.data
 		}
 	}
 	if q.jobs == nil {
-		q.jobs = make(map[string]*browserThumbnailJob)
+		q.jobs = make(map[string]*browserMediaJob[T])
 	}
 	shared, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	job := &browserThumbnailJob{done: make(chan struct{}), cancel: cancel, users: 1}
+	job := &browserMediaJob[T]{done: make(chan struct{}), cancel: cancel, users: 1}
 	q.jobs[key] = job
 	q.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() { q.leave(key, job) })
@@ -109,7 +112,7 @@ func (q *browserThumbnailJobs) load(ctx context.Context, key string, work func(c
 	return job.data
 }
 
-func (q *browserThumbnailJobs) leave(key string, job *browserThumbnailJob) {
+func (q *browserMediaJobs[T]) leave(key string, job *browserMediaJob[T]) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.jobs[key] == job {

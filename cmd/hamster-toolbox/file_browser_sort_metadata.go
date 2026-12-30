@@ -53,6 +53,10 @@ func (b *fileBrowser) populateMediaSort(ctx context.Context, items []browserEntr
 dispatch:
 	for i := range items {
 		item := &items[i]
+		if item.SortMetadata != nil && item.SortMetadata.Duration > 0 {
+			continue // Already measured by this request's media filter.
+		}
+		item.SortMetadata = nil
 		if item.Dir || item.Kind != "video" && item.Kind != "audio" {
 			continue
 		}
