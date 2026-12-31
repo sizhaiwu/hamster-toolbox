@@ -60,7 +60,7 @@ func TestCaptionDownloadResumeAndVerify(t *testing.T) {
 			}
 			f := captionAsset{Name: "model.bin", URL: server.URL, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(full))), Size: int64(len(full))}
 			a := &captionInstaller{}
-			if err := a.download(context.Background(), temp, f, 0); err != nil {
+			if err := a.download(context.Background(), temp, f); err != nil {
 				t.Fatal(err)
 			}
 			if err := unpackCaptionAsset(context.Background(), temp, dest, f); err != nil {

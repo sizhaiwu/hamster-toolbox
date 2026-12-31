@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 var captionHTTP = &http.Client{
@@ -22,13 +21,6 @@ var captionHTTP = &http.Client{
 		}
 		return nil
 	},
-}
-
-func (a *captionInstaller) phase(label string, done int64) {
-	a.mu.Lock()
-	a.progress.Phase = label
-	a.progress.Done = done
-	a.mu.Unlock()
 }
 
 func (a *captionInstaller) install(ctx context.Context, root string, c captionComponent, offline bool) error {
@@ -48,14 +40,9 @@ func (a *captionInstaller) installComponent(ctx context.Context, e *captionEngin
 		return err
 	}
 	cache := filepath.Join(root, ".downloads", c.ID)
-	for _, dir := range []string{root, filepath.Dir(cache), cache} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return err
-		}
-		st, err := os.Lstat(dir)
-		if err != nil || !st.IsDir() {
-			return fmt.Errorf("安装目录不可用：%s", dir)
-		}
+	files, err := a.collect(ctx, root, c, offline, false)
+	if err != nil {
+		return err
 	}
 	stage, err := os.MkdirTemp(root, ".install-")
 	if err != nil {
@@ -69,18 +56,21 @@ func (a *captionInstaller) installComponent(ctx context.Context, e *captionEngin
 	// The receipt contains hashes of ZIP members, not of the original
 	// downloads. It supports explicit verification without a network request.
 	members := map[string]string{}
-	for _, f := range c.Files {
+	for i, f := range c.Files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		a.mu.Lock()
 		a.progress.File = f.Name
-		base := a.progress.Done
+		a.progress.Phase = "校验并安装"
 		a.mu.Unlock()
-		part := filepath.Join(cache, f.Name+".part")
-		manual := filepath.Join(root, "offline", c.ID, f.Name)
-		if err := a.stageFile(ctx, f, base, manual, part, out, offline, members); err != nil {
+		if err := unpackCaptionMember(ctx, files[i], out, f, members); err != nil {
 			return fmt.Errorf("%s：%w", f.Name, err)
+		}
+		if offline {
+			a.mu.Lock()
+			a.progress.Done += f.Size
+			a.mu.Unlock()
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -107,155 +97,6 @@ func (a *captionInstaller) installComponent(ctx context.Context, e *captionEngin
 	}
 	_ = os.Remove(cache)
 	return nil
-}
-
-func (a *captionInstaller) stageFile(ctx context.Context, f captionAsset, base int64, manual, part, out string, offline bool, members map[string]string) error {
-	unpack := func(src string) error {
-		a.phase("校验并安装", base+f.Size)
-		return unpackCaptionMember(ctx, src, out, f, members)
-	}
-	// Never remove user-supplied files. A wrong manual file should not
-	// prevent choosing the online route or retrying a complete cached copy.
-	if captionFileSize(manual) == f.Size {
-		err := unpack(manual)
-		var pathErr *os.PathError
-		invalid := errors.Is(err, errCaptionHash) || (errors.As(err, &pathErr) && pathErr.Path == manual)
-		if !invalid || (offline && captionFileSize(part) != f.Size) {
-			return err
-		}
-	}
-	if offline && captionFileSize(part) != f.Size {
-		return errCaptionOffline
-	}
-	// If the resumed prefix was damaged, allow one clean attempt. Do not
-	// repeatedly re-download a bad response from the upstream server.
-	resumed := captionFileSize(part) > 0
-	for {
-		if !offline {
-			if err := a.download(ctx, part, f, base); err != nil {
-				return err
-			}
-		}
-		err := unpack(part)
-		if !errors.Is(err, errCaptionHash) {
-			return err
-		}
-		if remErr := os.Remove(part); remErr != nil {
-			return remErr
-		}
-		if offline || !resumed {
-			return err
-		}
-		resumed = false
-	}
-}
-
-func (a *captionInstaller) download(ctx context.Context, part string, f captionAsset, base int64) error {
-	var err error
-	for attempt := 0; attempt < 3; attempt++ {
-		if attempt > 0 {
-			a.phase("连接中断，正在重试", base)
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Second * time.Duration(attempt)):
-			}
-		}
-		retry := false
-		retry, err = a.fetch(ctx, part, f, base)
-		if !retry || err == nil {
-			return err
-		}
-	}
-	return err
-}
-
-func (a *captionInstaller) fetch(ctx context.Context, part string, f captionAsset, base int64) (bool, error) {
-	var offset int64
-	if st, err := os.Lstat(part); err == nil {
-		if !st.Mode().IsRegular() {
-			return false, errors.New("临时文件异常")
-		}
-		offset = st.Size()
-		if offset > f.Size {
-			if err := os.Remove(part); err != nil {
-				return false, err
-			}
-			offset = 0
-		}
-		if offset == f.Size {
-			return false, nil
-		}
-	} else if !os.IsNotExist(err) {
-		return false, err
-	}
-	a.phase("正在连接", base+offset)
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	timer := time.AfterFunc(40*time.Second, cancel)
-	defer timer.Stop()
-	req, err := http.NewRequestWithContext(ctx, "GET", f.URL, nil)
-	if err != nil {
-		return false, err
-	}
-	req.Header.Set("Accept-Encoding", "identity")
-	if offset > 0 {
-		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
-	}
-	resp, err := captionHTTP.Do(req)
-	if err != nil {
-		return true, fmt.Errorf("%w · %s 连接失败，请检查网络或使用离线安装", errCaptionNetwork, req.URL.Hostname())
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == 200 {
-		offset = 0
-	} else if resp.StatusCode == 206 {
-		if resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", offset, f.Size-1, f.Size) {
-			return false, fmt.Errorf("%w · 服务器返回的文件范围异常", errCaptionNetwork)
-		}
-	} else if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0 {
-		if err := os.Remove(part); err != nil {
-			return false, err
-		}
-		return true, fmt.Errorf("%w · 服务器拒绝续传", errCaptionNetwork)
-	} else {
-		return resp.StatusCode >= 500 || resp.StatusCode == 429, fmt.Errorf("%w · %s 返回 HTTP %d，请重试或使用离线安装", errCaptionNetwork, req.URL.Hostname(), resp.StatusCode)
-	}
-	if resp.ContentLength >= 0 && resp.ContentLength != f.Size-offset {
-		return false, fmt.Errorf("%w · %s 的下载大小不匹配", errCaptionNetwork, f.Name)
-	}
-	flags := os.O_WRONLY | os.O_APPEND
-	if offset == 0 {
-		// Never truncate another file through a link in the download cache.
-		if err := os.Remove(part); err != nil && !os.IsNotExist(err) {
-			return false, err
-		}
-		flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	}
-	file, err := os.OpenFile(part, flags, 0600)
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-	if offset > 0 && !captionCanResume(file) {
-		return false, errors.New("临时文件异常")
-	}
-	buf := make([]byte, 128<<10)
-	for offset < f.Size {
-		n, readErr := resp.Body.Read(buf[:min(int64(len(buf)), f.Size-offset)])
-		if n > 0 {
-			timer.Reset(40 * time.Second)
-			if _, err := file.Write(buf[:n]); err != nil {
-				return false, err
-			}
-			offset += int64(n)
-			a.phase("下载中", base+offset)
-		}
-		if readErr != nil && offset != f.Size {
-			return true, fmt.Errorf("%w · 下载中断，已保留进度", errCaptionNetwork)
-		}
-	}
-	return false, file.Sync()
 }
 
 var errCaptionHash = errors.New("文件校验失败，请重新下载原文件")

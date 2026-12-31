@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/sizhaiwu/hamster-toolbox/internal/appupdate"
@@ -198,6 +199,122 @@ func TestUpdateDownloadResumeAndRangeFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdatePackageMirrorBodyFallback(t *testing.T) {
+	const payload = "verified file"
+	const original = "https://github.com/test/setup.exe"
+	const route = "https://mirror.example"
+	m := appupdate.Manifest{Size: int64(len(payload)), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))}
+	for _, mode := range []string{"short", "disconnected", "stalled", "corrupt", "html", "wrong-range", "both-corrupt", "cancel", "busy", "bad-cache"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				u := applicationUpdate{directory: t.TempDir()}
+				u.state.Route = route
+				part := filepath.Join(u.directory, ".partial-"+m.SHA256)
+				if mode == "wrong-range" {
+					if err := os.WriteFile(part, []byte(payload[:4]), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if mode == "bad-cache" {
+					if err := os.Mkdir(part, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var mirror, origin int
+				u.client = &http.Client{Transport: updateRoundTrip(func(req *http.Request) (*http.Response, error) {
+					response := &http.Response{StatusCode: 200, Header: http.Header{}, ContentLength: m.Size}
+					data := payload
+					switch req.URL.String() {
+					case route + "/" + original:
+						mirror++
+						switch mode {
+						case "html":
+							response.Header.Set("Content-Type", "text/html")
+							data = "<html>"
+						case "corrupt", "both-corrupt":
+							data = strings.Repeat("X", len(data))
+						case "wrong-range":
+							response.StatusCode = 206
+							response.Header.Set("Content-Range", "bytes 1-12/13")
+						case "cancel":
+							cancel()
+							data = payload[:4]
+						case "disconnected", "stalled":
+							tail := interruptedUpdateReader{}
+							if mode == "stalled" {
+								tail.wait = req.Context()
+							}
+							response.Body = io.NopCloser(io.MultiReader(strings.NewReader(payload[:4]), tail))
+							return response, nil
+						default:
+							data = payload[:4]
+						}
+					case original:
+						origin++
+						wantRange := ""
+						switch mode {
+						case "wrong-range", "disconnected", "stalled", "short":
+							wantRange = "bytes=4-"
+							data = payload[4:]
+							response.StatusCode = 206
+							response.Header.Set("Content-Range", "bytes 4-12/13")
+							response.ContentLength = int64(len(data))
+						case "both-corrupt":
+							data = strings.Repeat("Y", len(data))
+						}
+						if r := req.Header.Get("Range"); r != wantRange {
+							t.Fatalf("unexpected range %q, expected %q", r, wantRange)
+						}
+					default:
+						t.Fatalf("untrusted URL %s", req.URL)
+					}
+					response.Body = io.NopCloser(strings.NewReader(data))
+					return response, nil
+				})}
+				begin := time.Now()
+				err := u.receivePackage(ctx, original, m, func() bool { return mode != "busy" })
+				if mode == "stalled" && time.Since(begin) != updateMirrorStall {
+					t.Fatal("stalled transfer did not switch after inactivity period")
+				}
+				got, readErr := os.ReadFile(filepath.Join(u.directory, updateInstallerName))
+				switch mode {
+				case "cancel", "busy", "bad-cache":
+					if err == nil || readErr == nil || origin != 0 || u.snapshot().Fallback ||
+						(mode == "busy" && !errors.Is(err, errYieldDownload)) ||
+						(mode == "cancel" && !errors.Is(err, context.Canceled)) ||
+						(mode == "bad-cache" && mirror != 0) {
+						t.Fatal(err, readErr, origin, mirror)
+					}
+				default:
+					if origin != 1 || mirror != 1 || !u.snapshot().Fallback {
+						t.Fatal(err, origin, mirror)
+					}
+					if mode == "both-corrupt" {
+						if err == nil || readErr == nil {
+							t.Fatal("unverified package accepted")
+						}
+					} else if err != nil || readErr != nil || string(got) != payload || u.snapshot().Received != m.Size {
+						t.Fatal(err, readErr, string(got))
+					}
+				}
+			})
+		})
+	}
+}
+
+type interruptedUpdateReader struct{ wait context.Context }
+
+func (r interruptedUpdateReader) Read([]byte) (int, error) {
+	if r.wait != nil {
+		<-r.wait.Done()
+		return 0, r.wait.Err()
+	}
+	return 0, io.ErrUnexpectedEOF
+}
+
 func TestUpdateChannelsAndRevision(t *testing.T) {
 	tags := []string{"v1.0.0", "v1.0.1-rc.2", "v1.0.1-rc.10", "v1.0.2-nightly.20261230", "v9.0.0-test", "v1/../2"}
 	for ch, want := range map[string]string{"stable": tags[0], "rc": tags[2], "nightly": tags[3]} {
@@ -372,6 +489,23 @@ func TestUpdateMirrorFallbackAndFeed(t *testing.T) {
 		t.Fatal(v, e)
 	}
 }
+
+func TestUpdateMirrorInvalidListFallsBackInSameChannel(t *testing.T) {
+	u := applicationUpdate{current: "0.1.0"}
+	u.state.Channel, u.state.Route = "stable", "https://mirror.example"
+	u.client = &http.Client{Transport: updateRoundTrip(func(r *http.Request) (*http.Response, error) {
+		body := "[{\"tag_name\":\"v0.2.0\"},{\"tag_name\":\"v1.0.0-rc.1\"},{\"tag_name\":\"v3.0.0\",\"draft\":true}]"
+		if r.URL.Host == "mirror.example" {
+			body = "<html>sign in</html>"
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	v, err := u.latest(t.Context(), true)
+	if err != nil || !v.Available || v.Latest != "v0.2.0" || !u.snapshot().Fallback {
+		t.Fatal(v, err)
+	}
+}
+
 func TestUpdateRetryStopsAfterThreeAttempts(t *testing.T) {
 	original := retryDelays
 	retryDelays = []time.Duration{5 * time.Millisecond, 10 * time.Millisecond, 15 * time.Millisecond}

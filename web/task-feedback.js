@@ -419,6 +419,110 @@
     }
   };
   const ccText=(key,values)=>window.hamsterPresentation?.text(key,values)??key;
+  // Playback settings and application updates have their own save cycles.
+  // Keep a draft here so neither of those can change a download route.
+  function bindCaptionDownloads(){
+    const card=el('captionDownloads');
+    if(!card)return;
+    const mode=el('captionDownloadMode'),mirror=el('captionMirror'),proxyMode=el('captionProxyMode'),proxy=el('captionProxy');
+    const parallel=el('captionParallel'),limit=el('captionLimit'),fallback=el('captionFallback');
+    const notice=el('captionDownloadStatus'),results=el('captionRouteResults');
+    const fields=[mode,mirror,proxyMode,proxy,parallel,limit,fallback,el('captionTestRoute'),el('captionSaveRoute')];
+    let busy=false,dirty=false;
+    function status(message,error=false,values){
+      notice.toggleAttribute('data-error',error);
+      settingsCopy(notice,message,values);
+    }
+    function rows(){
+      el('captionMirrorRow').hidden=mode.value!=='custom';
+      el('captionProxyRow').hidden=proxyMode.value!=='custom';
+    }
+    function changed(){
+      dirty=true;
+      rows();
+      status('');
+      results.replaceChildren();
+    }
+    card.addEventListener('input',changed);
+    function validate(){
+      if(!limit.checkValidity()){
+        status('请输入 {min}–{max} 之间的整数',true,{min:limit.min,max:limit.max});
+        limit.focus();return;
+      }
+      if(mode.value==='custom'&&(!mirror.checkValidity()||!/^https:\/\/[^/\s]/.test(mirror.value.trim())||/[@?#\\\s]/.test(mirror.value.trim()))){
+        status('请输入有效的 HTTPS 镜像前缀，不能包含账号、密码或查询参数',true);
+        mirror.focus();return;
+      }
+      if(proxyMode.value==='custom'){
+        const port=proxy.value.trim().match(/^(?:\[[\da-fA-F:]+\]|[^:/@?%#\\\s]+):(\d{1,5})$/)?.[1];
+        if(!port||+port<1||+port>65535){
+          status('HTTP 代理请填写主机和端口，不含账号或密码',true);
+          proxy.focus();return;
+        }
+      }
+      return {
+        Mode:mode.value,Mirror:mode.value==='custom'?mirror.value.trim():'',
+        Proxy:proxyMode.value==='custom'?proxy.value.trim():proxyMode.value,
+        Fallback:fallback.checked,Parallel:Number(parallel.value),Limit:limit.valueAsNumber
+      };
+    }
+    function showResults(items){
+      status('可用线路 {ok}/{total}',false,{ok:items.filter(x=>x.OK).length,total:items.length});
+      for(const item of items){
+        const row=document.createElement('small'),value=document.createElement('b');
+        if(item.OK)value.textContent=item.MS+' ms';
+        else {value.dataset.error='';settingsCopy(value,'连接失败')}
+        row.append(item.Name,value);results.append(row);
+      }
+      if(!el('generalUpdate').hidden&&el('generalSettingsDialog').open)results.scrollIntoView({block:'nearest'});
+    }
+    async function request(action='load'){
+      if(!generalAPI||busy||action==='load'&&dirty)return;
+      const test=action==='test',read=action==='load';
+      const download=read?null:validate();
+      if(!read&&!download)return;
+      busy=true;
+      for(const field of fields)field.disabled=true;
+      results.replaceChildren();
+      status(test?'正在检测…':'');
+      try{
+        const state=await generalAPI('captions',{Action:test?'download-test':'download-settings',...(download?{Download:download}:{})});
+        if(test){showResults(state.Results);return}
+        const d=state.Download;
+        if(!d)throw Error();
+        mode.value=d.Mode;mirror.value=d.Mirror||'';
+        proxyMode.value=d.Proxy&&d.Proxy!=='direct'?'custom':d.Proxy||'';
+        proxy.value=proxyMode.value==='custom'?d.Proxy:'';
+        parallel.value=d.Parallel;limit.value=d.Limit;fallback.checked=d.Fallback;
+        rows();dirty=false;card.hidden=false;
+        if(!read)status('已保存');
+      }catch(error){
+        const key=error.message;
+        const localized=key&&(ccText(key)!==key||document.documentElement.lang==='zh-CN');
+        status(localized?key:'无法处理下载设置，请检查后重试。',true);
+      }finally{
+        busy=false;
+        for(const field of fields)field.disabled=false;
+      }
+    }
+    el('captionTestRoute').onclick=()=>request('test');
+    el('captionSaveRoute').onclick=()=>request('save');
+    el('captionOpenDownloads').onclick=()=>{
+      card.hidden=false;
+      selectGeneralTab(el('generalTabUpdate'));
+      card.scrollIntoView({block:'start'});
+    };
+    el('captionBackToModels').onclick=async()=>{
+      await selectGeneralTab(el('generalTabPlayback'));
+      const trigger=el('captionOpenDownloads');
+      if(!el('generalPlayback').hidden&&el('generalSettingsDialog').open){
+        trigger.scrollIntoView({block:'start'});
+        trigger.focus({preventScroll:true});
+      }
+    };
+    return request;
+  }
+  const captionDownloadSettings=bindCaptionDownloads();
   window.addEventListener('hamster-presentation-change',()=>{
     if(ccAssets&&!el('captionSettings').hidden)ccRender();
     if(typeof Intl.DisplayNames==='function'){
@@ -427,6 +531,7 @@
     }
   });
   const ccSize=bytes=>bytes>=1073741824?(bytes/1073741824).toFixed(2)+' GiB':bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':Math.max(1,Math.round(bytes/1024))+' KiB';
+  const ccAmount=bytes=>bytes<1024?bytes+' B':ccSize(bytes);
   let ccHardware,ccAssets,ccOptions,ccTimer,ccPending={},ccRevision=0;
   const ccField=name=>el('captionSettings').querySelector('[data-cc="'+name+'"]');
   const ccPart=id=>ccAssets?.Components.find(c=>c.ID===id);
@@ -595,7 +700,8 @@
     const owner=managed?el('captionInstalled'):job.Action==='assets-import'?el('captionSources'):null;
     const row=owner&&Array.from(owner.children).find(n=>n.dataset.component===job.Component);
     // A successful import removes the missing component from the manual list.
-    const anchor=job.Action==='assets-import'?(row?.querySelector('.cc-actions')||el('captionManual')):row;
+    const batch=job.Action==='assets-offline-pack'||job.Action==='assets-import'&&ccJobOrigin?.source==='batch';
+    const anchor=batch?el('captionBatch'):job.Action==='assets-import'?(row?.querySelector('.cc-actions')||el('captionManual')):row;
     const box=el('captionJob'),msg=el('captionJobText'),bar=el('captionProgress');
     const target=anchor||(job.Action==='assets-download'&&ccJobOrigin?.source==='packages'?el('captionPackages'):el('captionSetup'));
     if(target.nextElementSibling!==box)target.after(box);
@@ -603,16 +709,39 @@
     box.hidden=!job.Phase;
     msg.toggleAttribute('data-error',!!job.Error);
     const subject=ccLabel(ccPart(job.Component)||{Label:'字幕组件'});
-    const message=job.Error?(job.Code&&document.documentElement.lang!=='zh-CN'?ccIssue(job.Code):ccError(job.Error)):ccText(job.Phase);
+    const message=job.Error?(job.Code&&document.documentElement.lang!=='zh-CN'?ccIssue(job.Code):ccError(job.Error)):ccText(job.Paused?'已暂停':job.Phase);
     const measured=job.Running&&job.Total>0;
     const detail=(job.Running||managed||job.Action==='assets-import')&&!message.includes(subject)?subject:'';
     msg.textContent=[message,detail,measured?Math.min(100,Math.floor(100*job.Done/job.Total))+'%':''].filter(Boolean).join(' · ');
     bar.hidden=!job.Running;
     if(measured){bar.max=job.Total;bar.value=job.Done}
     else bar.removeAttribute('value');
+    const transfer=['assets-download','assets-repair','assets-offline-pack'].includes(job.Action);
+    const stats=[],source=[];
+    if(transfer&&job.Running){
+      if(measured)stats.push(ccAmount(job.Done)+' / '+ccAmount(job.Total));
+      if(!job.Paused&&job.Speed>0){
+        stats.push(ccAmount(job.Speed)+'/s');
+        if(job.Total>job.Done){
+          const seconds=Math.ceil((job.Total-job.Done)/job.Speed);
+          const time=[Math.floor(seconds/3600)||null,Math.floor(seconds/60)%60,seconds%60].filter(x=>x!==null).map(x=>String(x).padStart(2,'0')).join(':');
+          stats.push(ccText('预计剩余 {time}',{time}));
+        }
+      }
+      if(job.Source)source.push(job.Source);
+      if(job.Switches>0)source.push(ccText('已切换 {count} 次',{count:job.Switches}));
+      if(job.Resumed>0)source.push(ccText('已复用 {size}',{size:ccAmount(job.Resumed)}));
+    }
+    el('captionTransfer').textContent=stats.join(' · ');
+    el('captionSource').textContent=source.join(' · ');
     el('captionFile').textContent=[job.Running||job.Error&&!msg.textContent.includes(job.File)?job.File:'',job.Backup?ccText('备份位置')+' · '+job.Backup:''].filter(Boolean).join('\n');
+    el('captionPause').hidden=!job.Running||!(job.CanPause||job.Paused);
+    el('captionPause').textContent=ccText(job.Paused?'继续':'暂停');
+    el('captionPause').onclick=()=>ccAction(job.Paused?'resume':'pause');
+    el('captionSwitch').hidden=!job.Running||!job.CanSwitch||job.Paused;
+    el('captionSwitch').onclick=()=>ccAction('switch');
     el('captionCancel').hidden=!job.Running;
-    el('captionCancel').textContent=ccText(job.Action==='assets-download'?'取消下载':'取消');
+    el('captionCancel').textContent=ccText(transfer?'取消下载':'取消');
     el('captionCancel').onclick=()=>ccAction('cancel');
     if(ccJobOrigin?.reveal&&!box.hidden&&target!==el('captionSetup')){
       ccJobOrigin.reveal=false;
@@ -623,8 +752,16 @@
   }
   async function ccAction(action,params={}){
     clearTimeout(ccTimer);
-    if(action!=='status'&&action!=='cancel'){
-      ccJobOrigin={source:action==='download'&&!params.Component?.startsWith('preset-')?'packages':action,reveal:true};
+    const control=['pause','resume','switch','cancel'].includes(action);
+    const controls=el('captionJob').querySelectorAll('button');
+    if(action!=='status')settingsCopy(el('captionJobError'),'');
+    if(control){
+      for(const button of controls)button.disabled=true;
+    }else if(action!=='status'){
+      let source=action;
+      if(action==='download'&&!params.Component?.startsWith('preset-'))source='packages';
+      if(action==='import'&&!('Component' in params))source='batch';
+      ccJobOrigin={source,reveal:true,applyPending:source==='batch'};
     }
     const revision=++ccRevision;
     try{
@@ -632,18 +769,26 @@
       if(revision!==ccRevision)return;
       const wasRunning=ccAssets.Job.Running;
       ccAssets=data;
+      if(!data.Job.Running)settingsCopy(el('captionJobError'),'');
       if(data.Job.Running&&wasRunning)ccJob(data.Job);
       else ccRender();
-      if(!data.Job.Running&&(wasRunning||['download','import','remove','repair','check'].includes(action))){
+      if(!data.Job.Running&&(wasRunning||['download','offline-pack','import','remove','repair','check'].includes(action))){
         const test=ccVerify&&!data.Job.Error&&!data.Job.Code;
+        const apply=ccJobOrigin?.applyPending&&data.Job.Action==='assets-import'&&!data.Job.Error&&!data.Job.Code&&Object.keys(ccPending).length;
+        if(ccJobOrigin)ccJobOrigin.applyPending=false;
         ccVerify=false;
-        await captionSettings();
+        await captionSettings(apply?'save':'settings');
         if(test&&ccReady)await ccTest();
       }
     }catch(err){
-      ccVerify=false;
-      const source=action==='status'||action==='cancel'?ccAssets.Job:{Action:'assets-'+action,Component:params.Component};
-      ccJob({Phase:ccText('操作失败'),Action:source.Action,Component:source.Component,Error:err.message,File:''});
+      if(control||action==='status'){
+        settingsCopy(el('captionJobError'),'操作失败：{error}',{error:ccError(err.message)});
+      }else{
+        ccVerify=false;
+        ccJob({Phase:ccText('操作失败'),Action:'assets-'+action,Component:params.Component,Error:err.message,File:''});
+      }
+    }finally{
+      if(control)for(const button of controls)button.disabled=false;
     }
     if(revision===ccRevision)ccPoll();
   }
@@ -706,6 +851,38 @@
       return ['small',ccText('当前使用 CPU。安装 NVIDIA 加速组件后可试 Whisper Large V3 Turbo。')];
     return ['small',ccText('使用 CPU 时兼顾速度与准确度，字幕跟不上时可改用 Base。')];
   }
+  function ccBatch(node,btn,model,original,enhanced){
+    const plan=el('captionBatchPlan');
+    plan.replaceChildren();
+    const qwen=model.startsWith('qwen');
+    const ids=['py',...(qwen?['sherpa']:[]),model];
+    const gpu=ccField('Device').value!=='cpu'&&ccHardware.CUDA;
+    if(!qwen&&gpu)ids.push('gpu');
+    // The runtime requires M2M for non-Japanese speech and translation fallback.
+    if(!original)ids.push('m2m');
+    if(enhanced){
+      ids.push(ccField('Translator').value||'mt');
+      if(!gpu||ccField('Engine').value!=='gpu'||ccHardware.VulkanMissing)ids.push('mtcpu');
+    }
+    const parts=ids.map(ccPart);
+    const missing=parts.filter(c=>!c.Installed).map(c=>c.ID);
+    const size=parts.reduce((sum,c)=>sum+c.Size,0);
+    node(plan,'strong',parts.map(ccLabel).join(' · '));
+    if(enhanced){
+      const license=node(plan,'small',ccText('HY-MT 许可不适用于欧盟、英国和韩国，可使用轻量翻译。'));
+      const translator=ccPart(ccField('Translator').value||'mt');
+      btn(license,ccText('模型许可'),()=>ccOpen(translator,'License.txt'),'cc-link');
+    }
+    const actions=node(plan,'div','','cc-actions');
+    const save=btn(actions,ccText('保存离线文件')+' · '+ccSize(size),()=>ccAction('offline-pack',{Components:ids}));
+    const load=btn(actions,ccText('批量导入'),()=>ccAction('import',{Components:missing}));
+    load.disabled=load.disabled||!missing.length;
+    btn(actions,ccText('打开存放目录'),()=>ccOpen({ID:'offline'}));
+    if(ccAssets.FAT32&&ids.includes('mt7')){
+      save.disabled=true;
+      node(plan,'small',ccIssue('fat32')).dataset.error='';
+    }
+  }
   function ccRender(){
     if(!ccAssets)return;
     const root=el('captionAssets'),rows=el('captionPackages'),manual=el('captionManual'),sources=el('captionSources');
@@ -757,6 +934,7 @@
     const activate=id=>id==='mtcpu'?'':id==='gpu'?(ccPending.Device||''):['mt','mt7'].includes(id)?id:selected;
     const extras=missing([...(!ccHardware?.CUDA||ccField('Device').value==='cpu'?[]:['gpu']),...('Translator' in ccPending||!original&&ccField('Engine').value!=='lite'?[ccField('Translator').value||'mt']:[])]);
     const enhanced=!original&&ccField('Engine').value!=='lite';
+    ccBatch(node,btn,selected,original,enhanced);
     const cpuRuntime=missing(['mtcpu']);
     if(enhanced)extras.push(...cpuRuntime);
     const all=basic.concat(extras);
@@ -1042,7 +1220,7 @@
     if(panel.id==='generalNetwork')guestCaptionSettings();
     if(panel.id==='generalStartup')refreshStartup();
     if(panel.id==='generalWindow')refreshDesktop();
-    if(panel.id==='generalUpdate')refreshApplicationUpdate();else stopUpdateStatus();
+    if(panel.id==='generalUpdate'){refreshApplicationUpdate();captionDownloadSettings?.()}else stopUpdateStatus();
     if(panel.id==='generalPlayback'){desktopSubtitles?.load();return captionSettings()}
   }
   function openLinkedSettings(){if(!initialized||location.hash!=='#settings')return;const u=new URL(location.href);u.hash='';history.replaceState(history.state,'',u.href);el('openGeneralSettings').click();selectGeneralTab(el('generalTabStartup'))}
@@ -1073,7 +1251,7 @@
     if(el('generalTabNetwork')?.getAttribute('aria-selected')==='true')guestCaptionSettings();
     if(el('generalTabStartup').getAttribute('aria-selected')==='true')refreshStartup();
     if(el('generalTabWindow').getAttribute('aria-selected')==='true')refreshDesktop();
-    if(el('generalTabUpdate')?.getAttribute('aria-selected')==='true')refreshApplicationUpdate();
+    if(el('generalTabUpdate')?.getAttribute('aria-selected')==='true'){refreshApplicationUpdate();captionDownloadSettings?.()}
   };
   el('closeGeneralSettings').onclick = () => el('generalSettingsDialog').close();
   el('generalSettingsDialog').addEventListener('close', () => {startupRevision++;desktopRevision++;stopUpdateStatus();el('openGeneralSettings').focus()});

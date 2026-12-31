@@ -77,24 +77,29 @@ func (u *applicationUpdate) preferences(p updatePreferences) error {
 	return nil
 }
 
-// A route only handles fixed public release URLs. The installer and the notes
-// must pass the same pinned signature checks even after a successful HTTP 200.
-func (u *applicationUpdate) fetch(ctx context.Context, location string, offset int64) (*http.Response, error) {
-	route := u.snapshot().Route
-	if route != "" {
-		res, e := u.get(ctx, location, offset, route)
-		if e == nil && res.StatusCode >= 200 && res.StatusCode < 300 {
-			return res, nil
-		}
-		if res != nil {
-			res.Body.Close()
-		}
-		u.mu.Lock()
-		u.state.Fallback = true
-		u.mu.Unlock()
+// Check the content, not just the HTTP status. A mirror may serve an HTML
+// page for the release list or an out-of-sync manifest and signature.
+func (u *applicationUpdate) readUpdateMetadata(ctx context.Context, read func(context.Context, string) error) error {
+	attempt := func(route string) error {
+		bounded, cancel := context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+		return read(bounded, route)
 	}
-	return u.get(ctx, location, offset, "")
+	if route := u.snapshot().Route; route != "" {
+		if err := attempt(route); err == nil || ctx.Err() != nil {
+			return err
+		}
+		u.markRouteFallback()
+	}
+	return attempt("")
 }
+
+func (u *applicationUpdate) markRouteFallback() {
+	u.mu.Lock()
+	u.state.Fallback = true
+	u.mu.Unlock()
+}
+
 func updateTransport() *http.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 15 * time.Second
@@ -133,17 +138,30 @@ func (u *applicationUpdate) latest(ctx context.Context, manual bool) (versionUpd
 			return v, e
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
+	var result versionUpdate
+	err := u.readUpdateMetadata(ctx, func(ctx context.Context, route string) error {
+		var err error
+		result, err = u.releaseList(ctx, state.Channel, route)
+		return err
+	})
+	return result, err
+}
+
+func (u *applicationUpdate) releaseList(ctx context.Context, channel, route string) (versionUpdate, error) {
 	var tags []string
-	res, err := u.fetch(ctx, strings.TrimSuffix(latestReleaseAPI, "/latest")+"?per_page=30", 0)
+	res, err := u.get(ctx, strings.TrimSuffix(latestReleaseAPI, "/latest")+"?per_page=30", 0, route)
 	if err != nil {
 		return versionUpdate{}, errors.New("暂时无法检查更新")
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case 403, 429:
-		feed, e := u.fetch(ctx, releasePageURL+".atom", 0)
+		// A proxy rate limit is not necessarily a GitHub rate limit. Prefer
+		// the origin release list with its draft and prerelease flags.
+		if route != "" {
+			return versionUpdate{}, fmt.Errorf("检查更新失败（HTTP %d）", res.StatusCode)
+		}
+		feed, e := u.get(ctx, releasePageURL+".atom", 0, "")
 		if e != nil {
 			return versionUpdate{}, errors.New("暂时无法获取更新订阅")
 		}
@@ -180,7 +198,7 @@ func (u *applicationUpdate) latest(ctx context.Context, manual bool) (versionUpd
 	default:
 		return versionUpdate{}, fmt.Errorf("检查更新失败（HTTP %d）", res.StatusCode)
 	}
-	return chooseRelease(tags, state.Channel, u.current)
+	return chooseRelease(tags, channel, u.current)
 }
 func chooseRelease(tags []string, channel, current string) (versionUpdate, error) {
 	latest, tag := "", ""
@@ -209,24 +227,50 @@ func (u *applicationUpdate) receivePackage(ctx context.Context, location string,
 			}
 		}
 	}
+	// A mirror can return successful headers and then stall, truncate a
+	// download or serve a stale file. Retry the signed asset at its origin
+	// exactly once. Never retry a local write error or a yield to active work.
+	if route := u.snapshot().Route; route != "" {
+		retry, err := u.receivePackageFrom(ctx, location, m, idle, part, route)
+		if !retry {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if idle != nil && !idle() {
+			return errYieldDownload
+		}
+		u.markRouteFallback()
+	}
+	_, err := u.receivePackageFrom(ctx, location, m, idle, part, "")
+	return err
+}
+
+func (u *applicationUpdate) receivePackageFrom(ctx context.Context, location string, m appupdate.Manifest, idle func() bool, part, route string) (retry bool, err error) {
 	n := int64(0)
 	if info, err := os.Lstat(part); err == nil {
 		if !info.Mode().IsRegular() {
-			return errors.New("下载临时文件异常")
+			return false, errors.New("下载临时文件异常")
 		}
 		n = info.Size()
 		if n >= m.Size {
 			if err = os.Remove(part); err != nil {
-				return err
+				return false, err
 			}
 			n = 0
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return false, err
 	}
-	res, err := u.fetch(ctx, location, n)
+	var cancel context.CancelFunc
+	if route != "" {
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+	}
+	res, err := u.get(ctx, location, n, route)
 	if err != nil {
-		return errors.New("连接升级附件服务失败")
+		return true, errors.New("连接升级附件服务失败")
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
@@ -234,49 +278,66 @@ func (u *applicationUpdate) receivePackage(ctx context.Context, location string,
 		n = 0
 	case http.StatusPartialContent:
 		if n == 0 || res.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", n, m.Size-1, m.Size) {
-			os.Remove(part)
-			return errors.New("续传范围不匹配，将重新下载")
+			if route == "" {
+				os.Remove(part)
+			}
+			return true, errors.New("续传范围不匹配，将重新下载")
 		}
 	default:
-		if res.StatusCode == 416 {
+		if res.StatusCode == 416 && route == "" {
 			os.Remove(part)
 		}
-		return fmt.Errorf("下载升级附件失败（HTTP %d）", res.StatusCode)
+		return true, fmt.Errorf("下载升级附件失败（HTTP %d）", res.StatusCode)
+	}
+	if route != "" && ((res.ContentLength > 0 && res.ContentLength != m.Size-n) ||
+		strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html")) {
+		return true, errors.New("镜像返回的安装包与清单不匹配")
 	}
 	if disk := browserDriveUsage(filepath.VolumeName(u.directory) + string(filepath.Separator)); disk != nil && disk.Free < uint64(m.Size-n) {
-		return errors.New("升级缓存所在磁盘的可用空间不足")
+		return false, errors.New("升级缓存所在磁盘的可用空间不足")
 	}
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err = f.Truncate(n); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	h := sha256.New()
 	if _, err = io.CopyN(h, f, n); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	u.mu.Lock()
 	u.state.Received = n
 	u.mu.Unlock()
-	got, err := io.Copy(io.MultiWriter(f, h, &updateProgress{u: u, idle: idle, remaining: m.Size - n}), io.LimitReader(res.Body, m.Size-n+1))
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		return err
+	progress := &updateProgress{u: u, idle: idle, remaining: m.Size - n}
+	if route != "" {
+		progress.stall = time.AfterFunc(updateMirrorStall, cancel)
+	}
+	got, err := io.Copy(io.MultiWriter(f, h, progress), io.LimitReader(res.Body, m.Size-n+1))
+	if progress.stall != nil {
+		progress.stall.Stop()
+	}
+	if localErr := errors.Join(f.Sync(), f.Close()); localErr != nil {
+		return false, errors.Join(err, localErr)
+	}
+	if err != nil {
+		var pathError *os.PathError
+		return !errors.Is(err, errYieldDownload) && !errors.Is(err, io.ErrShortWrite) && !errors.As(err, &pathError), err
 	}
 	if n+got < m.Size {
-		return errors.New("下载中断，下次将继续下载")
+		return true, errors.New("下载中断，下次将继续下载")
 	}
 	if n+got != m.Size || hex.EncodeToString(h.Sum(nil)) != m.SHA256 {
 		os.Remove(part)
-		return errors.New("安装包大小或 SHA-256 校验不匹配")
+		return true, errors.New("安装包大小或 SHA-256 校验不匹配")
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
-	return os.Rename(part, filepath.Join(u.directory, packageFilename(m)))
+	return false, os.Rename(part, filepath.Join(u.directory, packageFilename(m)))
 }
 func packageFilename(m appupdate.Manifest) string {
 	if m.Schema >= 2 {

@@ -239,11 +239,25 @@
             </details>
           </div>
           <section id="captionAssets" aria-label="模型管理" data-ui-copy data-ui-aria-label="模型管理" hidden>
+            <div class="cc-download-bar">
+              <strong data-ui-copy>模型管理</strong>
+              <button type="button" id="captionOpenDownloads" data-action-icon="network" data-ui-copy>下载设置与诊断</button>
+            </div>
             <div id="captionSetup"></div>
             <div id="captionJob" hidden>
-              <div><span role="status" id="captionJobText"></span><button type="button" id="captionCancel" data-ui-copy>取消下载</button></div>
+              <div>
+                <span role="status" id="captionJobText"></span>
+                <div class="cc-job-controls">
+                  <button type="button" id="captionSwitch" hidden data-ui-copy>切换线路</button>
+                  <button type="button" id="captionPause" hidden></button>
+                  <button type="button" id="captionCancel" data-ui-copy>取消下载</button>
+                </div>
+              </div>
               <progress aria-label="字幕组件安装进度" data-ui-copy data-ui-aria-label="字幕组件安装进度" id="captionProgress"></progress>
+              <small id="captionTransfer"></small>
+              <small id="captionSource"></small>
               <small id="captionFile"></small>
+              <small id="captionJobError" role="status" data-error></small>
             </div>
             <label class="settings-row"><span class="settings-copy" data-ui-copy>识别模型<small data-ui-copy>负责听写原文，译文由翻译模型生成。</small></span><select data-cc="Model" aria-describedby="captionRecommendation"><option value="base">Whisper Base</option><option value="small">Whisper Small</option><option value="medium">Whisper Medium</option><option value="turbo">Whisper Large V3 Turbo</option><option value="kotoba">Kotoba Whisper v2.0</option><option value="qwen06">Qwen3-ASR 0.6B</option><option value="qwen17">Qwen3-ASR 1.7B</option></select></label>
             <div id="captionRecommendation"></div>
@@ -257,6 +271,11 @@
               <summary data-ui-copy>组件管理与存放位置</summary>
               <div id="captionLocation"></div>
               <div id="captionInstalled"></div>
+            </details>
+            <details id="captionBatch">
+              <summary data-ui-copy>离线下载与批量导入</summary>
+              <p data-ui-copy>按下方配置保存原文件，不会自动安装。可将整个 offline 文件夹复制到另一台电脑，选相同配置后导入。</p>
+              <div id="captionBatchPlan"></div>
             </details>
             <details id="captionManual" hidden>
               <summary data-ui-copy>下载遇到问题？手动安装</summary>
@@ -325,6 +344,49 @@
         <div class="update-route"><input id="updateRoute" type="text" maxlength="400" spellcheck="false" placeholder="https://mirror.example/ · 127.0.0.1:7890" disabled><button id="updateSaveRoute" type="button" data-ui-copy disabled>保存线路</button></div>
         <p class="settings-card-note" data-ui-copy>留空直连 GitHub。支持 HTTPS 镜像前缀或 HTTP 代理，连接失败时回退直连。</p>
       </div>
+      <section id="captionDownloads" hidden aria-labelledby="captionDownloadTitle">
+        <h3 id="captionDownloadTitle" class="settings-group-heading" data-ui-copy>字幕组件下载</h3>
+        <div class="settings-card">
+          <div class="settings-row">
+            <span class="settings-copy" data-ui-copy>仅用于模型和运行组件，保存后下次下载生效。应用更新使用上方线路。</span>
+            <button type="button" id="captionBackToModels" data-ui-copy>模型管理</button>
+          </div>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>下载线路</span>
+            <select id="captionDownloadMode">
+              <option value="auto" data-ui-copy>自动择优</option>
+              <option value="domestic" data-ui-copy>国内镜像优先</option>
+              <option value="official" data-ui-copy>官方源优先</option>
+              <option value="custom" data-ui-copy>自定义镜像</option>
+            </select>
+          </label>
+          <label class="settings-row cc-route-field" id="captionMirrorRow" hidden>
+            <span class="settings-copy" data-ui-copy>HTTPS 镜像前缀<small data-ui-copy>前缀后会追加完整下载网址。请仅使用可信镜像。</small></span>
+            <input type="url" id="captionMirror" maxlength="400" spellcheck="false" placeholder="https://mirror.example/">
+          </label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>连接方式</span>
+            <select id="captionProxyMode">
+              <option value="" data-ui-copy>使用默认代理设置</option>
+              <option value="direct" data-ui-copy>直连，不使用代理</option>
+              <option value="custom" data-ui-copy>HTTP 代理</option>
+            </select>
+          </label>
+          <label class="settings-row cc-route-field" id="captionProxyRow" hidden>
+            <span class="settings-copy" data-ui-copy>代理地址<small data-ui-copy>填写主机名和端口，不含账号和密码。</small></span>
+            <input id="captionProxy" type="text" spellcheck="false" placeholder="127.0.0.1:7890">
+          </label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>线路故障时自动切换</span><input type="checkbox" id="captionFallback" role="switch"></label>
+          <div class="settings-row cc-throughput">
+            <label><span data-ui-copy>并发下载数</span><select id="captionParallel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <label><span data-ui-copy>限速（MiB/s，0 不限）</span><input id="captionLimit" type="number" min="0" max="1024" step="1" required></label>
+          </div>
+          <div class="settings-row cc-route-actions">
+            <span id="captionDownloadStatus" class="settings-copy" role="status"></span>
+            <button type="button" id="captionTestRoute" data-ui-copy>检测线路</button>
+            <button type="button" id="captionSaveRoute" class="primary" data-ui-copy>保存线路</button>
+          </div>
+          <div id="captionRouteResults"></div>
+        </div>
+      </section>
     </section>
   </div>
 </div>

@@ -89,6 +89,7 @@ type captionEngine struct {
 	root, cache, settings    string
 	mu                       sync.Mutex
 	options                  captionOptions
+	downloads                captionDownloadOptions
 	// Workers are shared by all players. Queue at most one segment per client.
 	slot          chan struct{}
 	worker        *captionWorker
@@ -103,6 +104,7 @@ func newCaptionEngine(data string) *captionEngine {
 	exe, _ := os.Executable()
 	e := &captionEngine{root: filepath.Join(filepath.Dir(exe), "ai-subtitles"), cache: filepath.Join(data, "caption-cache"), settings: filepath.Join(data, "captions.json"), slot: make(chan struct{}, 1)}
 	e.initLocation(data)
+	e.downloads = loadCaptionDownloadOptions(data)
 	p, _ := os.ReadFile(e.settings)
 	err := json.Unmarshal(p, &e.options)
 	e.options.defaults()
@@ -461,6 +463,7 @@ func (b *fileBrowser) captionAPI(w http.ResponseWriter, r *http.Request, local b
 		Components                           []string
 		Index, Count                         int
 		Options                              captionOptions
+		Download                             *captionDownloadOptions
 		View                                 *captionView
 		Guests                               *bool
 		KeepGuests                           bool
@@ -473,6 +476,14 @@ func (b *fileBrowser) captionAPI(w http.ResponseWriter, r *http.Request, local b
 	e := b.nativePlayer().captions
 	o := e.config()
 	w.Header().Set("Cache-Control", "no-store")
+	if q.Action == "download-settings" || q.Action == "download-test" {
+		if !admin {
+			http.NotFound(w, r)
+			return
+		}
+		e.downloadSettingsAPI(w, r, q.Action, q.Download)
+		return
+	}
 	if e.handleBatch(w, r, admin, q.Action, q.Batch) {
 		return
 	}

@@ -328,13 +328,16 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 		return errors.New("没有符合要求的正式升级版本")
 	}
 	base := u.assetBase + "/" + checked.Latest + "/"
-	read := func(asset string) ([]byte, error) {
-		f, err := u.updateResponse(ctx, base+asset)
+	read := func(ctx context.Context, route, asset string) ([]byte, error) {
+		res, err := u.get(ctx, base+asset, 0, route)
 		if err != nil {
-			return nil, err
+			return nil, errors.New("连接升级附件服务失败")
 		}
-		defer f.Close()
-		data, err := io.ReadAll(io.LimitReader(f, appupdate.MaxManifest+1))
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("下载升级附件失败（HTTP %d）", res.StatusCode)
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, appupdate.MaxManifest+1))
 		if len(data) > appupdate.MaxManifest {
 			return nil, errors.New("升级清单超过大小限制")
 		}
@@ -342,18 +345,22 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 	}
 	load := func(name string) (appupdate.Manifest, preparedUpdate, error) {
 		var p preparedUpdate
-		var e error
-		if p.Manifest, e = read(name); e != nil {
-			return appupdate.Manifest{}, p, e
-		}
-		if p.Signature, e = read(name + ".sig"); e != nil {
-			return appupdate.Manifest{}, p, e
-		}
-		m, e := appupdate.Verify(p.Manifest, p.Signature, u.key)
-		if e == nil && m.Version != version {
-			e = errors.New("升级清单与发布版本不匹配")
-		}
-		return m, p, e
+		var m appupdate.Manifest
+		err := u.readUpdateMetadata(ctx, func(ctx context.Context, route string) error {
+			var e error
+			if p.Manifest, e = read(ctx, route, name); e != nil {
+				return e
+			}
+			if p.Signature, e = read(ctx, route, name+".sig"); e != nil {
+				return e
+			}
+			m, e = appupdate.Verify(p.Manifest, p.Signature, u.key)
+			if e == nil && m.Version != version {
+				return errors.New("升级清单与发布版本不匹配")
+			}
+			return e
+		})
+		return m, p, err
 	}
 	name := appupdate.ManifestName(version)
 	if u.portable {
@@ -472,26 +479,20 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 	return nil
 }
 
-func (u *applicationUpdate) updateResponse(ctx context.Context, location string) (io.ReadCloser, error) {
-	res, err := u.fetch(ctx, location, 0)
-	if err != nil {
-		return nil, errors.New("连接升级附件服务失败")
-	}
-	if res.StatusCode != http.StatusOK {
-		res.Body.Close()
-		return nil, fmt.Errorf("下载升级附件失败（HTTP %d）", res.StatusCode)
-	}
-	return res.Body, nil
-}
+const updateMirrorStall = 30 * time.Second
 
 type updateProgress struct {
 	u          *applicationUpdate
 	idle       func() bool
 	sinceCheck int
 	remaining  int64
+	stall      *time.Timer
 }
 
 func (p *updateProgress) Write(data []byte) (int, error) {
+	if p.stall != nil {
+		p.stall.Reset(updateMirrorStall)
+	}
 	p.u.mu.Lock()
 	p.u.state.Received += int64(len(data))
 	p.u.mu.Unlock()

@@ -35,6 +35,8 @@ func TestApplicationUpdateRequiresMatchingSignedInstaller(t *testing.T) {
 		{"verified", signed, payload, ""},
 		{"wrong signer", base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize)), payload, "签名"},
 		{"corrupt installer", signed, payload + "x", "SHA-256"},
+		{"mirror stale signature", signed, payload, ""},
+		{"mirror and origin wrong signer", base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize)), payload, "签名"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			installerCalls := 0
@@ -54,6 +56,20 @@ func TestApplicationUpdateRequiresMatchingSignedInstaller(t *testing.T) {
 			defer srv.Close()
 			u := applicationUpdate{directory: t.TempDir(), current: "0.3.0", client: srv.Client(), assetBase: srv.URL, key: pub}
 			u.state.Supported = true
+			if strings.HasPrefix(test.name, "mirror") {
+				mirror := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch filepath.Base(r.URL.Path) {
+					case appupdate.ManifestName(m.Version):
+						w.Write(raw)
+					case appupdate.ManifestName(m.Version) + ".sig":
+						w.Write([]byte(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))))
+					default:
+						http.NotFound(w, r)
+					}
+				}))
+				defer mirror.Close()
+				u.client, u.state.Route = mirror.Client(), mirror.URL
+			}
 			checked := versionUpdate{Available: true, Latest: "v0.3.1"}
 			if test.want == "" {
 				u.state.Mode = updateNotify
@@ -65,11 +81,14 @@ func TestApplicationUpdateRequiresMatchingSignedInstaller(t *testing.T) {
 			u.state.Mode = updateDownload
 			u.state.AllowMetered = true // Keep test results independent of the host's network cost.
 			err := u.checkRelease(context.Background(), checked, false, true)
+			if u.state.Route != "" && !u.snapshot().Fallback {
+				t.Fatal("invalid mirror signature did not cause a fresh check against the origin")
+			}
 			if test.want != "" {
 				if err == nil || !strings.Contains(err.Error(), test.want) || u.state.Ready {
 					t.Fatal(err, u.state)
 				}
-				if test.name == "wrong signer" && installerCalls != 0 {
+				if test.want == "签名" && installerCalls != 0 {
 					t.Fatal("unsigned installer downloaded")
 				}
 				if _, err := os.Stat(filepath.Join(u.directory, updatePreparedName)); !os.IsNotExist(err) {

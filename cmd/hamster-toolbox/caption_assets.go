@@ -121,11 +121,16 @@ type captionInstallProgress struct {
 	Component, File, Phase, Error string
 	Action, Code, Backup          string
 	Done, Total                   int64
+	Source                        string
+	Speed, Resumed                int64
+	Switches                      int
+	Paused, CanPause, CanSwitch   bool
 }
 type captionInstaller struct {
 	mu       sync.Mutex
 	progress captionInstallProgress
 	cancel   context.CancelFunc
+	transfer *captionTransfer
 }
 
 func (a *captionInstaller) state(root string) any {
@@ -160,6 +165,8 @@ func (b *fileBrowser) captionAssets(e *captionEngine, action, id, file string, i
 	switch action {
 	case "assets-status":
 		return nil
+	case "assets-pause", "assets-resume", "assets-switch":
+		return a.controlDownload(action)
 	case "assets-cancel":
 		a.mu.Lock()
 		if a.cancel != nil {
@@ -169,9 +176,18 @@ func (b *fileBrowser) captionAssets(e *captionEngine, action, id, file string, i
 		return nil
 	case "assets-download", "assets-import":
 		return a.start(e, ids, action == "assets-import", id)
+	case "assets-offline-pack":
+		return a.run(e, action, ids, "")
 	case "assets-check", "assets-repair", "assets-remove":
 		return a.run(e, action, []string{id}, "")
 	case "assets-folder", "assets-link":
+		if action == "assets-folder" && id == "offline" {
+			dir := filepath.Join(e.location(), "offline")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				return err
+			}
+			return b.openDirectory(dir)
+		}
 		c, ok := captionCatalog[id]
 		if !ok {
 			return errors.New("未知字幕组件")
@@ -212,6 +228,10 @@ func (a *captionInstaller) start(e *captionEngine, ids []string, offline bool, a
 
 func (a *captionInstaller) run(e *captionEngine, action string, ids []string, activate string) error {
 	before := e.config()
+	var transfer *captionTransfer
+	if action == "assets-download" || action == "assets-repair" || action == "assets-offline-pack" {
+		transfer = newCaptionTransfer(e.downloadOptions())
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.progress.Running {
@@ -265,7 +285,7 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 			return errors.New("无效的字幕组件")
 		}
 		seen[id] = true
-		if action == "assets-download" && captionInstalled(root, id) {
+		if (action == "assets-download" || action == "assets-import") && captionInstalled(root, id) {
 			continue
 		}
 		// Installed files are measured on disk, since wheels are unpacked
@@ -281,6 +301,7 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
+	a.transfer = transfer
 	p.Component = requested.Model
 	if len(ids) > 0 {
 		p.Component = ids[0]
@@ -296,7 +317,11 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 		phase := "安装完成"
 		if len(queue) > 0 && action != "assets-remove" && action != "assets-check" {
 			free, fat32 := captionDisk(root)
-			err = captionPreflight(root, queue, offline, free, fat32)
+			if action == "assets-offline-pack" {
+				err = captionPackSpace(root, queue, free, fat32)
+			} else {
+				err = captionPreflight(root, queue, offline, free, fat32)
+			}
 		}
 		for _, c := range queue {
 			if err != nil {
@@ -307,6 +332,9 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 			a.progress.File = ""
 			a.mu.Unlock()
 			switch action {
+			case "assets-offline-pack":
+				phase = "离线文件已就绪"
+				err = a.saveOffline(ctx, root, c)
 			case "assets-check":
 				phase, err = a.verify(ctx, root, c)
 			case "assets-remove":
@@ -350,6 +378,9 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.progress.Running = false
+		a.progress.Paused, a.progress.CanSwitch, a.progress.CanPause = false, false, false
+		a.progress.Speed = 0
+		a.transfer = nil
 		a.cancel = nil
 		switch {
 		case err == nil:
@@ -358,7 +389,7 @@ func (a *captionInstaller) run(e *captionEngine, action string, ids []string, ac
 		case ctx.Err() != nil:
 			a.progress.Code = "cancelled"
 			a.progress.Phase = "已取消"
-			if action == "assets-download" || action == "assets-repair" {
+			if transfer != nil {
 				a.progress.Phase = "已取消，可继续下载"
 			}
 		default:
