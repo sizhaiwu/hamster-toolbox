@@ -345,6 +345,8 @@ func (b *fileBrowser) dispatch(w http.ResponseWriter, r *http.Request, local boo
 		send(w, spaces)
 	case "api/media-info":
 		b.mediaInfo(w, r, local)
+	case "api/captions":
+		b.captionAPI(w, r, local)
 	case "api/shortcut":
 		b.directoryShortcut(w, r, local)
 	case "api/attributes":

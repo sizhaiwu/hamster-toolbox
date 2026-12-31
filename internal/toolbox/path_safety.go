@@ -39,14 +39,25 @@ func protectionPath(path string) string {
 	return p
 }
 
-// ProtectDataDirectory registers the running application's private data directory.
+// ProtectDataDirectory adds a private directory without dropping paths that
+// were registered earlier (including components left on another volume).
 func ProtectDataDirectory(path string) {
 	p, e := canonicalPath(path)
 	if e != nil {
-		return
+		// A saved component location can be on a disconnected drive. Keep its
+		// absolute name protected if the drive is mounted later in the session.
+		if !filepath.IsAbs(path) {
+			return
+		}
+		p = filepath.Clean(path)
 	}
 	extraProtectedPaths.Lock()
 	defer extraProtectedPaths.Unlock()
+	for _, existing := range extraProtectedPaths.paths {
+		if sameExtractPath(existing.path, p) {
+			return
+		}
+	}
 	extraProtectedPaths.paths = append(extraProtectedPaths.paths, protectedPath{p, "工具箱数据目录"})
 }
 

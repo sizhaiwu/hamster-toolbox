@@ -1,0 +1,3 @@
+nvidia_cublas_cu12==12.6.4.1 --hash=sha256:9e4fa264f4d8a4eb0cdbd34beadc029f453b3bafae02401e999cf3d5a5af75f8
+nvidia_cuda_runtime_cu12==12.6.77 --hash=sha256:86c58044c824bf3c173c49a2dbc7a6c8b53cb4e4dca50068be0bf64e9dab3f7f
+nvidia_cudnn_cu12==9.5.1.17 --hash=sha256:d7af0f8a4f3b4b9dbb3122f2ef553b45694ed9c384d5a75bab197b8eefb79ab8

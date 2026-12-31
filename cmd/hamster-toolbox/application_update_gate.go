@@ -10,12 +10,50 @@ import (
 // Cover the complete request lifetime, including waits for a file lock, streaming
 // responses, terminals and remote operations on the separate sharing listener.
 type updateActivity struct {
-	leaseMu    sync.Mutex
-	lease      string
-	mu         sync.Mutex
-	active     int
-	held       bool
-	quietUntil time.Time
+	leaseMu         sync.Mutex
+	lease           string
+	mu              sync.Mutex
+	active          int
+	captionRequests int
+	held            bool
+	quietUntil      time.Time
+	playback        map[string]time.Time
+}
+
+// Browser playback can continue from buffered bytes long after the last Range
+// request. Only upgrades consult these leases. A normal manual exit can proceed.
+func (g *updateActivity) playbackIdle(now time.Time) bool {
+	for id, expires := range g.playback {
+		if !expires.After(now) {
+			delete(g.playback, id)
+		}
+	}
+	return len(g.playback) == 0
+}
+
+func (g *updateActivity) trackPlayback(id string, end bool) (string, int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if end {
+		delete(g.playback, id)
+		return "", http.StatusNoContent
+	}
+	if g.held {
+		return "", http.StatusServiceUnavailable
+	}
+	now := time.Now()
+	g.playbackIdle(now)
+	if id == "" {
+		id = randomID()
+		if g.playback == nil {
+			g.playback = make(map[string]time.Time)
+		}
+	} else if _, ok := g.playback[id]; !ok {
+		// A delayed heartbeat cannot revive a closed player.
+		return "", http.StatusNotFound
+	}
+	g.playback[id] = now.Add(2 * time.Minute)
+	return id, http.StatusOK
 }
 
 func (g *updateActivity) track(next http.Handler, remote bool) http.Handler {
@@ -37,10 +75,19 @@ func (g *updateActivity) track(next http.Handler, remote bool) http.Handler {
 			return
 		}
 		g.active++
+		// An HTTP call can hand off to the background installer, an mpv
+		// session or an automatic warm-up before it sends its response.
+		captionRequest := p == "/api/captions" || p == "/files/api/captions" || p == "/files/api/native-player" || p == "/api/desktop-subtitles"
+		if captionRequest {
+			g.captionRequests++
+		}
 		g.mu.Unlock()
 		defer func() {
 			g.mu.Lock()
 			g.active--
+			if captionRequest {
+				g.captionRequests--
+			}
 			// Chunked uploads and range playback are idle between HTTP requests.
 			if strings.Contains(p, "upload") || r.Header.Get("Range") != "" || remote {
 				g.quietUntil = time.Now().Add(time.Minute)
@@ -84,10 +131,12 @@ func (s *server) updateIdle(commit bool) bool {
 	g := &s.updateGate
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.held || g.active != 0 || time.Now().Before(g.quietUntil) || !s.updateSessionsIdle() {
+	now := time.Now()
+	if g.held || g.active != 0 || now.Before(g.quietUntil) || !g.playbackIdle(now) || !s.updateSessionsIdle() {
 		return false
 	}
-	if m := s.scheduler; m != nil {
+	m := s.scheduler
+	if m != nil {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if m.closed || m.updateHold || len(m.active) > 0 || len(m.queue) > 0 {
@@ -98,11 +147,16 @@ func (s *server) updateIdle(commit bool) bool {
 				return false
 			}
 		}
-		if commit {
-			m.updateHold = true
-		}
+	}
+	// Recheck asynchronous work under the same lock as HTTP admission.
+	// A request could have both started and returned since desktopCanExit.
+	if !s.captionsIdle(commit) {
+		return false
 	}
 	if commit {
+		if m != nil {
+			m.updateHold = true
+		}
 		g.held = true
 	}
 	return true
@@ -116,6 +170,9 @@ func (s *server) releaseUpdateHold() {
 		m.mu.Lock()
 		m.updateHold = false
 		m.mu.Unlock()
+	}
+	if e := s.existingCaptionEngine(); e != nil {
+		e.activity.resume()
 	}
 	g.held = false
 }

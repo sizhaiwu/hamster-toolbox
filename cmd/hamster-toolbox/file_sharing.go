@@ -120,6 +120,9 @@ type fileBrowser struct {
 }
 
 func newFileBrowser(dataDir, ownerToken string) (*fileBrowser, error) {
+	// Register component paths before restoring shares, even if nobody has
+	// opened the media settings or lazily initialized the native player.
+	protectCaptionLocations(dataDir)
 	b := &fileBrowser{dataDir: dataDir, ownerToken: ownerToken, localCookie: randomID(), config: sharingConfig{Port: defaultSharingPort, Roots: []sharedFolder{}}, scopes: map[string]*toolbox.BrowserScope{}, sessions: map[string]guestSession{}, logins: map[string]loginWindow{}, thumbSlots: make(chan struct{}, 2), loginSlots: make(chan struct{}, 2)}
 	b.listen = net.Listen
 	b.openDirectory = openNativeDirectory

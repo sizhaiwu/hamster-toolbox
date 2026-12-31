@@ -190,6 +190,11 @@ mpv 原生播放器（本机）|mpv native player (local)
 任务结束后安装并重启|Install and restart after tasks finish
 取消预约|Cancel scheduled restart
 查看更新说明|View release notes
+查看更新内容|What's new
+稍后提醒|Remind me later
+一小时后提醒|Remind me in one hour
+v{version} 已下载，等待安装|v{version} is ready to install
+发现新版本 v{version}|Update available · v{version}
 更新下载|Update downloads
 按流量计费时暂停自动下载|Pause automatic downloads on metered connections
 下载线路|Download route

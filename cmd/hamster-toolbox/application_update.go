@@ -37,6 +37,7 @@ type applicationUpdateState struct {
 	RetryAt, Checked                          int64
 	Supported, Ready, Busy                    bool
 	Mode, State, Message, Version             string
+	PromptID                                  string `json:",omitempty"`
 	Size, Received                            int64
 }
 
@@ -72,7 +73,7 @@ type applicationUpdateResult struct {
 func newApplicationUpdate(data string, checker *releaseChecker) *applicationUpdate {
 	data, _ = filepath.Abs(data)
 	u := &applicationUpdate{data: data, directory: filepath.Join(data, "application-update"), current: appVersion, key: appupdate.PublicKey(applicationUpdateKey), checker: checker, assetBase: releasePageURL + "/download"}
-	u.state.Mode = updateNotify
+	u.state.Mode = updateDownload
 	u.state.Current = u.current
 	u.state.CurrentRevision = buildRevision
 	u.state.Channel = "stable"
@@ -86,6 +87,7 @@ func newApplicationUpdate(data string, checker *releaseChecker) *applicationUpda
 		u.state.Portable = u.portable
 	}
 	if u.installation == "" || appupdate.Channel(u.current) == "" || len(u.key) == 0 {
+		u.state.Mode = updateNotify
 		u.state.State, u.state.Message = "unsupported", "此构建仅支持手动更新。自动升级需要带签名验证的 Windows 安装版或完整便携版。"
 		return u
 	}
@@ -180,7 +182,21 @@ func validUpdateMode(mode string) bool {
 func (u *applicationUpdate) snapshot() applicationUpdateState {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.state
+	state := u.state
+	state.PromptID = state.promptID()
+	return state
+}
+
+func (state applicationUpdateState) promptID() string {
+	if !state.Supported || state.Scheduled || state.Busy || state.Version == "" {
+		return ""
+	}
+	ready := state.Ready && state.State == "ready" && (state.Mode == updateDownload || state.Mode == updateNotify)
+	available := !state.Ready && state.State == "available" && state.Mode == updateNotify
+	if !ready && !available {
+		return ""
+	}
+	return state.Version + "/" + state.Revision + "/" + state.State
 }
 
 func (u *applicationUpdate) setMode(mode string) error {
@@ -447,7 +463,11 @@ func (u *applicationUpdate) checkRelease(ctx context.Context, checked versionUpd
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.prepared = m
-	u.lastFailure = ""
+	// Preparing the full bundle does not rehabilitate a failed small patch.
+	// Otherwise the next check would replace the verified fallback with it.
+	if failed {
+		u.lastFailure = ""
+	}
 	u.state.Ready, u.state.State, u.state.Message = true, "ready", "已验证安装包，等待安装。"
 	return nil
 }
@@ -549,7 +569,7 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Action, Mode string
+		Action, Mode, PromptID, PlaybackID string
 		updatePreferences
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
@@ -568,6 +588,14 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 		ctx = context.Background()
 	}
 	switch input.Action {
+	case "playback", "playback-end":
+		id, status := s.updateGate.trackPlayback(input.PlaybackID, input.Action == "playback-end")
+		if status != http.StatusOK {
+			w.WriteHeader(status)
+		} else {
+			send(w, map[string]string{"PlaybackID": id})
+		}
+		return
 	case "status":
 	case "preferences":
 		if err := u.preferences(input.updatePreferences); err != nil {
@@ -577,7 +605,7 @@ func (s *server) applicationUpdateAPI(w http.ResponseWriter, r *http.Request) {
 		u.check(ctx, true, false)
 	case "schedule", "cancel-schedule":
 		u.mu.Lock()
-		if u.reserved || u.installing {
+		if u.reserved || u.installing || input.PromptID != "" && input.PromptID != u.state.promptID() {
 			u.mu.Unlock()
 			fail(w, errors.New("当前无法修改升级设置"))
 			return

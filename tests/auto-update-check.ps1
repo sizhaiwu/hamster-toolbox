@@ -28,10 +28,13 @@ function Build-TestRelease($version,$source){
     New-Item -ItemType Directory -Path $payload | Out-Null
     $desktop=Build-HamsterDesktopClient $repo $version $payload
     $overlay=@{}
-    foreach ($name in 'version_update.go','application_update_windows.go','desktop_windows.go','main.go'){
+    foreach ($name in 'version_update.go','application_update_windows.go','desktop_windows.go','autostart_windows.go','main.go'){
         $original=Join-Path $source "cmd/hamster-toolbox/$name"
         $text=[IO.File]::ReadAllText($original)
         $text=$text.Replace('HamsterToolbox_is1',($id+'_is1')).Replace('HamsterToolbox.Running',($id+'.Running')).Replace('HamsterToolbox.Updating',($id+'.Updating'))
+        if ($name -eq 'autostart_windows.go'){
+            $text=$text.Replace('Software\Microsoft\Windows\CurrentVersion\Run',("Software\"+$id))
+        }
         $text=$text.Replace('https://github.com/sizhaiwu/hamster-toolbox/releases',"$origin/releases").Replace('https://api.github.com/repos/sizhaiwu/hamster-toolbox/releases/latest',"$origin/api/latest")
         if ($name -eq 'main.go') {
             $line='url := managementURL(listener.Addr().(*net.TCPAddr).Port, s.token)'
@@ -194,6 +197,51 @@ function Test-TaskProtection {
     if($state.Scheduled -or !$state.CanInstall){throw 'Reservation not released'}
     Write-Output "PASS: upgrade blocked while renaming, all $count files verified, cancelled reservation released"
 }
+function Test-CaptionProtection([string]$intent=''){
+    # Between video segments there is no active HTTP request or inference
+    # worker. The batch itself must still veto the installer and tray exit.
+    $batch=(Invoke-TestAPI 'captions' @{Action='batch-start'}).Batch
+    if(!$batch){throw 'Missing caption batch token'}
+    try{
+        $null=Invoke-TestAPI 'captions' @{Action='batch-ping';Batch=$batch}
+        $status=Invoke-TestAPI 'application-update' @{Action='status'}
+        $normal=Invoke-TestAPI 'desktop-client' @{Action='exit-check'}
+        $update=Invoke-TestAPI 'desktop-client' @{Action='exit-check';InstallUpdate=$true}
+        $reservation=Invoke-TestAPI 'desktop-client' @{Action='reserve-update';UpdateIntent=$intent}
+        if($reservation.Lease){
+            $null=Invoke-TestAPI 'desktop-client' @{Action='cancel-update-exit';UpdateLease=$reservation.Lease}
+            throw 'Reserved an upgrade during caption generation'
+        }
+        if(!$status.Ready -or $status.CanInstall -or $normal.CanExit -or $update.CanExit){throw 'Caption batch did not block exit'}
+    }finally{
+        $null=Invoke-TestAPI 'captions' @{Action='batch-end';Batch=$batch}
+    }
+    if(!(Invoke-TestAPI 'application-update' @{Action='status'}).CanInstall){throw 'Caption hold was not released'}
+    Write-Output 'PASS: exit and upgrade blocked between caption requests, then released'
+}
+function Test-CaptionData([switch]$After){
+    $baseDir=Join-Path $profileDir '字幕 models'
+    $models=Join-Path $baseDir 'ai-subtitles'
+    $cache=Join-Path $profileDir 'caption-cache'
+    if(!$After){
+        New-Item -ItemType Directory -Path $baseDir -Force|Out-Null
+        $state=Invoke-TestAPI 'captions' @{Action='location';Path=$baseDir}
+        $state.Options.Language='ja'
+        $state.Options.Target='zh'
+        $state.Options.Device='cpu'
+        $null=Invoke-TestAPI 'captions' @{Action='save';Options=$state.Options}
+        # Only write sentinels in the isolated QA profile.
+        New-Item -ItemType Directory -Path $cache -Force|Out-Null
+        foreach($dir in $models,$cache){Write-TestText (Join-Path $dir 'qa-retain.bin') $id}
+    }
+    $state=Invoke-TestAPI 'captions' @{Action='settings'}
+    if($state.Root -ne $models -or $state.Cache -ne $cache -or $state.Options.Language -ne 'ja' -or
+       $state.Options.Target -ne 'zh' -or $state.Options.Device -ne 'cpu'){throw 'Caption preferences or folder changed'}
+    foreach($dir in $models,$cache){
+        if([IO.File]::ReadAllText((Join-Path $dir 'qa-retain.bin')) -ne $id){throw 'Caption data changed'}
+    }
+    if($After){Write-Output 'PASS: caption preferences, custom model folder and cache retained'}
+}
 function Invoke-TestUpgrade($target,[switch]$Legacy,[switch]$Damaged){
     $body=@{Action='exit';InstallUpdate=$true}
     if(!$Legacy){
@@ -233,9 +281,18 @@ function Test-InstalledUpdates {
         Receive-TestPackage '0.3.6' 1
         Set-TestRelease '0.3.7'
         Invoke-TestUpgrade '0.3.6' -Legacy
+        $downloaded=Wait-TestUpdate
+        $native=Invoke-TestAPI 'state' @{Summary=$true;NativeLanguage=$true}
+        if($downloaded.Mode -ne 'download' -or !$downloaded.Ready -or !$downloaded.PromptID -or $native.UpdatePrompt -ne $downloaded.PromptID -or $native.UpdateIntent){
+            throw "Expected a verified update awaiting confirmation: $($downloaded.Message)"
+        }
+        Write-Output 'PASS: default download prompts without requesting an automatic exit'
         Receive-TestPackage '0.3.7' 1
         Test-TaskProtection
+        Test-CaptionProtection
+        Test-CaptionData
         Invoke-TestUpgrade '0.3.7'
+        Test-CaptionData -After
         $unlocked=Invoke-TestAPI 'notes/unlock' @{Password=$password}
         if($unlocked.Notes[0].Markdown -ne 'sample' -or (Invoke-TestAPI 'settings').FontScale -ne 110){throw 'Data lost'}
         $content=Invoke-TestAPI 'notes/attachment-read' @{Note=$unlocked.Notes[0];AttachmentID=$unlocked.Notes[0].Attachments[0].ID} $unlocked.Session
@@ -259,11 +316,14 @@ function Test-PortableUpdates {
     try{
         Start-TestBackend '0.3.6'
         Receive-TestPackage '0.3.7' 3
+        Test-CaptionData
         $zip=[IO.File]::OpenWrite("$profileDir/application-update/components.zip")
         try{$zip.WriteByte(0)}finally{$zip.Dispose()}
         Invoke-TestUpgrade '0.3.6' -Damaged
+        Test-CaptionData -After
         Receive-TestPackage '0.3.7' 2
         Invoke-TestUpgrade '0.3.7'
+        Test-CaptionData -After
         Stop-TestBackend
         $app="$qa/portable small"
         $profileDir="$qa/portable small profile"
@@ -290,9 +350,10 @@ function Test-AutomaticMode($mode) {
         $state=Wait-TestUpdate
         if(!$state.Ready -or $state.Mode -ne $mode -or $state.Version -ne '0.3.7'){throw "Automatic download failed: $($state.Message)"}
         $idle=$mode -eq 'idle'
+        $intent=if($idle){'idle'}else{''}
+        Test-CaptionProtection $intent
         $check=Invoke-TestAPI 'desktop-client' @{Action='exit-check';InstallUpdate=$idle}
         if(!$check.CanExit -or !$check.Updating){throw 'Update not detected on exit'}
-        $intent=if($idle){'idle'}else{''}
         $lease=(Invoke-TestAPI 'desktop-client' @{Action='reserve-update';UpdateIntent=$intent}).Lease
         if(!$lease){throw 'No lease for automatic mode'}
         $null=Invoke-TestAPI 'desktop-client' @{Action='exit';UpdateLease=$lease;InstallUpdate=$idle;BackgroundUpdate=$idle}

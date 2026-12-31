@@ -92,6 +92,45 @@ func TestApplicationUpdateRequiresMatchingSignedInstaller(t *testing.T) {
 	}
 }
 
+func TestUpdateReminder(t *testing.T) {
+	ready := applicationUpdateState{Supported: true, Version: "0.4.0", Revision: "20261230-123000", Ready: true, Mode: updateDownload, State: "ready"}
+	if ready.promptID() != "0.4.0/20261230-123000/ready" {
+		t.Fatal("missing verified reminder")
+	}
+	for _, change := range []func(*applicationUpdateState){
+		func(s *applicationUpdateState) { s.Ready = false },
+		func(s *applicationUpdateState) { s.Busy = true },
+		func(s *applicationUpdateState) { s.State = "error" },
+		func(s *applicationUpdateState) { s.Mode = updateOnExit },
+		func(s *applicationUpdateState) { s.Mode = updateIdleMode },
+		func(s *applicationUpdateState) { s.Scheduled = true },
+		func(s *applicationUpdateState) { s.Supported = false },
+	} {
+		state := ready
+		change(&state)
+		if state.promptID() != "" {
+			t.Fatal("unexpected prompt", state)
+		}
+	}
+	manual := ready
+	manual.Ready, manual.State, manual.Mode = false, "available", updateNotify
+	if manual.promptID() == "" || manual.promptID() == ready.promptID() {
+		t.Fatal("download and install prompts must be distinct")
+	}
+	u := &applicationUpdate{state: ready}
+	s := &server{applicationUpdates: u}
+	for _, id := range []string{"stale", ready.promptID()} {
+		body, _ := json.Marshal(map[string]string{"Action": "schedule", "PromptID": id})
+		req := httptest.NewRequest("POST", "/api/application-update", strings.NewReader(string(body)))
+		req.RemoteAddr = "127.0.0.1:12345"
+		rec := httptest.NewRecorder()
+		s.applicationUpdateAPI(rec, req)
+		if (rec.Code == 200) != (id == ready.promptID()) || u.snapshot().Scheduled != (id == ready.promptID()) {
+			t.Fatal(id, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestApplicationUpdateDoesNotAcceptGuestOrRemoteRequests(t *testing.T) {
 	s := &server{token: "owner"}
 	r := httptest.NewRequest("POST", "/api/application-update", strings.NewReader(`{"Action":"mode","Mode":"on-exit"}`))

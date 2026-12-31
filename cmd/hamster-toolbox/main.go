@@ -28,6 +28,7 @@ var assets = bundled.Web
 
 type state struct {
 	UpdateIntent          string         `json:",omitempty"`
+	UpdatePrompt          string         `json:",omitempty"`
 	UILanguage            nativeLanguage `json:",omitempty"`
 	Status                string
 	TaskID                string
@@ -175,6 +176,8 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		s.workspaceSecurityAPI(w, r)
 	case "/api/desktop-client":
 		s.desktopClientAPI(w, r)
+	case "/api/desktop-subtitles":
+		s.desktopSubtitlesAPI(w, r)
 	case "/api/autostart":
 		s.autostartAPI(w, r)
 	case "/api/task-history", "/api/task-history-detail", "/api/task-history-clear":
@@ -215,6 +218,13 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		send(w, info)
+	case "/api/captions":
+		if s.browser == nil || !explorerLocationsAllowed(r, true) {
+			http.NotFound(w, r)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		s.browser.captionAPI(w, r, true)
 	case "/api/cache-clear", "/api/cache-info", "/api/cache-location", "/api/cache-open", "/api/cache-prune":
 		if s.browser == nil {
 			fail(w, fmt.Errorf("资源管理器尚未就绪"))
@@ -527,6 +537,7 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		snapshot.Completed = s.taskCompletions()
 		if req.NativeLanguage && s.applicationUpdates != nil && desktopLoopback(r) {
 			u := s.applicationUpdates.snapshot()
+			snapshot.UpdatePrompt = u.PromptID
 			if u.Ready && !u.Busy && u.State == "ready" {
 				if u.Scheduled {
 					snapshot.UpdateIntent = "scheduled"

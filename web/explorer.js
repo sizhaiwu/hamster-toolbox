@@ -2823,7 +2823,8 @@ async function navigate(next,{remember=true,searchOverride,page=0,targetRoot=roo
   const tabID=activeFileTab,id=++requestID,previousLocation={root,path,offset,scroll:scrollRestorePending?.value??Math.max(0,window.scrollY||0),search:$('search').value,recursive:$('searchRecursive').checked,sort:sortKey,order:sortOrder,view};
   captureDirectorySelection(previousLocation);
   previousLocation[directoryIdentity]=activeTab()?.[directoryIdentity];
-  const destination=mode==='back'?history.at(-1):mode==='forward'?future.at(-1):remember&&next===parent?history.findLast(item=>item.root===targetRoot&&sameBrowserPath(item.path,next)):null;
+  const ascending=remember&&!mode&&targetRoot===root&&next===parent&&path!==next;
+  const destination=mode==='back'?history.at(-1):mode==='forward'?future.at(-1):ascending?history.findLast(item=>item.root===targetRoot&&sameBrowserPath(item.path,next)):null;
   if(destination){page=destination.offset||0;scroll=destination.scroll||0}
   scroll??=next===path&&targetRoot===root&&page===offset&&!remember?previousLocation.scroll:0;
   scrollRestorePending=null;
@@ -2833,6 +2834,10 @@ async function navigate(next,{remember=true,searchOverride,page=0,targetRoot=roo
   // history restores it, while a new path starts with an unfiltered listing.
   const travel=mode==='back'||mode==='forward';
   const search=searchOverride??(travel?destination?.search||'':changesFolder?'':$('search').value);
+  // Up returns to the full parent listing. A search page has unrelated offsets,
+  // and a recursive result's actual parent may never have been visited.
+  const upPath=ascending&&(!local||parent)&&!search&&!selectionSnapshot&&!revealName?path:'';
+  if(upPath)selectionSnapshot={[directorySelectionMemory]:{paths:[upPath],anchor:upPath,focused:upPath}};
   // Clearing a filter, like sorting, can move the selection to another page.
   // The filtered total tells us nothing about the size of the full directory.
   const relaxingSearch=displayedSearch.length>search.length&&displayedSearch.includes(search)&&!changesFolder&&!destination&&!selectionSnapshot&&!revealName;
@@ -2874,7 +2879,8 @@ async function navigate(next,{remember=true,searchOverride,page=0,targetRoot=roo
     if(useLayout)query.FolderOrder=layout?.sortFolders||inherited?.sortFolders||explorerOptions.folders;
     if(!followed&&query.Live&&(travel||!changesFolder))Object.assign(query,folderTracking(travel?destination:activeTab()));
     if(revealName)query.RevealName=revealName;
-    if(followSelection&&saved.focused&&!showAll&&(clearingSearch||total>pageSize))query.RevealPath=saved.focused;
+    if(upPath)query.RevealPath=upPath;
+    else if(followSelection&&saved.focused&&!showAll&&(clearingSearch||total>pageSize))query.RevealPath=saved.focused;
     const moved=revealName||query.RevealPath?null:movedSelectionFor(targetRoot,next);
     if(moved){query.RevealName=moved.names[0];query.Force=true;if(!force)query.ReuseFolderSizes=true}
     let data=await api('list',query,targetRoot,controller.signal);
@@ -2919,7 +2925,9 @@ async function navigate(next,{remember=true,searchOverride,page=0,targetRoot=roo
     if(local&&!path&&!search)setExplorerDrives(rows);
     window.explorerSearch?.complete(data.SearchInfo);
     const movedFocus=restoreMovedSelection(moved);
-    const restoredFocus=movedFocus||restoreDirectorySelection(followed?selectionSnapshot:destination||selectionSnapshot||(!changed&&offset===previousLocation.offset?previousLocation:null));
+    const restoreFrom=followed||upPath?selectionSnapshot:
+      destination||selectionSnapshot||(!changed&&offset===previousLocation.offset?previousLocation:null);
+    const restoredFocus=movedFocus||restoreDirectorySelection(restoreFrom);
     if(searchTab&&relaxingSearch&&search&&!restoredFocus&&saved.paths.includes(saved.focused))
       pendingSearchFocus.set(searchTab,saved.focused);
     else pendingSearchFocus.delete(searchTab);
@@ -2940,7 +2948,7 @@ async function navigate(next,{remember=true,searchOverride,page=0,targetRoot=roo
       if(!restoredFocus)return;
       const open=ensureListingCard(rows.findIndex(item=>item.Path===restoredFocus))?.open;
       if(!document.activeElement.matches('input,textarea,select,[contenteditable]'))open?.focus({preventScroll:true});
-      if(movedFocus||revealName||followSelection)open?.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
+      if(movedFocus||upPath||revealName||followSelection)open?.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
     });
     return true;
   }catch(e){

@@ -29,6 +29,7 @@ const toolIconPaths={
   pdf:['M5 3h10l4 4v14H5Z','M15 3v5h4'],
   image:['M3 3h18v18H3Z','m3 17 6-6 4 4 3-3 5 5M7 7h.01M15 4v4h4m-4 0 5-5'],
   video:['M3 5h18v14H3Z','m10 9 5 3-5 3ZM7 5v14M17 5v14M3 9h4m-4 6h4m10-6h4m-4 6h4'],
+  subtitles:['M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Z','M6.5 12H9m3 0h5.5m-11 4H12m3 0h2.5'],
   thumbnail:['M3 4h18v16H3Z','M3 9h18M3 15h18M9 4v16M15 4v16'],
   archive:['M3 8h18v13H3ZM3 8l3-5h12l3 5','M12 10v7m-3-3 3 3 3-3'],
   extract:['M3 11v10h18V11M3 11h5m8 0h5','M12 16V3m-4 4 4-4 4 4'],
@@ -690,6 +691,15 @@ for(const group of toolGroups){
  summary.addEventListener('click',event=>{event.preventDefault();section.open=!section.open;persistGroup()});section.addEventListener('toggle',persistGroup);$('nav').append(section);
 }
 toolGroups[0].body.append($('openFiles'),$('openNotes'),$('openSchedules'),$('openServers'),$('openDocker'));
+if(typeof window.hamsterDesktop?.openDesktopSubtitles==='function'){
+  const button=document.createElement('button'),icon=document.createElement('span'),name=document.createElement('span');
+  button.id='openDesktopSubtitles';button.type='button';button.setAttribute('aria-haspopup','dialog');
+  icon.className='tool-nav-icon';icon.append(toolNavIcon('subtitles'));
+  name.className='tool-nav-label';toolboxCopy(name,'桌面实时字幕');
+  button.append(icon,name);
+  button.onclick=()=>window.toolboxFeedback.openDesktopSubtitleSettings();
+  toolGroups[0].body.append(button);
+}
 for (const t of tools) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.tool = t[0];
   toolboxAttribute(b,'title',t[2]);

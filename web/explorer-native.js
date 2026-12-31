@@ -30,6 +30,10 @@ function renderNativePlayer(state){
     const actions=document.createElement('div');actions.className='native-player-actions';
     const controls=[...(image?[['放大','zoom-in'],['缩小','zoom-out'],['适应窗口','zoom-reset'],['左转','rotate-left'],['右转','rotate-right']]:[['暂停','pause'],['静音','mute'],['仅此发声','solo-audio']]),['置顶','pin'],['关闭','close']];
     for(const [label,action] of controls){const b=nativeButton(label,async()=>{b.disabled=true;await nativePlayerAction(b.dataset.action,{ID:session.ID});if(b.isConnected)b.disabled=!row._session?.Connected&&action!=='close'});b.dataset.action=action;actions.append(b)}
+    if(!image){
+      const cc=nativeButton('AI 字幕',()=>nativePlayerAction('captions',{ID:session.ID}));
+      cc.dataset.action='captions';actions.append(cc);
+    }
     row.append(name,info,position,actions);
     if(!image){const sliders=document.createElement('div');sliders.className='native-player-sliders';
       for(const [key,label,max] of [['seek','进度',session.Duration||0],['volume','音量',100]]){const field=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');setExplorerCopy(field,label);field.append(input,value);input.type='range';input.min=0;input.max=max;input.step=key==='seek'?0.1:1;input.dataset.control=key;explorerCopyAttribute(input,'aria-label','{name} · {label}',{name:session.Name,label:()=>nativeText(label)});input.oninput=()=>{input.dataset.editing='true';value.textContent=key==='seek'?mediaTime(input.value):input.value+'%'};input.onchange=async()=>{const selected=Number(input.value);input.disabled=true;await nativePlayerAction(key,{ID:session.ID,Value:selected});delete input.dataset.editing;input.disabled=!row._session?.Connected};sliders.append(field)}row.append(sliders)}
@@ -47,6 +51,10 @@ function updateNativePlayerRow(row,session){
     session.Width&&session.Height&&nativeText('窗口 {width}×{height}',{width:session.Width,height:session.Height})
   ].filter(Boolean).join(' · ')});
   for(const control of row.querySelectorAll('button')){const action=control.dataset.action;
+    if(action==='captions'){
+      control.setAttribute('aria-pressed',String(!!session.Captions));
+      nativeButtonCopy(control,session.Captions?'关闭 AI 字幕':'开启 AI 字幕');
+    }
     if(['pause','resume'].includes(action)){control.dataset.action=session.Paused?'resume':'pause';nativeButtonCopy(control,session.Paused?'继续':'暂停')}
     if(['mute','unmute'].includes(action)){control.dataset.action=session.Muted?'unmute':'mute';nativeButtonCopy(control,session.Muted?'开启声音':'静音')}
     if(['pin','unpin'].includes(action)){control.dataset.action=session.OnTop?'unpin':'pin';nativeButtonCopy(control,session.OnTop?'取消置顶':'置顶')}

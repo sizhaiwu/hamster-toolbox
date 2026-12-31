@@ -173,7 +173,9 @@ func (s *BrowserScope) Resolve(relative string, write bool) (string, error) {
 		p, e = safePath(p)
 	} else {
 		p, e = resolveOrdinaryPath(p, true)
-		if e == nil && !sameExtractPath(p, s.Root) && protectedPathReasonOptions(p, false, filepath.Dir(s.Root) != s.Root) != "" {
+		// A share may predate a newly protected component directory. Recheck
+		// the root itself too, except for an explicitly shared drive root.
+		if e == nil && filepath.Dir(p) != p && protectedPathReasonOptions(p, false, filepath.Dir(s.Root) != s.Root) != "" {
 			return "", errors.New("共享范围内的系统、配置或凭据目录不可访问")
 		}
 	}

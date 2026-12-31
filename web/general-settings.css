@@ -1,6 +1,26 @@
+#updateReminder{
+  position:fixed;inset:auto 16px 16px auto;z-index:2500;box-sizing:border-box;
+  width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;
+  padding:16px;border:1px solid var(--ui-line);border-radius:14px;
+  background:var(--ui-surface);color:var(--ui-text);box-shadow:0 6px 28px rgb(0 0 0 / 16%);
+  font:calc(14px * var(--user-font-scale,1))/1.5 var(--ui-font,system-ui);
+  overflow-wrap:anywhere;user-select:none;-webkit-app-region:no-drag;
+}
+#updateReminder[hidden],body:has(dialog:modal,:fullscreen) #updateReminder{display:none}
+#updateReminder .reminder-heading,#updateReminder .reminder-actions{display:flex;align-items:center;gap:10px}
+#updateReminder .reminder-heading svg{color:var(--ui-accent);flex:none}
+#updateReminder .reminder-actions{justify-content:flex-end;flex-wrap:wrap;margin-top:12px;gap:6px}
+#updateReminder button{
+  border:0;min-height:32px;max-width:100%;padding:5px 10px;border-radius:7px;
+  background:transparent;color:var(--ui-muted);font:inherit;white-space:normal;cursor:pointer;
+}
+#updateReminder button:hover{background:var(--ui-accent-soft);color:var(--ui-accent)}
+#updateReminderNotes{margin:1px 0 0 21px;color:var(--ui-accent)!important;font-size:.92em!important}
+#updateReminder #updateReminderAction{background:var(--ui-accent);color:var(--ui-on-accent,#fff);font-weight:600}
+#updateReminder #updateReminderAction:hover{background:var(--ui-accent-hover)}
 #generalSettingsDialog{
-  box-sizing:border-box;width:900px;max-width:calc(100vw - 24px);
-  height:min(720px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);
+  box-sizing:border-box;width:clamp(1080px,82vw,1280px);max-width:calc(100vw - 24px);
+  height:clamp(800px,90dvh,1080px);max-height:calc(100dvh - 24px);
   padding:0;overflow:hidden;margin:auto;border:1px solid var(--ui-line);
   border-radius:12px;background:var(--ui-surface);color:var(--ui-text);
   box-shadow:var(--ui-dialog-shadow);font:calc(14px * var(--user-font-scale,1))/1.6 var(--ui-font,system-ui);
@@ -12,7 +32,7 @@
   font-size:calc(20px * var(--user-font-scale,1));
 }
 #generalSettingsDialog>.section-title button{flex:none;min-height:36px;padding:6px 12px}
-#generalSettingsTitle{flex:none}
+#generalSettingsTitle{min-width:0;overflow-wrap:anywhere}
 #generalSettingsStatus{
   flex:1;min-width:0;margin:0;max-height:min(5em,20dvh);overflow:auto;overflow-wrap:anywhere;
   font-size:calc(13px * var(--user-font-scale,1));font-weight:500;line-height:1.5;
@@ -70,6 +90,76 @@
 .settings-copy small{display:block;margin-top:2px;font-weight:400}
 .settings-card-note{margin:0;padding:5px 14px 9px}
 .settings-card-note:empty{display:none}
+#captionStorage,#captionNotice{overflow-wrap:anywhere;white-space:pre-line}
+#captionNotice[data-error],#guestCaptionStatus[data-error]{color:var(--danger,#c43636)}
+#guestCaptionCard{margin-top:12px}
+#guestCaptionStatus{overflow-wrap:anywhere;color:var(--ui-muted)}
+#desktopSubtitleSettings{scroll-margin-block:8px}
+#generalSettingsDialog #desktopSubtitleSettings .settings-row{flex-wrap:wrap;gap:8px 12px}
+#generalSettingsDialog #desktopSubtitleSettings label{font:inherit;margin:0}
+#generalSettingsDialog #desktopSubtitleDevice{flex:1 1 200px;min-width:0;max-width:100%;width:auto;margin:0;min-height:34px;padding:5px 8px;text-overflow:ellipsis}
+#desktopSubtitleSettings button{font-size:inherit;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+#generalSettingsDialog #desktopSubtitleOpen{background:var(--ui-accent);color:var(--ui-on-accent,#fff);border-color:transparent}
+#generalSettingsDialog #desktopSubtitleOpen:hover:not(:disabled){background:var(--ui-accent-hover)}
+#desktopSubtitleStatus[data-error]{color:var(--ui-danger)}
+#captionMachine:not([hidden]){display:grid;gap:3px;padding:10px 14px;border-top:1px solid var(--ui-line);font-size:.93em;overflow-wrap:anywhere}
+#captionMachine strong{font-weight:600}
+#captionMachine #captionRoute,#captionMachine summary{color:var(--ui-accent)}
+#captionMachine small,#captionMachine p{color:var(--ui-muted);font-size:.96em;line-height:1.55}
+#captionMachine small:empty{display:none}
+#captionMachine summary{cursor:pointer}
+#captionMachine p{margin:5px 0}
+#captionAssets>.settings-row{font-size:1.08em;padding-inline:0}
+#captionAssets .cc-folders{max-height:150px;overflow:auto;border-radius:6px;background:var(--ui-sidebar)}
+#captionAssets .cc-folders button{display:block;width:100%;text-align:start;border:0;background:transparent;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#captionAssets .cc-folders button:hover{background:var(--ui-accent-soft)}
+#captionSetup,#captionManage{margin:5px 0 10px}
+#captionSetup{background:var(--ui-accent-soft);border-radius:9px;padding:9px 11px;display:grid;gap:6px}
+#captionAssets #captionSetup .cc-actions{padding:0}
+#captionSetup select,#captionLocation input{flex:1 1 148px;min-width:0;max-width:100%;font:inherit;border:1px solid var(--ui-line);border-radius:6px;padding:5px 7px;color:inherit;background:var(--ui-surface,#fff)}
+#captionSetup strong,#captionManage summary{color:var(--ui-accent)}
+#captionManage summary{cursor:pointer;font-weight:500}
+#captionLocation,#captionInstalled{padding:6px 0;overflow-wrap:anywhere}
+#captionInstalled .cc-actions{justify-content:flex-start;padding:0}
+#captionInstalled .cc-package>span{flex-basis:148px}
+#captionSetup small,#captionLocation small,#captionManual small{white-space:pre-line}
+#captionAssets{padding:0 14px 10px;font-size:.92em}
+#captionAssets [hidden]{display:none!important}
+#captionRecommendation{display:flex;gap:3px 9px;align-items:baseline;flex-wrap:wrap}
+#captionRecommendation strong,#captionChoices .cc-choice>strong{color:var(--ui-accent);font-weight:600}
+#captionRecommendation span{flex:1 1 220px}
+#captionCompare{margin:4px 0 9px}
+#captionCompare summary{color:var(--ui-accent);cursor:pointer;font-weight:500}
+#captionChoices{border:1px solid var(--ui-line);border-radius:8px;margin:6px 0}
+#captionChoices .cc-choice,#captionSources .cc-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:4px 0}
+#captionChoices .cc-choice{padding:8px 10px}
+#captionChoices .cc-choice+.cc-choice,#captionSources .cc-source+.cc-source{border-top:1px solid var(--ui-line)}
+#captionChoices .cc-choice div strong{font-weight:600;margin-right:10px}
+#captionChoices .cc-choice div span{display:inline-block;color:var(--ui-muted);font-size:.94em}
+#captionSources .cc-source input{width:100%;min-width:0;grid-column:1/-1}
+#captionSources .cc-copy{min-width:6em;color:var(--ui-accent)}
+#captionPackages{border-radius:8px;background:var(--ui-accent-soft);padding:4px 10px}
+#captionAssets :is(.cc-package,#captionJob>div,.cc-actions){display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;justify-content:space-between;padding:6px 0}
+#captionAssets .cc-package+.cc-package{border-top:1px solid var(--ui-line)}
+#captionAssets .cc-package>span{flex:1 1 215px}
+#captionAssets small{display:block;color:var(--ui-muted);overflow-wrap:anywhere;font-size:.94em}
+#captionAssets button{padding:4px 9px;min-height:29px;max-width:100%;font-size:inherit;white-space:normal;overflow-wrap:anywhere}
+#captionAssets button.cc-install{background:var(--ui-accent);color:var(--ui-on-accent,#fff);border-color:transparent}
+#captionJob.cc-inline{padding:2px 10px 7px;margin:0 0 5px;border-radius:7px;background:var(--ui-accent-soft);color:var(--ui-accent);scroll-margin-block:8px}
+#captionJob.cc-inline>div{padding-block:4px}
+#captionJob.cc-inline #captionFile{white-space:pre-line}
+#captionAssets #captionJobText{overflow-wrap:anywhere;flex:1 1 200px}
+#captionAssets [data-error]{color:var(--danger,#bd3c30)}
+#captionProgress{display:block;width:100%;height:5px;border:0;accent-color:var(--ui-accent);margin:3px 0}
+#captionManual{margin-top:7px;overflow-wrap:anywhere}
+#captionManual summary{cursor:pointer;color:var(--ui-accent);font-weight:500}
+#captionManual p{margin:5px 0;color:var(--ui-muted)}
+#captionManual .cc-actions{justify-content:flex-start}
+#captionSources>details{padding:8px 0;border-top:1px solid var(--ui-line)}
+#captionAssets .cc-package .cc-link{min-height:0;border:0;padding:0 3px;font-size:inherit;background:transparent;line-height:inherit;color:var(--ui-accent);text-decoration:underline}
+#captionSources .cc-link{display:block;border:0;background:transparent;color:var(--ui-accent);text-align:left;padding:3px 0;line-height:1.4}
+#captionSources .cc-link:hover{text-decoration:underline}
+#captionSettings [data-cc-action]{min-height:32px}
 #generalPerformance .cache-actions:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 #generalPerformance [hidden]{display:none!important}
 #generalPerformance .cache-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;padding:12px 14px}
@@ -150,10 +240,11 @@
     padding:6px 8px;border-inline-end:0;border-bottom:1px solid var(--ui-line);
   }
   #generalSettingsDialog .general-settings-tabs button{justify-content:center;gap:5px;padding:5px 8px;white-space:nowrap}
-  .general-settings-content{padding:14px}
   #generalSettingsDialog .settings-row{padding:8px 10px}
 }
 @media(max-width:640px){
+  #generalSettingsDialog:not([data-layout-only]){max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px)}
+  .general-settings-content{padding:12px}
   #generalSettingsDialog .settings-row:has(>select,.desktop-client-actions){flex-wrap:wrap}
   #generalSettingsDialog .settings-row>select{flex:1 1 100%;width:100%}
   #generalSettingsDialog .settings-row :is(.desktop-client-actions,button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}

@@ -19,6 +19,7 @@ type nativeMediaTrack struct {
 	Lang     string `json:"lang"`
 	Codec    string `json:"codec"`
 	Selected bool   `json:"selected"`
+	External bool   `json:"external"`
 }
 type nativeMediaPreferences struct {
 	Remember, FocusAudio bool
@@ -132,6 +133,12 @@ func (m *nativePlayerManager) applyControls(s *nativePlayback) error {
 	}
 	s.mu.Lock()
 	s.controlsOptions = options
+	if s.captionWake != nil {
+		select {
+		case s.captionWake <- struct{}{}:
+		default:
+		}
+	}
 	s.mu.Unlock()
 	return nil
 }

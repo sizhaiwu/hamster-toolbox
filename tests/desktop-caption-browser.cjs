@@ -2,9 +2,11 @@
 // A DOM click bypasses the Windows caption. Check the whole button against
 // the overlay bounds before sending pointer input to its center.
 const assert=require('node:assert/strict');
-const {runPaneTest}=require('./explorer-panes-browser.cjs');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {runPaneTest,navigate}=require('./explorer-panes-browser.cjs');
 
-async function check(page){
+async function check(page,root){
   const url=new URL(page.url());
   const explorerURL=url.href;
   url.pathname='/';
@@ -60,11 +62,57 @@ async function check(page){
   console.log('PASS toolbox preview and log controls, caption bounds, resize, F11 and Escape');
   await page.goto(explorerURL);
   await page.waitForSelector('#entries .entry');
+  const nativeDrag=await page.evaluate(()=>CSS.supports('app-region','drag'));
+  const region=selector=>page.locator(selector).evaluate(el=>getComputedStyle(el).getPropertyValue('app-region'));
+  if(nativeDrag){
+    const checkStrip=async()=>{
+      assert.equal(await region('.desktop-caption'),'drag');
+      const strip=await page.locator('.desktop-caption').boundingBox();
+      assert.equal(strip.y,0);
+      assert.equal(strip.height,34);
+      assert(strip.width>=page.viewportSize().width-138);
+    };
+    for(const kind of ['video','image','text']){
+      await page.mouse.move(500,400);
+      await page.evaluate(kind=>{
+        const viewer=document.getElementById('viewer');
+        viewer.dataset.kind=kind;
+        viewer.showModal();
+      },kind);
+      await checkStrip();
+      await page.mouse.move(54,55);
+      assert.equal(await region('#viewer .viewer-header'),'drag');
+      assert.equal(await region('#viewerClose'),'no-drag');
+      await page.click('#viewerClose');
+      await page.waitForSelector('#viewer',{state:'hidden'});
+    }
+    await fs.writeFile(path.join(root,'test.txt'),'test');
+    await navigate(page,root,'test.txt');
+    await page.evaluate(()=>openTextEditor(rows.find(r=>r.Name==='test.txt')));
+    await checkStrip();
+    await page.click('#fileEditorFullscreen');
+    assert.equal(await region('#app .tabs-row'),'drag');
+    const title=page.locator('#fileEditorTitlebar'),start=await title.boundingBox();
+    await page.mouse.move(start.x+20,start.y+12);
+    await page.mouse.down();
+    await page.mouse.move(start.x+60,start.y+32,{steps:4});
+    await page.mouse.up();
+    const end=await title.boundingBox();
+    assert.equal(end.x-start.x,40);
+    assert.equal(end.y-start.y,20);
+    await page.click('#fileEditorClose');
+    console.log('PASS native drag strips above previews and expanded editor, floating editor drag');
+  }
   const operations=page.locator('#operationsButton');
   for(const split of [false,true]){
     if(split){
       await page.click('#paneToggle');
       await page.waitForSelector('#explorerPanes iframe');
+      if(nativeDrag){
+        assert(await page.evaluate(()=>window.explorerPanes.openPrimaryPreview()));
+        assert.equal(await region('#app .tabs-row'),'drag','pane preview keeps the shared tab strip draggable');
+        await page.evaluate(()=>document.getElementById('viewer').close());
+      }
     }
     for(const [width,scale] of [[1540,100],[1330,90],[1790,125]]){
       await page.evaluate(value=>{

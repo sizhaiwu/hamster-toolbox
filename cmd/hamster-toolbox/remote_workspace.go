@@ -104,7 +104,7 @@ func workspaceSameOrigin(r *http.Request) bool {
 	return (origin == "" || origin == browserRequestOrigin(r)) && (site == "" || site == "same-origin" || site == "none")
 }
 func (b *fileBrowser) remoteWorkspace(w http.ResponseWriter, r *http.Request, cfg sharingConfig) bool {
-	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") || r.URL.Path == "/api/workspace-security" || r.URL.Path == "/api/application-update" {
+	if strings.HasPrefix(r.URL.Path, "/api/desktop-client") || r.URL.Path == "/api/desktop-subtitles" || r.URL.Path == "/api/workspace-security" || r.URL.Path == "/api/application-update" {
 		http.Error(w, "此管理功能仅限服务端电脑本机操作", 403)
 		return true
 	}

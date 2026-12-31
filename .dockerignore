@@ -9,6 +9,11 @@
 !/cmd/
 !/cmd/**
 !/native_controls.lua
+!/captions/
+!/captions/worker.py
+!/captions/runtime.json
+!/captions/models.json
+!/captions/check.flac
 !/internal/
 !/internal/**
 !/web/

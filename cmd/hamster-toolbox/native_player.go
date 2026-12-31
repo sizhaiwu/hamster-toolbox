@@ -41,8 +41,12 @@ type nativePlaybackView struct {
 	DropMetricsKnown, RenderMetricsKnown   bool
 	Focused                                bool
 	Tracks                                 []nativeMediaTrack
+	Captions                               bool
 }
 type nativePlayback struct {
+	captionWake           chan struct{}
+	captionActions        chan string
+	captionOverride       *captionView
 	mu                    sync.Mutex
 	write                 sync.Mutex
 	view                  nativePlaybackView
@@ -62,6 +66,7 @@ type nativePlayback struct {
 	controlsWrite         sync.Mutex
 }
 type nativePlayerManager struct {
+	captions                                *captionEngine
 	language                                nativeLanguage
 	mu                                      sync.Mutex
 	configuration                           sync.Mutex
@@ -80,6 +85,7 @@ func (b *fileBrowser) nativePlayer() *nativePlayerManager {
 	if b.native == nil {
 		b.native = &nativePlayerManager{dataDir: b.dataDir, windowSize: "compact", rememberWindows: true, windowMemory: map[string]nativeWindowMemory{}, sessions: map[string]*nativePlayback{}}
 		b.native.language = readNativeLanguage(b.dataDir)
+		b.native.captions = newCaptionEngine(b.dataDir)
 		b.native.loadMediaPreferences()
 		data, err := os.ReadFile(filepath.Join(b.dataDir, "native-player.json"))
 		if err == nil {
@@ -343,6 +349,7 @@ func (m *nativePlayerManager) open(file, kind string) error {
 	m.lastError = ""
 	m.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
+	monitorDone := make(chan struct{})
 	go func() {
 		err := cmd.Wait()
 		cancel()
@@ -354,6 +361,7 @@ func (m *nativePlayerManager) open(file, kind string) error {
 		if conn != nil {
 			conn.Close()
 		}
+		<-monitorDone // Let the seek preview worker finish removing its frames.
 		if s.tempDir != "" {
 			os.Remove(s.endpoint)
 			removeNativeController(s.tempDir)
@@ -368,7 +376,10 @@ func (m *nativePlayerManager) open(file, kind string) error {
 		}
 		m.mu.Unlock()
 	}()
-	go s.monitor(ctx, m)
+	go func() {
+		defer close(monitorDone)
+		s.monitor(ctx, m)
+	}()
 	return nil
 }
 func (s *nativePlayback) send(command []any) error {
@@ -405,10 +416,29 @@ func (s *nativePlayback) monitor(parent context.Context, manager *nativePlayerMa
 	s.mu.Lock()
 	s.conn = conn
 	s.view.Connected = true
+	if manager.captions != nil && s.view.Kind == "video" {
+		s.captionWake = make(chan struct{}, 1)
+		s.captionActions = make(chan string, 8)
+		s.view.Captions = manager.captions.config().Auto
+		capCtx, stopCaptions := context.WithCancel(parent)
+		defer stopCaptions()
+		go s.playCaptions(capCtx, manager)
+	}
 	s.mu.Unlock()
 	// A saved language change can race with mpv starting up. The normal
 	// launch already has the correct options, so this normally sends nothing.
 	go func() { _ = manager.applyControls(s) }()
+	var previews *nativeHover
+	if s.view.Kind == "video" {
+		previews = s.startHover(parent)
+		defer previews.close()
+		_ = s.send([]any{"observe_property", 103, "user-data/hamster-preview-request"})
+	}
+	if s.captionWake != nil {
+		_ = s.send([]any{"observe_property", 100, "user-data/hamster-cc-trigger"})
+		_ = s.send([]any{"observe_property", 101, "user-data/hamster-cc-view"})
+		_ = s.send([]any{"observe_property", 102, "user-data/hamster-cc-action"})
+	}
 	defer func() {
 		s.mu.Lock()
 		if s.memoryTimer != nil {
@@ -466,7 +496,41 @@ func (s *nativePlayback) monitor(parent context.Context, manager *nativePlayerMa
 			}
 			continue
 		}
+		if message.Event == "property-change" && message.Name == "user-data/hamster-cc-view" {
+			var view captionView
+			if json.Unmarshal(message.Data, &view) == nil && view.valid() {
+				s.mu.Lock()
+				s.captionOverride = &view
+				select {
+				case s.captionWake <- struct{}{}:
+				default:
+				}
+				s.mu.Unlock()
+			}
+			continue
+		}
+		if message.Event == "property-change" && message.Name == "user-data/hamster-cc-trigger" && len(message.Data) > 0 && string(message.Data) != "null" {
+			s.toggleCaptions()
+			continue
+		}
+		if message.Event == "property-change" && message.Name == "user-data/hamster-cc-action" {
+			var request struct{ Key string }
+			if json.Unmarshal(message.Data, &request) == nil && request.Key != "" {
+				select {
+				case s.captionActions <- request.Key:
+				default:
+				}
+			}
+			continue
+		}
 		if message.Event != "property-change" {
+			continue
+		}
+		if message.Name == "user-data/hamster-preview-request" && previews != nil {
+			var request nativeHoverRequest
+			if json.Unmarshal(message.Data, &request) == nil {
+				previews.offer(request)
+			}
 			continue
 		}
 		s.mu.Lock()
@@ -548,6 +612,13 @@ func (b *fileBrowser) nativePlayerAPI(w http.ResponseWriter, r *http.Request) {
 	m := b.nativePlayer()
 	var err error
 	switch req.Action {
+	case "captions":
+		m.mu.Lock()
+		session := m.sessions[req.ID]
+		m.mu.Unlock()
+		if session == nil || !session.toggleCaptions() {
+			err = errors.New("请先打开视频")
+		}
 	case "end-action":
 		err = m.setEndAction(req.EndAction)
 	case "controls-mode":

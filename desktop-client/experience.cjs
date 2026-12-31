@@ -52,6 +52,24 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
  const windows=()=>BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
  const notifyState=()=>{for(const win of windows())win.webContents.send?.('hamster:desktop-state',{...settings})};
  const command=(win,value)=>{if(!win.isDestroyed())win.webContents.send?.('hamster:desktop-command',value)};
+ // Only the native host owns the reminder. A split pane, preview or second
+ // workspace must never display a second copy of the same prompt.
+ const promptHosts=new WeakSet();
+ let promptOwner,promptID='',deferred=read('update-reminder.json',null);
+ function updatePrompt(id){
+  const eligible=w=>w&&!w.isDestroyed()&&promptHosts.has(w)&&w.isVisible()&&!w.isMinimized()&&
+    !w.webContents.isLoadingMainFrame?.()&&route(w.webContents.getURL(),launch().origin);
+  if(deferred?.id===id&&deferred.until>Date.now())id='';
+  if(promptOwner&&(!eligible(promptOwner)||promptID!==id)){
+   command(promptOwner,{action:'update-prompt',id:''});
+   promptOwner=null;
+  }
+  if(!id)return;
+  if(!promptOwner)promptOwner=windows().find(w=>eligible(w)&&w.isFocused());
+  if(!promptOwner)return;
+  promptID=id;
+  command(promptOwner,{action:'update-prompt',id});
+ }
  function snapshot(){if(frozen||!settings.restoreWorkspace)return;const entries=windows().map(win=>{const entry=route(win.webContents.getURL(),launch().origin);if(!entry)return null;return{...entry,active:win===lastFocused||win.isFocused?.()===true,bounds:{...win.getNormalBounds(),maximized:win.isMaximized()},state:cleanWorkspace(workspace.get(win))}}).filter(Boolean);if(entries.length){saved=entries;write('workspace.json',entries)}}
  function scheduleSave(){clearTimeout(timer);timer=setTimeout(()=>{try{snapshot()}catch{}},500);timer.unref?.()}
  function applyZoom(){for(const win of windows())win.webContents.setZoomFactor?.(settings.zoom/100)}
@@ -80,6 +98,7 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
    for(const task of running){if(task.Total>0){total+=task.Total;const fraction=task.Operation?.PercentKnown?Math.max(0,Math.min(0.99,task.Operation.Percent/100)):0;done+=Math.max(0,Math.min((task.Done||0)+fraction,task.Total))}else unknown=true}
    idle=!running.length;
    onUpdatePoll?.(idle ? state.UpdateIntent : null);
+   updatePrompt(state.UpdatePrompt||'');
    for(const win of windows()){win._toolboxTaskProgress=running.length?(unknown?2:total?done/total:2):-1;progress(win)}
    const ended=tasks.filter(t=>['finished','error','cancelled'].includes(t.Status)&&!completed.has(t.TaskID||t.PlanID));
    for(const task of ended)completed.add(task.TaskID||task.PlanID);
@@ -131,6 +150,13 @@ function createExperience({app,BrowserWindow,ipcMain,Notification,dialog,screen,
      if(process.platform!=='win32'||typeof value!=='boolean'||win._toolboxMedia||win._toolboxTerminalWindow)return false;
      win.setTitleBarOverlay?.({symbolColor:value?'#e4edf4':'#25323d'});return true;
     case 'settings-save':return saveSettings(value);
+    case 'update-host':promptHosts.add(win);return true;
+    case 'defer-update':
+     if(win!==promptOwner||value!==promptID)return false;
+     deferred={id:promptID,until:Date.now()+3600000};
+     try{write('update-reminder.json',deferred)}catch{} // Still defer for this process.
+     updatePrompt('');
+     return true;
     case 'install-update':if(!onInstallUpdate)throw Error(t('桌面升级不可用'));await onInstallUpdate();return true;
     case 'zoom':{let zoom=typeof value==='number'?value:settings.zoom;if(value==='in')zoom=[75,80,90,100,110,125,150,175,200].find(n=>n>settings.zoom)||200;if(value==='out')zoom=[200,175,150,125,110,100,90,80,75].find(n=>n<settings.zoom)||75;if(value==='reset')zoom=100;return saveSettings({zoom})}
     case 'find':{if(typeof value?.text!=='string'||!value.text.trim()||value.text.length>2000)throw Error(t('请输入查找文字'));const previous=finds.get(win),revision=Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:0;const id=win.webContents.findInPage(value.text,{forward:value.forward!==false,findNext:previous?.text!==value.text});finds.set(win,{id,text:value.text,revision});return id}

@@ -41,6 +41,9 @@ jobs:
           }
       - name: Go tests
         run: go test ./...
+      - name: Caption worker replies during concurrent loading
+        if: runner.os == 'Windows'
+        run: python tests/caption-worker-protocol-check.py
       - name: Go vet
         run: go vet ./...
       - name: Reachable Go vulnerability check
@@ -76,8 +79,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tests = @(Get-ChildItem -File -LiteralPath tests -Filter 'explorer-*-browser.cjs' | Sort-Object Name)
           if (-not $tests) { throw 'No Explorer browser tests found.' }
-          $tests += Get-Item -LiteralPath 'tests/desktop-workspace-scroll-browser.cjs','tests/servers-workspace-browser.cjs' -ErrorAction Stop
+          $tests += Get-Item -LiteralPath 'tests/desktop-subtitle-settings-browser.cjs','tests/desktop-workspace-scroll-browser.cjs','tests/servers-workspace-browser.cjs' -ErrorAction Stop
           foreach ($test in $tests) {
+            if ($test.Name -eq 'explorer-captions-browser.cjs' -and !$env:CAPTION_TEST_VIDEO) {
+              Write-Host 'Real caption playback requires a prepared model installation and CAPTION_TEST_VIDEO. Running model-free caption checks instead.'
+              continue
+            }
             Write-Host "Running $($test.Name)"
             node $test.FullName $exe chrome
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

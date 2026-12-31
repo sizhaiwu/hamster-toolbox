@@ -35,7 +35,10 @@
     catch{render({State:'unavailable',Message:'暂时无法检查更新，请检查网络或打开发布页查看。'})}
     finally{busy=false;$('checkVersionUpdate').disabled=false}
   }
-  entry.onclick=()=>dialog.showModal();$('closeVersionInfo').onclick=()=>dialog.close();
+  entry.onclick=()=>{
+    if(window.hamsterDesktop?.installUpdate&&window.toolboxFeedback?.openUpdateSettings?.())return;
+    dialog.showModal();
+  };$('closeVersionInfo').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>entry.focus());$('checkVersionUpdate').onclick=()=>check(true);
   copy($('versionLatest'),'尚未检查');
   window.toolboxVersion={init(info,request){

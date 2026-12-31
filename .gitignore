@@ -5,6 +5,7 @@
 /work/*
 !/work/go.mod
 /desktop-runtime/
+/ai-subtitles/
 /desktop-client-info.json
 /desktop-runtime-before-*/
 /data/

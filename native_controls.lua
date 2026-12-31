@@ -4,7 +4,7 @@ local overlay = mp.create_osd_overlay('ass-events')
 local boxes, dragging, pressed = {}, nil, nil
 local w, h, dpi, bar, extra = 0, 0, 1, 48, false
 local volume_until, volume_open = 0, false
-local accent = 'FFBD55'
+local accent = 'CBEA75'
 local white = 'FFFFFF'
 local top_until, bottom_until = 0, 0
 local top_visible, bottom_visible = false, false
@@ -14,6 +14,18 @@ local last_layout
 local pending_seek, pending_until = nil, 0
 local draw
 local tick
+local cc_on, cc_line, cc_second = false, '', ''
+local function toggle_cc()
+    if not mp.get_property_bool('current-tracks/video/image', false) then
+        mp.set_property_number('user-data/hamster-cc-trigger', mp.get_time())
+    end
+end
+mp.register_script_message('hamster-cc', function(state, line, second)
+    cc_on, cc_line, cc_second = state == 'on', line or '', second or ''
+    if draw then draw() end
+    pcall(mp.set_property_native, 'user-data/hamster-cc', {enabled=cc_on, main=cc_line, secondary=cc_second})
+end)
+mp.add_forced_key_binding('Ctrl+s', 'hamster-captions', toggle_cc)
 
 local options = {language = 'zh-CN', mode = 'full', area = 0}
 require('mp.options').read_options(options, 'hamster', function() if draw then draw() end end)
@@ -74,6 +86,42 @@ local function rect(a, x, y, width, height, color, alpha)
     a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H' .. color .. string.format('&\\1a&H%02X&}', alpha or 0))
     a:draw_start(); a:rect_cw(x, y, x + width, y + height); a:draw_stop()
 end
+-- ASS colors are BGR. Draw icons as paths so missing glyphs and system
+-- text scaling cannot change the controls' geometry.
+local panel, hover, inset, muted_text = '241F1A','403832','332D27','C8BCB1'
+local function round_rect(a,x,y,width,height,r,color,alpha)
+    if width<=0 or height<=0 then return end
+    r=math.min(r,width/2,height/2)
+    a:new_event()
+    a:append(string.format('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&}',color,alpha or 0))
+    a:draw_start()
+    for c=0,3 do
+        local cx=x+((c==0 or c==3) and width-r or r)
+        local cy=y+(c<2 and height-r or r)
+        for j=0,5 do
+            local angle=(c+j/5)*math.pi/2
+            local xx,yy=cx+math.cos(angle)*r,cy+math.sin(angle)*r
+            if c+j==0 then a:move_to(xx,yy) else a:line_to(xx,yy) end
+        end
+    end
+    a:draw_stop()
+end
+local function stroke(a,x,y,dx,dy,color,weight)
+    local k=(weight or 1.7)*.5/math.sqrt(dx*dx+dy*dy)
+    local xx,yy=-dy*k,dx*k
+    a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H'..color..'&}')
+    a:draw_start(); a:move_to(x-xx,y-yy); a:line_to(x+xx,y+yy)
+    a:line_to(x+dx+xx,y+dy+yy); a:line_to(x+dx-xx,y+dy-yy); a:draw_stop()
+end
+local function chevron(a,x,y,d,color)
+    stroke(a,x-2*d,y-4,4*d,4,color)
+    stroke(a,x+2*d,y,-4*d,4,color)
+end
+local function card(a,x,y,width,height)
+    round_rect(a,x-2,y+1,width+4,height+4,14,'000000',190)
+    round_rect(a,x,y,width,height,12,'504940')
+    round_rect(a,x+1,y+1,width-2,height-2,11,panel)
+end
 -- Measure with the same libass font and resolution that paint the title.
 -- Never use a byte offset as a character count for a UTF-8 filename.
 local measure = mp.create_osd_overlay('ass-events')
@@ -117,14 +165,14 @@ local function box_text(a, value, x, y, width, height, size, color, centered)
     local escaped = mp.command_native({'escape-ass', tostring(value or '')}) or ''
     -- Anchor labels to their actual box instead of estimating a font baseline.
     a:new_event(); a:append(string.format('{\\an%d\\q2\\pos(%.2f,%.2f)\\clip(%.2f,%.2f,%.2f,%.2f)\\fnsans-serif\\fs%d\\bord0\\shad0\\1c&H%s&}%s',
-        centered and 5 or 4, centered and x + width / 2 or x, y + height / 2,
+        centered=="end" and 6 or centered and 5 or 4, centered=="end" and x+width or centered and x + width / 2 or x, y + height / 2,
         x, y, x + width, y + height, size, color or 'F4F1EB', escaped))
 end
 local function button(a, id, label, x, y, width, action)
     local b = {id = id, x = x, y = y, w = width, h = 28, action = action}
     boxes[#boxes + 1] = b
     local mx, my = pointer()
-    if mouse_inside and contains(b, mx, my) then rect(a, x, y, width, 28, id=='close' and '4040D3' or '574737') end
+    if mouse_inside and contains(b, mx, my) then round_rect(a, x, y, width, 28, 7, id=='close' and '4040D3' or hover) end
     box_text(a, label, x, y, width, b.h, 16, white, true)
 end
 local function cross(a, x, y, r)
@@ -228,12 +276,12 @@ local function toggle_play()
 end
 local function play_button(a, x, y)
     button(a, 'play', '', x, y, 30, toggle_play)
-    circle(a, x + 15, y + 14, 13, accent, true)
+    circle(a, x + 15, y + 14, 13, accent)
     if mp.get_property_bool('pause') or mp.get_property_bool('eof-reached', false) then
-        a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1a&H00&\\1c&H' .. accent .. '&}')
+        a:new_event(); a:append('{\\an7\\pos(0,0)\\bord0\\shad0\\1a&H00&\\1c&H' .. panel .. '&}')
         a:draw_start(); a:move_to(x + 11, y + 7); a:line_to(x + 22, y + 14); a:line_to(x + 11, y + 22); a:draw_stop()
     else
-        rect(a, x + 10, y + 7, 3, 14, accent); rect(a, x + 18, y + 7, 3, 14, accent)
+        rect(a, x + 10, y + 7, 3, 14, panel); rect(a, x + 18, y + 7, 3, 14, panel)
     end
 end
 local function speaker(a, x, y, muted)
@@ -297,6 +345,206 @@ end
 local function volume(b, x, y)
     mp.set_property_number('volume', clamp((b.y + b.h - y) / b.h, 0, 1) * 100)
 end
+-- The service sends the same choices as the browser. Overrides stay in
+-- this mpv instance. Keep the speech track selector separate from language.
+local cc_view, cc_fields = {}, {}
+local cc_open, cc_field, cc_page, cc_pages = false, nil, 1, 1
+local cc_jobs = {}
+local function cc_action(key)
+    mp.set_property_native('user-data/hamster-cc-action', {key=key,stamp=mp.get_time()})
+end
+mp.register_script_message('hamster-cc-jobs',function(json)
+    cc_jobs = require('mp.utils').parse_json(json) or {}
+    mp.set_property_native('user-data/hamster-cc-jobs',cc_jobs)
+    if cc_open then draw() end
+end)
+local speed_field={Key='Speed',Label='播放速度',English='Playback speed',Choices={}}
+for _,speed in ipairs({0.5,0.75,1,1.25,1.5,1.75,2,2.5,3}) do
+    local label=string.format('%g×',speed)
+    table.insert(speed_field.Choices,{tostring(speed),label,label})
+end
+local function set_menu(open,field)
+    local was_cc=cc_open and cc_field~=speed_field
+    local is_cc=open and field~=speed_field
+    if was_cc~=is_cc then cc_action(is_cc and 'open' or 'close') end
+    cc_open,cc_field,cc_page=open,open and field or nil,1
+    if open then
+        mp.add_forced_key_binding('ESC','hamster-menu-back',function()
+            if cc_field and cc_field~=speed_field then set_menu(true,nil)
+            else set_menu(false,nil) end
+            draw()
+        end)
+    else
+        mp.remove_key_binding('hamster-menu-back')
+    end
+end
+local function cc_menu()
+    if #cc_fields==0 or mp.get_property_bool('current-tracks/video/image',false) then return end
+    set_menu(not cc_open or cc_field==speed_field,nil)
+    draw()
+end
+mp.add_forced_key_binding('Ctrl+Shift+s', 'hamster-caption-menu', cc_menu)
+mp.register_script_message('hamster-cc-settings',function(json)
+    local data = require('mp.utils').parse_json(json)
+    if not data then return end
+    cc_view, cc_fields = data.View, data.Fields
+    draw()
+end)
+
+local cc_copy = {}
+mp.register_script_message('hamster-cc-language',function(json)
+    cc_copy = require('mp.utils').parse_json(json) or {}
+    draw()
+end)
+local function draw_cc_menu(a, mx, my)
+    local zh = options.language:sub(1,2)=='zh'
+    local label,idx = zh and 'Label' or 'English',zh and 2 or 3
+    local speed=cc_field==speed_field
+    local items=cc_field and cc_field.Choices or cc_fields
+    local cols=(cc_field and #items>8 and w>=370) and 2 or 1
+    local width=math.min(w-16,cols==2 and (speed and 248 or 356) or (cc_field and 276 or 320))
+    local room=h-bar-16
+    local header=room<136 and 28 or 40
+    local actions=cc_field and 0 or (room<136 and 27 or 36)
+    local field_room=room-header-actions-10
+    local step=clamp(math.floor(field_room/math.min(7,math.ceil(#items/cols))),25,34)
+    local rows=math.max(1,math.min(8,math.ceil(#items/cols),math.floor(field_room/step)))
+    local count=rows*cols
+    cc_pages=math.ceil(#items/count)
+    cc_page=clamp(cc_page,1,cc_pages)
+    local height=rows*step+header+actions+10
+    local x,y=w-width-9,math.max(1,h-bar-height-6)
+    card(a,x,y,width,height)
+    local function cell(id,left,top,len,ht,action,active)
+        local b={id='cc-'..id,x=left,y=top,w=len,h=ht,action=action}
+        boxes[#boxes+1]=b
+        local over=mouse_inside and contains(b,mx,my)
+        if over or active then round_rect(a,left,top,len,ht,6,active and '494735' or hover) end
+        return over
+    end
+    local cy=y+header/2
+    local right=x+width-34
+    cell('close',right,cy-12,24,24,function()set_menu(false,nil)end)
+    cross(a,right+12,cy,5)
+    if cc_pages>1 then
+        for _,d in ipairs({-1,1}) do
+            local xx=right-62+32*d
+            cell('page'..d,xx,cy-12,24,24,function()cc_page=clamp(cc_page+d,1,cc_pages)end)
+            chevron(a,xx+12,cy,d,(cc_page+d<1 or cc_page+d>cc_pages) and '73685B' or white)
+        end
+        box_text(a,cc_page..'/'..cc_pages,right-70,cy-12,40,24,14,muted_text,true)
+        right=right-94
+    end
+    if not cc_field and right-x>=158 then
+        local sx=right-45
+        cell('toggle',sx-2,cy-13,38,26,toggle_cc)
+        round_rect(a,sx,cy-9,34,18,9,cc_on and accent or '655950')
+        circle(a,sx+(cc_on and 25 or 9),cy,6,cc_on and panel or white)
+        right=sx-6
+    end
+    local left=x+14
+    if cc_field and not speed then
+        cell('back',x+6,cy-12,24,24,function()set_menu(true,nil)end)
+        chevron(a,x+17,cy,-1,white)
+        left=x+33
+    end
+    local title=cc_field and (cc_copy[cc_field.Label] or cc_field[label]) or cc_copy['AI 字幕'] or (zh and 'AI 字幕' or 'AI captions')
+    box_text(a,title,left,y,right-left,header,18,white)
+    rect(a,x+12,y+header-1,width-24,1,'433B34')
+    local cw=(width-14)/cols
+    if not cc_field then
+        local j=cc_jobs
+        local done,total=j.Done or 0,j.Total or 0
+        local complete=done==total and total>0 and not j.Running and not j.Checking
+        local top=y+header+4
+        local ht=actions-4
+        local function job_button(id,left,len,text,ready,key)
+            round_rect(a,left,top,len,ht,6,ready and '494735' or inset)
+            cell(id,left,top,len,ht,key and function()cc_action(key)end)
+            box_text(a,text,left+3,top,len-6,ht,width<268 and 13 or 15,ready and accent or key and white or muted_text,true)
+        end
+        if j.Running then
+            local name=cc_copy['取消生成'] or 'Cancel'
+            job_button('generate',x+7,cw,name..'  ·  '..done..' / '..total,false,'cancel')
+        else
+            local split=math.floor(cw*0.44)
+            local warm=j.Warming and '预热中…' or j.Warmed and '模型已就绪' or '预热模型'
+            job_button('warm',x+7,split-3,cc_copy[warm] or warm,j.Warmed,not j.Warming and not j.Warmed and 'warm')
+            local batch=j.Checking and '检查缓存…' or j.Cache==false and '缓存已关闭' or complete and '全片已缓存' or '预生成全片'
+            job_button('generate',x+10+split,cw-split-3,cc_copy[batch] or batch,complete,not j.Checking and not j.Warming and not complete and 'generate')
+        end
+        if total>0 and done>0 and not complete and not j.Checking then
+            rect(a,x+10,top+ht-2,(cw-6)*done/total,2,accent)
+        end
+    end
+    for i=0,count-1 do
+        local item=items[(cc_page-1)*count+i+1]
+        if not item then break end
+        local xx,yy=x+7+(i%cols)*cw,y+header+actions+4+math.floor(i/cols)*step
+        local mid=yy+step/2
+        if cc_field then
+            local key=cc_field.Key
+            local on=speed and number('speed')==tonumber(item[1]) or cc_view[key]==item[1]
+            cell(key..'-'..item[1],xx+1,yy+1,cw-2,step-2,function()
+                if speed then
+                    mp.set_property_number('speed',tonumber(item[1]))
+                    set_menu(false,nil)
+                else
+                    cc_view[key]=item[1]
+                    mp.set_property_native('user-data/hamster-cc-view',cc_view)
+                    cc_field,cc_page=nil,1
+                end
+            end,on)
+            if on then
+                stroke(a,xx+cw-24,mid,4,4,accent,2)
+                stroke(a,xx+cw-20,mid+4,8,-9,accent,2)
+            end
+            if key=='Color' then
+                circle(a,xx+16,mid,5,({yellow='85E5FF',cyan='FFEB85'})[item[1]] or white)
+            end
+            local indent=key=='Color' and 30 or 11
+            box_text(a,cc_copy[item[2]] or item[idx],xx+indent,yy,cw-44,step,16,on and accent or white)
+        else
+            local val=''
+            for _,choice in ipairs(item.Choices) do
+                if choice[1]==cc_view[item.Key] then val=cc_copy[choice[2]] or choice[idx] end
+            end
+            if item.Key=='Size' and i>0 then rect(a,xx+7,yy-0.5,cw-14,1,'433B34') end
+            local over=cell(item.Key,xx,yy+1,cw,step-2,function()cc_field,cc_page=item,1 end)
+            box_text(a,cc_copy[item.Label] or item[label],xx+8,yy,cw*.43,step,16,white)
+            box_text(a,val,xx+cw*.45,yy,cw*.55-27,step,15,over and accent or muted_text,'end')
+            chevron(a,xx+cw-13,mid,1,over and accent or '96887D')
+        end
+    end
+end
+
+local dark_bounds={}
+local function draw_captions(a)
+    local function safe(value) return mp.command_native({'escape-ass',value}) or '' end
+    local size=math.floor(clamp(math.min(w/30,h/18),16,50)*(tonumber(cc_view.Size) or 100)/100)
+    local color=({yellow='85E5FF',cyan='FFEB85'})[cc_view.Color] or white
+    local pos=cc_view.Position
+    local anchor,y=2,h-math.max(12,h*.05,bottom_visible and bar+8 or 0)
+    if pos=='top' then anchor,y=8,math.max(12,h*.05,top_visible and 38 or 0)
+    elseif pos=='middle' then anchor,y=5,h/2 end
+    local outline=cc_view.Background=='none' and 0 or 2
+    local text=string.format('{\\an%d\\pos(%.1f,%.1f)\\q0\\fnsans-serif\\fs%d\\bord%d\\shad0\\1c&H%s&\\3c&H101010&}%s',
+        anchor,w/2,y,size,outline,color,safe(cc_line))
+    if cc_second~='' then
+        text=text..string.format('\\N{\\fs%d\\1c&HE2E2E2&}%s',math.floor(size*.78),safe(cc_second))
+    end
+    if cc_view.Background=='dark' then
+        if dark_bounds.text~=text or dark_bounds.w~=w or dark_bounds.h~=h then
+            measure.res_x,measure.res_y,measure.data=overlay.res_x,overlay.res_y,text
+            local ok,b=pcall(measure.update,measure)
+            dark_bounds={text=text,w=w,h=h,box=ok and b}
+        end
+        local b=dark_bounds.box
+        if type(b)=='table' and b.x1 then rect(a,b.x0-6,b.y0-3,b.x1-b.x0+12,b.y1-b.y0+6,'000000',84) end
+    end
+    a:new_event(); a:append(text)
+end
+
 local function pointer_move()
     mouse_inside = true
     if w <= 0 or h <= 0 then return end
@@ -321,6 +569,7 @@ local function pointer_move()
 end
 local function down()
     local x, y = pointer(); local b = hit(x, y); pressed = b
+    if cc_open and not b then set_menu(false,nil);draw();return end
     if b and (b.id == 'seek' or b.id == 'volume') then
         dragging = b
         if b.id == 'seek' then
@@ -337,13 +586,107 @@ local function up()
 end
 local function wheel(delta)
     local x, y = pointer(); local b = hit(x, y)
-    if b and b.id == 'seek' then step(delta * 5)
+    if cc_open then cc_page=clamp(cc_page-delta,1,cc_pages)
+    elseif b and b.id == 'seek' then step(delta * 5)
     else mp.set_property_number('volume', clamp(number('volume', 100) + delta * 5, 0, 100)) end
     draw()
 end
+-- The bitmap uses physical pixels. The ASS panel and pointer use logical
+-- units. Only request a frame for the original video being played by Go.
+local preview = {seq=0}
+local function hide_frame()
+    if preview.shown then
+        command('overlay-remove', 17)
+        preview.shown = nil
+        mp.set_property_native('user-data/hamster-preview', {visible=false})
+    end
+end
+local function stop_preview()
+    if not preview.target then return end
+    if preview.timer then preview.timer:kill() end
+    hide_frame()
+    if preview.pending then
+        mp.set_property_native('user-data/hamster-preview-request', {seq=0})
+    end
+    preview = {seq=preview.seq, path=preview.path}
+end
+
+-- One outstanding request per player. While decoding, just replace target.
+-- A very brief pass across the bar should not launch a decoder.
+local function schedule_preview()
+    -- A lost IPC reply must not suppress later positions for this entire hover.
+    if preview.pending and mp.get_time()-preview.last > 5 then preview.pending = nil end
+    if preview.timer or preview.pending or preview.sent == preview.target.key then return end
+    local delay = preview.last and math.max(0, preview.last + 0.1 - mp.get_time()) or 0.065
+    preview.timer = mp.add_timeout(delay, function()
+        preview.timer = nil
+        local r = preview.target
+        if not r or preview.sent == r.key then return end
+        preview.seq = preview.seq + 1
+        preview.last, preview.sent, preview.pending = mp.get_time(), r.key, r
+        mp.set_property_native('user-data/hamster-preview-request', {seq=preview.seq, ms=r.ms, w=r.w, h=r.h})
+    end)
+end
+mp.register_script_message('hamster-preview-frame', function(seq, file)
+    if not preview.pending or tonumber(seq) ~= preview.seq then return end
+    local r = preview.pending
+    preview.pending = nil
+    r.file = file ~= '' and file or nil
+    preview.frame = r
+    draw()
+end)
+
+local function draw_seek_hint(a, mx, y, target, duration)
+    local label = clock(target)
+    local width = math.min(w, 22 + 9 * #label)
+    local aspect = number('video-params/aspect')
+    if number('video-params/rotate') % 180 == 90 and aspect > 0 then aspect = 1/aspect end
+    local tw = math.min(208, w-24, math.min(128, y-74)*aspect)
+    if aspect > 0 and tw >= 32 and tw/aspect >= 24 and preview.path == mp.get_property('path') then
+        local dw, dh = math.floor(tw*dpi+0.5), math.floor(tw/aspect*dpi+0.5)
+        local scale = math.min(1, 384/dw, 240/dh)
+        local rw, rh = math.floor(dw*scale), math.floor(dh*scale)
+        local ms = math.floor(math.min(target, math.max(0,duration-0.12))*4)*250
+        local key = table.concat({ms,rw,rh}, ':')
+        preview.target = {ms=ms, w=rw, h=rh, key=key}
+        schedule_preview()
+        local frame = preview.frame
+        -- Never show a frame from a different part of the timeline after a jump.
+        if frame and frame.file and frame.w == rw and frame.h == rh and
+            math.abs(frame.ms-ms) <= math.min(1500, duration*1000*32/w) then
+            width = math.max(width, dw/dpi+6)
+            local left = clamp(mx-width/2, 4, w-width-4)
+            local x = math.floor((left+width/2)*dpi-dw/2+0.5)
+            local top = math.floor((y-31)*dpi-dh+0.5)
+            local shown = table.concat({frame.key,x,top,dw,dh}, ':')
+            if preview.shown ~= shown then
+                local _, err = mp.command_native({'overlay-add',17,x,top,frame.file,0,'bgra',rw,rh,rw*4,dw,dh})
+                if not err then
+                    preview.shown = shown
+                    mp.set_property_native('user-data/hamster-preview', {visible=true,time=frame.ms/1000,x=x,y=top,w=dw,h=dh})
+                else
+                    frame.file = nil
+                end
+            end
+            if preview.shown == shown then
+                round_rect(a,left,y-34-dh/dpi,width,29+dh/dpi,7,panel,4)
+                box_text(a,label,left,y-31,width,26,16,white,true)
+                return
+            end
+        end
+    else
+        stop_preview()
+    end
+    hide_frame()
+    local left = clamp(mx-width/2,0,w-width)
+    round_rect(a,left,y-31,width,26,7,panel,12)
+    box_text(a,label,left,y-31,width,26,16,white,true)
+end
+
 draw = function()
     local width, height = mp.get_osd_size()
-    if not width or not height or width <= 0 or height <= 0 then return end
+    if not width or not height or width <= 0 or height <= 0 then stop_preview(); return end
+    local showing_hint = false
     dpi = math.min(clamp(number('display-hidpi-scale', 1), 1, 5), math.max(1, math.min(width/200, height/110)))
     w, h = width / dpi, height / dpi
     local image = mp.get_property_bool('current-tracks/video/image', false)
@@ -357,14 +700,17 @@ draw = function()
     local over_volume = inside and contains({x=mute_x-4,y=h-32,w=36,h=32},mx,my)
     local over_popup = inside and volume_open and contains(popup,mx,my)
     if over_volume or over_popup or (dragging and dragging.id=='volume') then volume_until=now+0.35 end
-    volume_open = not image and popup_h>=40 and now<volume_until
+    volume_open = not cc_open and not image and popup_h>=40 and now<volume_until
     top_visible = force_visible or (inside and my <= 32) or now < top_until
-    bottom_visible = force_visible or dragging ~= nil or volume_open or (inside and my >= h - bar) or now < bottom_until
+    bottom_visible = cc_open or force_visible or dragging ~= nil or volume_open or (inside and my >= h - bar) or now < bottom_until
     local res_x, res_y = math.floor(w + 0.5), math.floor(h + 0.5)
     local resized = overlay.res_x ~= res_x or overlay.res_y ~= res_y
     overlay.res_x, overlay.res_y = res_x, res_y
     boxes = {}
     local a = assdraw.ass_new()
+    if cc_on and cc_line ~= '' and not image then
+        draw_captions(a)
+    end
     if top_visible then
         rect(a, 0, 0, w, 32, '201710', 44)
         -- Match the window title even when the file contains a malformed title tag.
@@ -392,7 +738,7 @@ draw = function()
         end
     elseif bottom_visible then
         local y = h - bar
-        rect(a, 0, y, w, bar, '201710', 44)
+        rect(a, 0, y, w, bar, '191511', 22)
         local duration, pos = number('duration'), number('time-pos')
         local sb = {id = 'seek', x = 0, y = y, w = math.max(16,w), h = 16}
         boxes[#boxes+1]=sb
@@ -404,36 +750,51 @@ draw = function()
         local progress=sb.w*clamp(duration>0 and pos/duration or 0,0,1)
         local thickness=hint and 5 or 3
         local track_y=y+6.5-thickness/2
-        rect(a, 0, track_y, w, thickness, '948C84', 24)
+        rect(a, 0, track_y, w, thickness, '7D756D', 44)
         rect(a, 0, track_y, progress, thickness, accent)
         local radius=hint and 6 or 4
         circle(a,clamp(progress,radius,w-radius),y+6.5,radius,accent)
         loop_markers(a,y,duration)
-        if hint then
-            local label=clock(target)
-            local width=math.min(w,22+9*#label)
-            local left=clamp(mx-width/2,0,w-width)
-            rect(a,left,y-31,width,26,'201710',12)
-            box_text(a,label,left,y-31,width,26,16,white,true)
+        if hint and not cc_open and not volume_open then
+            showing_hint = true
+            draw_seek_hint(a,mx,y,target,duration)
             if not scrubbing then rect(a,clamp(mx-1,0,w-2),y+1,2,11,white) end
         end
         local row = y+17
         play_button(a,8,row)
-        local available=math.max(0,mute_x-60)
+        local cc_width=mute_x>=122 and 72 or 0
+        local available=math.max(0,mute_x-60-cc_width)
+        if cc_width>0 then
+            local cx=mute_x-cc_width
+            local active=cc_open and cc_field~=speed_field
+            round_rect(a,cx,row+1,64,26,8,cc_on and '423A28' or inset)
+            button(a,'captions','',cx,row,36,toggle_cc)
+            box_text(a,'CC',cx,row,36,28,17,cc_on and accent or white,true)
+            rect(a,cx+36,row+7,1,14,'726658')
+            button(a,'cc-menu','',cx+37,row,27,cc_menu)
+            local sign=active and -1 or 1
+            stroke(a,cx+45,row+14+2*sign,5,-5*sign,active and accent or white)
+            stroke(a,cx+50,row+14-3*sign,5,5*sign,active and accent or white)
+        end
         if available>=40 then
-            local value=available>=(duration>=3600 and 170 or 115) and clock(pos)..' / '..clock(duration)or clock(pos)
-            box_text(a,value,50,row,available,28,16,white,false)
+            local elapsed=clock(pos)
+            local used=#elapsed*9+2
+            box_text(a,elapsed,50,row,available,28,16,white,false)
+            if available>=used+24+#clock(duration)*9 then
+                box_text(a,'/  '..clock(duration),50+used,row,available-used,28,15,muted_text,false)
+            end
         end
         local muted=mp.get_property_bool('mute')
         speaker(a,mute_x,row,muted)
         if extra then
-            button(a,'speed',string.format('%gx',number('speed',1)),mute_x+36,row,50,function()
-                local current=number('speed',1);mp.set_property_number('speed',current>=2 and 0.75 or current+0.25)
+            round_rect(a,mute_x+36,row+1,52,26,8,cc_field==speed_field and '494735' or inset)
+            button(a,'speed',string.format('%g×',number('speed',1)),mute_x+36,row,52,function()
+                set_menu(cc_field~=speed_field,speed_field)
             end)
             fullscreen_button(a,w-40,row)
         end
         if volume_open then
-            rect(a,popup.x,popup.y,popup.w,popup.h,'302B26',25)
+            card(a,popup.x,popup.y,popup.w,popup.h)
             local vb={id='volume',x=popup.x+5,y=popup.y+9,w=popup.w-10,h=popup.h-35}
             boxes[#boxes+1]=vb
             local level=clamp(number('volume',100),0,100)
@@ -445,6 +806,18 @@ draw = function()
             box_text(a,string.format('%d%%',math.floor(level+0.5)),popup.x,popup.y+popup.h-24,popup.w,24,12,nil,true)
         end
     end
+    if not showing_hint then stop_preview() end
+    if cc_open then draw_cc_menu(a,mx,my)
+    elseif bottom_visible and inside and not dragging and not volume_open and not image then
+        local b=hit(mx,my)
+        local tips={captions=(cc_copy['开关字幕'] or 'Captions')..'  Ctrl+S',['cc-menu']=(cc_copy['字幕设置'] or 'Captions')..'  Ctrl+Shift+S',speed=cc_copy['播放速度'] or 'Speed',fullscreen=cc_copy['全屏'] or 'Fullscreen'}
+        if b and tips[b.id] then
+            local len=math.min(w-8,b.id=='cc-menu' and 278 or b.id=='captions' and 228 or 122)
+            local left=clamp(b.x+b.w/2-len/2,4,w-len-4)
+            round_rect(a,left,h-bar-32,len,26,7,panel)
+            box_text(a,tips[b.id],left,h-bar-32,len,26,14,white,true)
+        end
+    end
     if overlay.data ~= a.text or resized then
         overlay.data = a.text
         overlay:update()
@@ -452,11 +825,12 @@ draw = function()
     if tick then if top_visible or bottom_visible then tick:resume() else tick:kill() end end
     -- Mouse regions and diagnostic geometry don't change on every seek or tick.
     local state = table.concat({width,height,dpi,bar,top_visible and 1 or 0,
-        bottom_visible and 1 or 0,volume_open and 1 or 0,options.language},':')
+        bottom_visible and 1 or 0,volume_open and 1 or 0,options.language,cc_open and (cc_field and cc_field.Key or 'menu') or '',cc_page,
+        cc_jobs.Running and 1 or 0},':')
     if state == last_layout then return end
     last_layout = state
     mp.set_mouse_area(0, 0, width, height, 'hamster-watch')
-    mp.set_mouse_area(0, bottom_visible and (h - bar) * dpi or 0, bottom_visible and width or 0, bottom_visible and height or 0, 'hamster-bottom')
+    mp.set_mouse_area(0, bottom_visible and not cc_open and (h - bar) * dpi or 0, bottom_visible and width or 0, bottom_visible and height or 0, 'hamster-bottom')
     mp.set_mouse_area(top_visible and math.max(0, w - 102) * dpi or 0, 0, top_visible and width or 0, top_visible and 32 * dpi or 0, 'hamster-top')
     mp.set_mouse_area(volume_open and popup.x*dpi or 0,volume_open and popup.y*dpi or 0,volume_open and (popup.x+popup.w)*dpi or 0,volume_open and (popup.y+popup.h)*dpi or 0,'hamster-volume')
     -- Read-only layout metadata supports diagnostics and real-player tests.
@@ -485,7 +859,8 @@ for _, name in ipairs({'osd-dimensions', 'display-hidpi-scale', 'pause', 'eof-re
     mp.observe_property(name, 'native', function() draw() end)
 end
 mp.register_script_message('hamster-controls-show', function(value) force_visible = value == 'yes'; draw() end)
-mp.register_event('shutdown', function() measure:remove(); overlay:remove() end)
+mp.register_event('end-file', stop_preview)
+mp.register_event('shutdown', function() stop_preview(); measure:remove(); overlay:remove() end)
 mp.register_event('playback-restart', function()
     if pending_seek then pending_seek = nil; draw() end
 end)
@@ -500,6 +875,9 @@ local video_keys = {
     {'BS','normal-speed',function() change_speed(0) end},
 }
 mp.register_event('file-loaded', function()
+    stop_preview()
+    preview.path = preview.path or mp.get_property('path')
+    set_menu(false,nil)
     last_layout, pending_seek = nil, nil
     dragging, pressed = nil, nil
     fit_video_area()

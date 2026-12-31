@@ -129,6 +129,31 @@ func browserSafeInputArgs() []string {
 	return []string{"-v", "error", "-nostdin", "-max_alloc", "268435456", "-threads", "2", "-protocol_whitelist", "fd,pipe", "-format_whitelist", browserMediaFormats}
 }
 
+// BrowserSeekPreview extracts one opaque frame in mpv overlay format. Use a
+// separate, verified file handle so seeking never affects the playing video.
+func BrowserSeekPreview(ctx context.Context, input *os.File, ms, width, height int) ([]byte, error) {
+	if ms < 0 || width < 1 || width > 384 || height < 1 || height > 240 {
+		return nil, errors.New("无效的进度预览参数")
+	}
+	size := width * height * 4
+	args := append(browserSafeInputArgs(), "-filter_threads", "1",
+		"-ss", strconv.FormatFloat(float64(ms)/1000, 'f', 3, 64), "-i", "fd:",
+		"-map", "0:V:0", "-an", "-sn", "-dn", "-frames:v", "1",
+		"-vf", fmt.Sprintf("scale=%d:%d:flags=fast_bilinear", width, height),
+		"-threads", "1", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1")
+	cmd := exec.CommandContext(ctx, BrowserFFmpegProgram(), args...)
+	hideWindow(cmd)
+	out := &thumbnailBuffer{limit: size + 1}
+	cmd.Stdin, cmd.Stdout = input, out
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	if out.Len() != size {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return out.Bytes(), nil
+}
+
 // Range requests serve the already-open file, not a path FFmpeg can race or
 // interpret as a URL. Each request gets its own offset; the token and listener
 // exist only during this thumbnail. No full video copy or external server.

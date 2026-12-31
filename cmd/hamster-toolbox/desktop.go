@@ -70,7 +70,7 @@ func (s *server) desktopCanExit() bool {
 	r := s.taskRoot()
 	r.taskDispatchMu.Lock()
 	defer r.taskDispatchMu.Unlock()
-	return r.allTasksIdle() && r.desktopBackgroundIdle()
+	return r.allTasksIdle() && r.desktopBackgroundIdle() && r.captionExitIdle(false)
 }
 
 func (s *server) installOnExit() bool {
@@ -107,15 +107,13 @@ func (s *server) commitExit(updating bool) bool {
 	if !r.allTasksIdle() || !r.desktopBackgroundIdle() {
 		return false
 	}
-	if updating && !r.holdForUpdate() {
+	if updating && !r.holdForUpdate() || !updating && !r.captionExitIdle(true) {
 		return false
 	}
 	r.mu.Lock()
 	if r.desktopClosing {
 		r.mu.Unlock()
-		if updating {
-			r.releaseUpdateHold()
-		}
+		r.releaseUpdateHold()
 		return false
 	}
 	r.desktopClosing = true

@@ -551,7 +551,10 @@ function pumpListingMedia(){
 }
 const lowBandwidthQualityLabels=Object.freeze({'low-360':'360p',low:'480p','low-720':'720p'});
 function installVideoPlayback(media,wrap,help,item,itemRoot,id){
-  disposeVideoPlayback();const playback=createVideoPlayback(media,wrap,help,item,itemRoot,()=>id===previewRequest),toggle=$('viewerVideoOptions');
+  disposeVideoPlayback();
+  const host=document.createElement('div');host.className='viewer-captions';host.hidden=true;
+  $('viewerQuality').before(host);
+  const playback=createVideoPlayback(media,wrap,help,item,itemRoot,()=>id===previewRequest,host),toggle=$('viewerVideoOptions');
   const qualityHost=$('viewerQuality'),toggleLabel=$('viewerVideoOptionsLabel');
   qualityHost.append(playback.qualitySelect);qualityHost.hidden=false;
   const panel=document.createElement('div');panel.id='videoPreviewOptions';panel.className='video-preview-options';panel.hidden=true;panel.setAttribute('role','region');explorerCopyAttribute(panel,'aria-label','视频播放选项');
@@ -570,15 +573,404 @@ function installVideoPlayback(media,wrap,help,item,itemRoot,id){
     lastWarning=warning?message:'';
   }
   const observer=new MutationObserver(sync);observer.observe(wrap,{attributes:true,attributeFilter:['data-playback-mode','data-playback-notice']});observer.observe(help,{childList:true,subtree:true,characterData:true});toggle.onclick=()=>show(panel.hidden);show(false);sync();
-  videoPlayback={...playback,dispose(){disposed=true;observer.disconnect();playback.dispose();playback.qualitySelect.remove();qualityHost.hidden=true;toggle.onclick=null;toggle.setAttribute('aria-expanded','false');setExplorerCopy(toggleLabel,'播放选项');toggle.classList.remove('is-compatible','has-warning');panel.remove()}};
+  videoPlayback={...playback,dispose(){disposed=true;observer.disconnect();host.remove();playback.dispose();playback.qualitySelect.remove();qualityHost.hidden=true;toggle.onclick=null;toggle.setAttribute('aria-expanded','false');setExplorerCopy(toggleLabel,'播放选项');toggle.classList.remove('is-compatible','has-warning');panel.remove()}};
   return videoPlayback;
 }
-function createVideoPlayback(media,wrap,help,item,itemRoot,isCurrent=()=>true){
+// Use a real text track so fullscreen and the floating preview use the
+// browser's media clock too. Compatibility streams start at a nonzero offset.
+function installCaptionTrack(media,actions,item,itemRoot,offset,duration,signal,host){
+  if(!window.VTTCue||!media.addTextTrack)return;
+  const control=button('AI 字幕',()=>toggle(!enabled),'caption-toggle');
+  const status=document.createElement('small');
+  status.className='caption-status';status.setAttribute('role','status');
+  control.hidden=true;control.setAttribute('aria-pressed','false');
+  if(!host)actions.append(control,status);
+  let track,enabled=false,options,pending,generation=0,origin=0,last=-1;
+
+  const generate=button('预生成全片',()=>batch(false),'caption-generate');
+  const save=button('导出 SRT',()=>batch(true),'caption-export');
+  const progress=document.createElement('small');
+  progress.className='caption-progress';progress.setAttribute('role','status');
+  generate.hidden=save.hidden=true;
+  const warm=button('',warmModel,'caption-warm');
+  const hint=document.createElement('small'),cache=document.createElement('small');
+  hint.className='caption-hint';cache.className='caption-coverage';
+  const label=(btn,key)=>{setExplorerCopy(btn,key);explorerCopyAttribute(btn,'title',key)};
+  warm.hidden=hint.hidden=cache.hidden=true;
+  if(!host)actions.append(warm,generate,save,hint,cache,progress);
+  let job=null,view,overridden=false,checking=0,complete=false,resident=false,warming=false;
+  let poll,cleared,panel,menu,coverage;
+  const countSegments=()=>Math.ceil(duration()/options.Seconds);
+  function show(open){
+    if(!panel||signal.aborted)return;
+    panel.hidden=!open;
+    menu.setAttribute('aria-expanded',String(open));
+    clearTimeout(poll);
+    if(open){
+      $('viewerMore').open=false;
+      $('viewerVideoOptions').setAttribute('aria-expanded','false');
+      $('videoPreviewOptions').hidden=true;
+      if(!job)checkCache();
+      if(options.Export&&options.Available)scheduleStatus();
+    }
+  }
+  if(host){
+    panel=document.createElement('div');
+    panel.id='viewerCaptions';panel.className='video-preview-options caption-panel';panel.hidden=true;
+    panel.setAttribute('role','region');explorerCopyAttribute(panel,'aria-label','字幕设置');
+    const heading=document.createElement('div'),title=document.createElement('strong');
+    heading.className='video-options-heading';setExplorerCopy(title,'AI 字幕');
+    const close=button('✕',()=>{show(false);menu.focus({preventScroll:true})});
+    explorerCopyAttribute(close,'aria-label','关闭');
+    heading.append(title,close);
+    menu=button('',()=>show(panel.hidden),'caption-menu');
+    explorerCopyAttribute(menu,'aria-label','字幕设置');explorerCopyAttribute(menu,'title','字幕设置');
+    menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-controls',panel.id);
+    host.append(control,menu);
+    const body=document.createElement('div');body.className='compat-actions';
+    body.append(status,warm,generate,save,hint,cache,progress);
+    panel.append(heading,body);media.parentElement.append(panel);
+    actions=body;
+    document.addEventListener('pointerdown',event=>{
+      if(!panel.hidden&&!panel.contains(event.target)&&!host.contains(event.target))show(false);
+    },{signal});
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!panel.hidden&&$('viewer').open&&
+         (event.target===document.body||event.target.closest?.('dialog')===$('viewer'))){
+        event.preventDefault();event.stopPropagation();show(false);menu.focus({preventScroll:true});
+      }
+    },{capture:true,signal});
+    signal.addEventListener('abort',()=>{clearTimeout(poll);host.remove();panel.remove()},{once:true});
+  }
+  const setup=button('安装字幕组件',()=>{
+    show(false);
+    media.pause();
+    $('openGeneralSettings').click();
+    $('openCaptionSettings').click();
+  },'caption-setup');
+  setup.hidden=true;
+  actions.append(setup);
+  function paint(){
+    if(!options)return;
+    setup.hidden=!options.Export||options.Available||!$('openGeneralSettings');
+    const admin=options.Export&&options.Available;
+    warm.hidden=generate.hidden=save.hidden=hint.hidden=!admin;
+    warm.disabled=warming||resident||!!job;
+    warm.toggleAttribute('data-ready',resident);
+    generate.toggleAttribute('data-ready',complete&&!job);
+    label(warm,warming?'正在加载本地模型…':resident?'模型已预热':'预热模型');
+    if(!job){
+      generate.disabled=complete||!options.Cache||warming;
+      save.disabled=warming;
+      label(generate,complete?'全片已缓存':'预生成全片');
+      label(save,'导出 SRT');
+    }
+    setExplorerCopy(hint,options.Cache?'预热只加载模型。预生成会缓存全片字幕，重播时可直接使用。':'开启「缓存字幕到磁盘」后可预生成全片。');
+    if(!admin||!options.Cache)cache.hidden=true;
+  }
+  function scheduleStatus(){
+    clearTimeout(poll);
+    if(!panel||panel.hidden||signal.aborted)return;
+    poll=setTimeout(async()=>{
+      try{
+        const state=await api('captions',{Action:'model-status'},itemRoot,signal);
+        if(signal.aborted||panel.hidden)return;
+        if(state.Cleared!==cleared||state.Cache!==options.Cache){
+          complete=false;coverage=null;cache.hidden=true;
+          if(!job)setExplorerCopy(progress,'');
+          if(!job)await checkCache();
+        }
+        if(resident!==state.Resident){resident=state.Resident;paint()}
+      }catch{}
+      scheduleStatus();
+    },4000);
+  }
+  async function warmModel(){
+    if(warming||job)return;
+    warming=true;paint();
+    try{
+      const state=await api('captions',{Action:'warm-player'},itemRoot,signal);
+      resident=state.Resident;
+    }catch(error){if(!signal.aborted)setExplorerCopy(progress,error.message)}
+    finally{warming=false;paint()}
+  }
+  async function checkCache(){
+    const revision=++checking;
+    if(!options?.Export||!options.Available)return;
+    const count=countSegments();
+    if(!Number.isFinite(count)||count<=0||count>100001)return;
+    try{
+      const state=await api('captions',{Action:'coverage',Path:item.Path,Count:count,View:view},itemRoot,signal);
+      if(revision!==checking||signal.aborted)return;
+      const hits=new Set(state.Indexes||[]);
+      resident=state.Resident;cleared=state.Cleared;options.Cache=state.Cache;
+      coverage=options.Cache?{hits,count}:null;
+      complete=options.Cache&&hits.size===count;
+      cache.hidden=!options.Cache;
+      setExplorerCopy(cache,'已缓存 {done} / {count} 段',{done:hits.size,count});
+      paint();
+      return hits;
+    }catch(error){
+      if(revision===checking&&!signal.aborted){complete=false;cache.hidden=true;paint();setExplorerCopy(progress,error.message)}
+    }
+  }
+  function recordSegment(index){
+    if(!coverage||job||index>=coverage.count||coverage.hits.has(index))return;
+    const {hits,count}=coverage;
+    hits.add(index);
+    setExplorerCopy(cache,'已缓存 {done} / {count} 段',{done:hits.size,count});
+    if(hits.size===count)checkCache();
+  }
+  const settings=document.createElement('details'),summary=document.createElement('summary'),fields=document.createElement('div');
+  setExplorerCopy(summary,'字幕语言与样式');
+  for(const [btn,key] of [[control,'AI 字幕'],[generate,'预生成全片'],[save,'导出 SRT']]){
+    setExplorerCopy(btn,key);explorerCopyAttribute(btn,'title',key);
+  }
+  settings.className='caption-view';settings.hidden=true;
+  settings.append(summary,fields);actions.append(settings);
+  function styleCue(cue){
+    cue.snapToLines=false;
+    cue.lineAlign=({bottom:'end',middle:'center',top:'start'})[view.Position];
+    cue.line=({bottom:94,middle:50,top:6})[view.Position];
+  }
+  function styleTrack(){
+    for(const key of ['Size','Background','Color'])media.dataset['caption'+key]=view[key];
+    for(const cues of loaded.values())for(const cue of cues)styleCue(cue);
+  }
+  function updateView(key,value){
+    overridden=true;
+    const wasOriginal=view.Display==='original';
+    view={...view,[key]:value};
+    if(['Language','Target','Display'].includes(key)){
+      if(key!=='Display'||wasOriginal!==(value==='original')){
+        job?.abort();complete=false;coverage=null;cache.hidden=true;setExplorerCopy(progress,'');paint();checkCache();
+      }
+      if(enabled){reset();sync()}
+    }else styleTrack();
+  }
+  function unavailableMessage(){
+    if(!options.Allowed)return '主机尚未允许共享访客生成字幕。请联系管理员开启权限后，再点一次「AI 字幕」。';
+    return options.Export?'请在本机「通用设置 → 媒体预览」下载所需字幕模型':'主机尚未安装所需的字幕模型，请联系管理员在主机上安装。';
+  }
+  function configure(data){
+    options=data;
+    if(data.Allowed&&!overridden){
+      view=data.View;
+      window.buildCaptionFields(fields,data.Fields,view,updateView);
+      styleTrack();
+    }
+    settings.hidden=!data.Available;
+    resident=!!data.Resident;
+    paint();
+  }
+  function cueText(line,display){
+    return line.Chinese&&display!=='original'?line.Chinese+(display==='both'?'\n'+line.Text:''):line.Text;
+  }
+  function stamp(seconds){
+    const n=Math.max(0,Math.round(seconds*1000));
+    const pad=x=>String(x).padStart(2,'0');
+    return pad(Math.floor(n/3600000))+':'+pad(Math.floor(n/60000)%60)+':'+pad(Math.floor(n/1000)%60)+','+String(n%1000).padStart(3,'0');
+  }
+  async function batch(download){
+    if(job){job.abort();return}
+    const config=options,batchView=view,totalTime=duration();
+    if(!Number.isFinite(totalTime)||totalTime<=0){setExplorerCopy(progress,'请等视频时长加载完成');return}
+    const count=Math.ceil(totalTime/config.Seconds);
+    const active=download?save:generate,other=download?generate:save;
+    const ctrl=job=new AbortController(),lines=[];
+    other.disabled=true;warm.disabled=true;label(active,'取消生成');
+    let batchID,ping;
+    try{
+      ({Batch:batchID}=await api('captions',{Action:'batch-start'},itemRoot));
+      ping=setInterval(()=>api('captions',{Action:'batch-ping',Batch:batchID},itemRoot).catch(()=>{}),20000);
+      ctrl.signal.throwIfAborted();
+      const hits=download?null:await checkCache();
+      if(!download&&(!hits||!options.Cache))return;
+      let done=hits?.size||0;
+      for(let index=0;index<count;index++){
+        if(hits?.has(index))continue;
+        setExplorerCopy(progress,'正在生成字幕 · {index} / {count}',{index:done,count});
+        // Let interactive seeks and the current playback window run first.
+        while(pending&&!ctrl.signal.aborted)await new Promise(r=>setTimeout(r,80));
+        ctrl.signal.throwIfAborted();
+        const data=await api('captions',{Action:'segment',Path:item.Path,Index:index,View:batchView,Batch:batchID},itemRoot,ctrl.signal);
+        if(data.CacheFailed&&!download)throw Error('字幕缓存写入失败，请检查磁盘空间和目录权限。');
+        done++;
+        if(download)for(const line of data.Lines||[]){
+          const end=Math.min(totalTime,line.End);
+          if(end>line.Start)lines.push((lines.length+1)+'\r\n'+stamp(line.Start)+' --> '+stamp(end)+'\r\n'+cueText(line,batchView.Display).replace(/\r?\n/g,'\r\n')+'\r\n\r\n');
+        }
+        if(!data.Cached&&index+1<count)await new Promise(r=>setTimeout(r,60));
+      }
+      ctrl.signal.throwIfAborted();
+      if(download){
+        if(!lines.length){setExplorerCopy(progress,'没有识别到对白');return}
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob(['\uFEFF',...lines],{type:'application/x-subrip;charset=utf-8'}));
+        link.download=(item.Name||'video').replace(/\.[^.]+$/,'')+'.srt';
+        link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        setExplorerCopy(progress,'已生成 {count} 条字幕',{count:lines.length});
+      }else{
+        await checkCache();ctrl.signal.throwIfAborted();
+        setExplorerCopy(progress,complete?'全片字幕已生成 · {count} 段':'字幕缓存不完整，可继续生成。',{count});
+      }
+    }catch(error){setExplorerCopy(progress,ctrl.signal.aborted?'已取消生成':error.message)}
+    finally{
+      clearInterval(ping);
+      if(batchID)api('captions',{Action:'batch-end',Batch:batchID},itemRoot).catch(()=>{});
+      job=null;paint();
+      if(!signal.aborted&&(download||!complete))checkCache();
+    }
+  }
+  signal.addEventListener('abort',()=>job?.abort(),{once:true});
+  const loaded=new Map();
+  function discard(index){
+    for(const cue of loaded.get(index)||[])track.removeCue(cue);
+    loaded.delete(index);
+  }
+  function reset(){
+    generation++;
+    pending?.abort();pending=null;
+    for(const index of loaded.keys())discard(index);
+    last=-1;
+  }
+  function sync(){
+    if(!enabled||signal.aborted||media.seeking||media.readyState<1)return;
+    const base=offset(),size=options.Seconds,here=Math.floor((base+media.currentTime)/size);
+    if(base!==origin||here<last||here>last+1){reset();origin=base}
+    last=here;
+    const end=here+options.Ahead/size;
+    for(const index of loaded.keys())if(index<here-1||index>end)discard(index);
+    if(pending)return;
+    for(let index=here;index<=end;index++){
+      if(loaded.has(index))continue;
+      if(index>here&&(media.paused||index*size>=base+media.duration))break;
+      const request=pending=new AbortController(),revision=generation;
+      if(index===here)setExplorerCopy(status,'正在生成字幕…');
+      api('captions',{Action:'segment',Path:item.Path,Index:index,View:view},itemRoot,request.signal).then(result=>{
+        if(generation!==revision||signal.aborted)return;
+        const cues=[];
+        loaded.set(index,cues);
+        for(const line of result.Lines||[]){
+          const start=Math.max(0,line.Start-origin),stop=line.End-origin;
+          if(stop<=start)continue;
+          const text=cueText(line,view.Display);
+          const cue=new VTTCue(start,stop,text.replaceAll('&','&amp;').replaceAll('<','&lt;'));
+          styleCue(cue);track.addCue(cue);cues.push(cue);
+        }
+        setExplorerCopy(status,'{mode} · {target}',{
+          mode:()=>explorerText(result.Cached?'已读取缓存':result.Device==='cuda'?'GPU 识别':'本地识别'),
+          target:()=>view.Display==='original'||result.Language===view.Target?explorerText('原文'):(view.Display==='both'?explorerText('双语')+' · ':'')+view.Target.toUpperCase()
+        });
+        if(result.CacheFailed){setExplorerCopy(progress,'字幕缓存写入失败，请检查磁盘空间和目录权限。');complete=false;paint()}
+        else if(options.Cache)recordSegment(index);
+        pending=null;sync();
+      }).catch(error=>{
+        if(generation!==revision||signal.aborted)return;
+        toggle(false);
+        if(!local&&error.status===404){
+          // Guest access may have been revoked during playback.
+          const stopped=generation;
+          api('captions',{Action:'options'},itemRoot,signal).then(data=>{
+            if(signal.aborted||generation!==stopped||data.Allowed)return;
+            configure(data);setExplorerCopy(status,unavailableMessage());
+          }).catch(()=>{});
+        }
+        setExplorerCopy(status,error.message);show(true);
+      });
+      break;
+    }
+  }
+  async function toggle(on,refresh=true){
+    reset();enabled=false;
+    if(track)track.mode='disabled';
+    control.setAttribute('aria-pressed','false');setExplorerCopy(status,'');
+    if(!on)return;
+    const revision=generation;
+    try{
+      if(refresh){
+        const data=await api('captions',{Action:'options'},itemRoot,signal);
+        if(signal.aborted||revision!==generation)return;
+        configure(data);
+      }
+      if(signal.aborted||revision!==generation)return;
+      if(!options.Available){show(true);setExplorerCopy(status,unavailableMessage());return}
+      track??=media.addTextTrack('subtitles',explorerText('AI 字幕'),'und');
+      track.mode='showing';enabled=true;
+      control.setAttribute('aria-pressed','true');sync();
+    }catch(e){if(!signal.aborted){setExplorerCopy(status,e.message);show(true)}}
+  }
+  for(const event of ['loadedmetadata','seeked','timeupdate','playing'])media.addEventListener(event,sync,{signal});
+  media.addEventListener('emptied',reset,{signal});
+  media.addEventListener('loadedmetadata',()=>{if(panel&&!panel.hidden&&!job)checkCache()},{signal});
+  signal.addEventListener('abort',()=>toggle(false),{once:true});
+  api('captions',{Action:'options'},itemRoot,signal).then(data=>{
+    if(signal.aborted||typeof data?.Allowed!=='boolean')return;
+    configure(data);control.hidden=false;
+    if(!data.Available)setExplorerCopy(status,unavailableMessage());
+    if(host)host.hidden=false;
+    else if(data.Export){
+      const popup=actions.closest('details');
+      popup?.addEventListener('toggle',()=>{if(popup.open&&!job)checkCache()},{signal});
+    }
+    if(options.Auto&&options.Available)toggle(true,false);
+    else if(options.Preload&&options.Available)api('captions',{Action:'prepare'},itemRoot,signal).catch(()=>{});
+  }).catch(()=>{});
+}
+
+// Electron probes its own windows before upgrading. Playback opened from the
+// tray in a regular browser isn't visible to that probe once the file buffers.
+function watchBrowserPlayback(media,signal){
+  if(!local||boot?.Remote||!boot?.ToolboxURL||window.hamsterDesktop||window.parent?.hamsterDesktop)return;
+  const token=new URL(boot.ToolboxURL,location.href).searchParams.get('session');
+  if(!token)return;
+  const post=(Action,PlaybackID)=>fetch('/api/application-update',{
+    method:'POST',credentials:'same-origin',keepalive:Action==='playback-end',
+    headers:{'Content-Type':'application/json','X-Toolbox-Token':token},
+    body:JSON.stringify({Action,PlaybackID}),signal:AbortSignal.timeout?.(10000)
+  });
+  const release=id=>post('playback-end',id).catch(()=>{});
+  let current=null;
+  function stop(){
+    if(!current)return;
+    clearInterval(current.timer);
+    if(current.id)release(current.id);
+    current=null;
+  }
+  function start(){
+    if(current||media.paused||media.ended||media.error)return;
+    const lease=current={id:'',pending:false};
+    async function pulse(){
+      if(lease.pending||current!==lease)return;
+      lease.pending=true;
+      try{
+        const response=await post('playback',lease.id);
+        if(response.status===404){lease.id='';return}
+        if(!response.ok)return;
+        const {PlaybackID}=await response.json();
+        // Pause or close may precede the first response.
+        if(current!==lease){if(!lease.id&&PlaybackID)release(PlaybackID);return}
+        lease.id=PlaybackID;
+      }catch{}finally{lease.pending=false}
+    }
+    lease.timer=setInterval(pulse,20000);
+    pulse();
+  }
+  media.addEventListener('play',start,{signal});
+  for(const event of ['pause','ended','error','emptied'])media.addEventListener(event,stop,{signal});
+  window.addEventListener('pagehide',stop,{signal});
+  window.addEventListener('pageshow',start,{signal});
+  signal.addEventListener('abort',stop,{once:true});
+  start();
+}
+
+function createVideoPlayback(media,wrap,help,item,itemRoot,isCurrent=()=>true,captionHost=null){
   wrap.dataset.playbackMode='native';
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   // iOS playback expects a seekable file or a native HLS stream.
   const mobileHLS=appleMobile&&Boolean(media.canPlayType('application/vnd.apple.mpegurl'));
   const controller=new AbortController();let info=null,infoPromise=null,mode='native',baseTime=0,disposed=false,seeking=false,seekTimer,slowTimer,bufferTimer=null,manualOriginal=false,requested=false,wantsPlay=false,playRevision=0,switchRevision=0,restoreNative=null,lastPosition=0,networkNotice=false,sourceProbe=null;
+  watchBrowserPlayback(media,controller.signal);
   let pendingMode='';
   function setHelp(source,values){
     wrap.dataset.playbackNotice=source;
@@ -695,6 +1087,7 @@ function createVideoPlayback(media,wrap,help,item,itemRoot,isCurrent=()=>true){
     else startStreamPlayback(mode,wantsPlay,position);
   });reconnect.hidden=true;
   actions.append(qualitySelect,compatible,original,retry,reconnect);wrap.append(actions);
+  installCaptionTrack(media,actions,item,itemRoot,()=>baseTime,()=>info?.Duration||baseTime+media.duration,controller.signal,captionHost);
   const controls=document.createElement('div');controls.className='stream-controls';controls.hidden=true;
   controls.setAttribute('role','group');explorerCopyAttribute(controls,'aria-label','视频播放控制');
   function togglePlayback(){if(media.paused||media.ended)resumePlayback();else media.pause()}
@@ -1162,7 +1555,7 @@ function configureCompactViewer(){
   const saveSlot=node=>{const slot=document.createComment('preview-action');node.before(slot);return{node,slot}};
   if(!compactViewerSlots)compactViewerSlots=['viewerInfo','viewerTextActions','viewerQueueToggle','viewerNative','viewerDownload','viewerVideoOptions','viewerImageActions'].map(id=>saveSlot($(id)));
   if(pin&&!compactViewerSlots.some(item=>item.node===pin))compactViewerSlots.push(saveSlot(pin));
-  const videoWideWidth=pin?1260:1180;
+  const videoWideWidth=pin?1370:1290;
   const media=['image','video'].includes(viewer.dataset.kind);
   const root=document.documentElement;
   const extraWidth=media&&(!root.lang.startsWith('zh')||root.dataset.uiFont==='mono'||root.dataset.uiFont==='serif')?160:0;

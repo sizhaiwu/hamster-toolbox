@@ -1,3 +1,14 @@
+<div id="updateReminder" role="region" hidden aria-labelledby="updateReminderTitle">
+  <div class="reminder-heading">
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6M12 17V8m-4 4 4-4 4 4"/></svg>
+    <strong id="updateReminderTitle" role="status"></strong>
+  </div>
+  <button id="updateReminderNotes" type="button" data-ui-copy>查看更新内容</button>
+  <div class="reminder-actions">
+    <button id="updateReminderLater" type="button" data-ui-copy data-ui-title="一小时后提醒" title="一小时后提醒">稍后提醒</button>
+    <button id="updateReminderAction" type="button"></button>
+  </div>
+</div>
 <dialog id="generalSettingsDialog" aria-labelledby="generalSettingsTitle">
 <div class="section-title">
   <b id="generalSettingsTitle" data-ui-copy>通用设置</b>
@@ -196,6 +207,79 @@
         </div>
         <p class="settings-card-note" data-ui-copy>右键「打开方式」可为单个文件临时选择。独立窗口和 mpv 不可用时回到当前页预览。</p>
       </div>
+      <section id="desktopSubtitleSettings" hidden aria-labelledby="desktopSubtitleTitle">
+        <h3 class="settings-group-heading" id="desktopSubtitleTitle" data-ui-copy>桌面实时字幕</h3>
+        <div class="settings-card">
+          <div class="settings-row">
+            <label for="desktopSubtitleDevice" data-ui-copy>播放设备</label>
+            <select id="desktopSubtitleDevice" aria-describedby="desktopSubtitlePrivacy desktopSubtitleStatus" disabled></select>
+            <button type="button" id="desktopSubtitleRefresh" data-ui-copy data-action-icon="refresh">刷新</button>
+          </div>
+          <p class="settings-card-note" id="desktopSubtitlePrivacy" data-ui-copy>仅采集所选设备播放的声音，包括浏览器、网盘客户端、其他应用和通知。音频在本机实时处理，不录音、不保存，不使用麦克风。受保护的内容可能无法采集。</p>
+          <div class="settings-row">
+            <span class="settings-copy"><span data-ui-copy>沿用下方的字幕模型、语言和翻译设置</span><small id="desktopSubtitleStatus" role="status"></small></span>
+            <button id="desktopSubtitleOpen" class="primary" type="button" disabled></button>
+          </div>
+        </div>
+      </section>
+      <div id="captionSettings" hidden>
+        <h3 class="settings-group-heading" data-ui-copy>AI 实时字幕 · 本地</h3>
+        <div class="settings-card">
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>打开视频时自动开启<small data-ui-copy>mpv 点 CC 开关字幕，旁边的箭头可调整语言和样式。当前页预览请点顶部「AI 字幕」。音频仅在本机处理。</small></span><input type="checkbox" role="switch" data-cc="Auto"></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>打开视频时预热字幕模型<small data-ui-copy>仅在手动开启字幕时生效。打开本机视频即加载模型，暂时占用内存和显存，空闲后自动释放。</small></span><input type="checkbox" role="switch" data-cc="Preload"></label>
+          <div id="captionMachine" hidden>
+            <strong id="captionDevices"></strong>
+            <span id="captionRoute"></span>
+            <small id="captionReason"></small>
+            <details>
+              <summary data-ui-copy>我的设备适合哪种配置？</summary>
+              <p data-ui-copy>本地字幕组件适用于 Windows x64，无需独立显卡。只有 AMD、Intel 显卡或没有独显时，使用 CPU 识别和翻译，建议先试 Base 或 Small。处理速度取决于 CPU，可能跟不上播放。</p>
+              <p data-ui-copy>支持 CUDA 的 NVIDIA 显卡可安装加速组件，建议使用最新驱动。可点下方「预热模型」确认实际识别设备。显存紧张时优先把翻译交给 CPU，或调低显存预算。GPU 初始化失败时自动改用 CPU。</p>
+              <p data-ui-copy>首次使用需下载或离线导入组件，之后可离线使用。Small 加多语言翻译建议预留 2 GiB 磁盘，Turbo 加 NVIDIA 和增强翻译建议预留 8 GiB。共享播放使用运行工具箱的电脑处理。</p>
+            </details>
+          </div>
+          <section id="captionAssets" aria-label="模型管理" data-ui-copy data-ui-aria-label="模型管理" hidden>
+            <div id="captionSetup"></div>
+            <div id="captionJob" hidden>
+              <div><span role="status" id="captionJobText"></span><button type="button" id="captionCancel" data-ui-copy>取消下载</button></div>
+              <progress aria-label="字幕组件安装进度" data-ui-copy data-ui-aria-label="字幕组件安装进度" id="captionProgress"></progress>
+              <small id="captionFile"></small>
+            </div>
+            <label class="settings-row"><span class="settings-copy" data-ui-copy>识别模型<small data-ui-copy>负责听写原文，译文由翻译模型生成。</small></span><select data-cc="Model" aria-describedby="captionRecommendation"><option value="base">Whisper Base</option><option value="small">Whisper Small</option><option value="medium">Whisper Medium</option><option value="turbo">Whisper Large V3 Turbo</option><option value="kotoba">Kotoba Whisper v2.0</option><option value="qwen06">Qwen3-ASR 0.6B</option><option value="qwen17">Qwen3-ASR 1.7B</option></select></label>
+            <div id="captionRecommendation"></div>
+            <details id="captionCompare">
+              <summary data-ui-copy>对比 7 款识别模型</summary>
+              <div id="captionChoices"></div>
+              <small data-ui-copy>大小仅含识别模型。实际速度和准确度取决于设备与音频质量。</small>
+            </details>
+            <div id="captionPackages"></div>
+            <details id="captionManage">
+              <summary data-ui-copy>组件管理与存放位置</summary>
+              <div id="captionLocation"></div>
+              <div id="captionInstalled"></div>
+            </details>
+            <details id="captionManual" hidden>
+              <summary data-ui-copy>下载遇到问题？手动安装</summary>
+              <p data-ui-copy>点击文件名下载，或逐个复制链接到浏览器。请下载该组件的全部文件，按原名放入对应目录，无需解压。放好后点击「校验并导入」。</p>
+              <div id="captionSources"></div>
+            </details>
+          </section>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>识别设备<small id="captionDeviceHint" data-ui-copy>多个视频共用模型，选择仅 CPU 也会关闭翻译加速。</small></span><select data-cc="Device"><option value="auto" data-ui-copy>自动 · 优先 NVIDIA</option><option value="cuda">NVIDIA CUDA</option><option value="cpu" data-ui-copy>仅 CPU</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>日语翻译模型<small data-ui-copy>1.8B 适合实时播放。7B 下载约 4.3 GiB，延迟更高，可对比复杂语境，未必更准确。轻量模式不加载这两款模型。</small></span><select data-cc="Translator"><option value="">HY-MT 1.5 · 1.8B</option><option value="mt7">HY-MT 1.5 · 7B Q4</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>日语翻译<small id="captionModelHint" data-ui-copy>未安装增强模型时自动使用轻量翻译。</small></span><select data-cc="Engine"><option value="quality" data-ui-copy>增强 · CPU 翻译</option><option value="gpu" data-ui-copy>增强 · NVIDIA 加速</option><option value="lite" data-ui-copy>轻量 · 多语言</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>显存预算<small data-ui-copy>估算值，实际峰值可能更高。Base 和 Small 约 1 GiB，Medium、Turbo 和 Kotoba 约 2 GiB。翻译另计，1.8B 预留 2 GiB，7B 预留 6 GiB。</small></span><select data-cc="Budget"><option value="0" data-ui-copy>按设备设置</option><option value="1024" data-ui-copy>约 1 GiB</option><option value="2048" data-ui-copy>约 2 GiB</option><option value="4096" data-ui-copy>约 4 GiB</option><option value="8192" data-ui-copy>约 8 GiB</option></select></label>
+          <div id="captionViewFields"></div>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>提前识别</span><select data-cc="Ahead"><option value="12" data-ui-copy>12 秒</option><option value="24" data-ui-copy>24 秒</option><option value="48" data-ui-copy>48 秒</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>空闲后释放模型</span><select data-cc="Idle"><option value="15" data-ui-copy>15 秒</option><option value="60" data-ui-copy>1 分钟</option><option value="180" data-ui-copy>3 分钟</option></select></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>允许共享访客生成字幕<small data-ui-copy>访客需在播放器中手动开启 AI 字幕。仅处理共享范围内的视频，使用本机算力。</small></span><input type="checkbox" role="switch" data-cc="Guests"></label>
+          <label class="settings-row"><span class="settings-copy" data-ui-copy>缓存字幕到磁盘<small data-ui-copy>仅保存文字和时间，最多约 128 MiB。关闭后不再读写已有缓存。</small></span><input type="checkbox" role="switch" data-cc="Cache"></label>
+          <p id="captionStorage" class="settings-card-note"></p>
+          <button type="button" id="captionCacheFolder" data-ui-copy>打开字幕缓存目录</button>
+          <p class="settings-card-note" data-ui-copy>预热只加载模型。预生成会缓存全片字幕，重播时可直接使用。</p>
+          <div class="settings-row"><button type="button" data-cc-action="warm" data-ui-copy>预热模型</button><button type="button" data-cc-action="release" data-ui-copy>释放模型</button><button type="button" data-cc-action="clear" data-ui-copy>清空字幕缓存</button></div>
+          <p id="captionNotice" role="status" class="settings-card-note"></p>
+        </div>
+      </div>
       <h3 class="settings-group-heading" data-ui-copy>网页播放</h3>
       <div class="settings-card">
         <label class="settings-row"><span class="settings-copy" data-ui-copy>打开视频自动播放</span><input id="BrowserAutoPlay" type="checkbox" role="switch" checked></label>
@@ -216,6 +300,10 @@
     <section id="generalNetwork" role="tabpanel" aria-labelledby="generalTabNetwork" hidden>
       <h2 class="settings-page-heading" data-ui-copy>共享与远程</h2>
       <div class="settings-card"><div class="settings-row"><span class="settings-copy" data-ui-copy>访问设置<small data-ui-copy>管理共享目录、管理员验证、访问端口与地址。</small></span><button id="openNetworkSettings" type="button" class="primary" data-action-icon="network" data-ui-copy>配置访问</button></div></div>
+      <div id="guestCaptionCard" class="settings-card" hidden>
+        <label class="settings-row"><span class="settings-copy" data-ui-copy>允许共享访客生成字幕<small data-ui-copy>访客需在播放器中手动开启 AI 字幕。仅处理共享范围内的视频，使用本机算力。</small></span><input id="guestCaptionAccess" type="checkbox" role="switch" disabled></label>
+        <div class="settings-row"><span id="guestCaptionStatus" class="settings-copy" role="status"></span><button id="openCaptionSettings" type="button" data-ui-copy>字幕设置</button></div>
+      </div>
     </section>
 
     <section id="generalUpdate" role="tabpanel" aria-labelledby="generalTabUpdate" hidden>

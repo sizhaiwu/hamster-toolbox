@@ -156,3 +156,153 @@ PDF 图册索引	PDF contact sheet	PDF 圖冊索引	PDF 画像一覧	PDF 사진 
 数据目录正在被另一个工具箱使用，或文件系统不支持独占锁。请退出原实例，或用 -data 指定其他目录：%w	Data folder in use or locking unavailable. Quit the other instance or choose another folder with -data: %w	資料目錄使用中或無法鎖定。請結束原執行個體或用 -data 指定其他目錄：%w	データフォルダーが使用中またはロックできません。既存のアプリを終了するか -data で別のフォルダーを指定してください：%w	데이터 폴더가 사용 중이거나 잠글 수 없습니다. 기존 앱을 닫거나 -data로 다른 폴더를 지정하세요: %w	Datenordner belegt oder nicht sperrbar. Andere Instanz beenden oder mit -data einen anderen Ordner wählen: %w	Dossier utilisé ou verrouillage impossible. Fermez l’autre instance ou changez de dossier avec -data : %w	Carpeta ocupada o no se puede bloquear. Cierre la otra instancia o elija otra carpeta con -data: %w
 请先保存编辑内容，等待文件操作完成并关闭正在播放的媒体。	Save your edits, wait for file operations and close playing media first.	請先儲存編輯內容，等待檔案操作完成並關閉媒體播放。	編集内容を保存し、ファイル操作の完了を待って再生中のメディアを閉じてください。	먼저 편집 내용을 저장하고 파일 작업이 끝날 때까지 기다린 후 재생 중인 미디어를 닫으세요.	Änderungen speichern, Dateivorgänge abwarten und Medienwiedergabe schließen.	Enregistrez les modifications, attendez la fin des opérations et fermez les médias en cours de lecture.	Guarda los cambios, espera a que terminen las operaciones y cierra los medios en reproducción.
 仍有活动任务，请稍后再试。	Tasks are still active. Try again later.	仍有工作執行中，請稍後再試。	タスクの実行中です。後でもう一度お試しください。	작업 중입니다. 나중에 다시 시도하세요.	Aufgaben laufen noch. Später erneut versuchen.	Des tâches sont encore actives. Réessayez plus tard.	Hay tareas activas. Inténtalo más tarde.
+AI 字幕	AI captions	AI 字幕	AI 字幕	AI 자막	KI-Untertitel	Sous-titres IA	Subtítulos de IA
+预热模型	Preload model	預熱模型	モデルを先読み	모델 미리 로드	Modell vorladen	Précharger	Cargar modelo
+预热中…	Loading…	預熱中…	読込中…	로드 중…	Lädt…	Chargement…	Cargando…
+模型已就绪	Model ready	模型已就緒	モデル準備完了	모델 준비됨	Modell bereit	Modèle prêt	Modelo listo
+预生成全片	Generate full video	預先產生全片	全編を事前生成	전체 자막 생성	Ganzes Video	Tout générer	Generar todo
+全片已缓存	All captions cached	全片已快取	全編を保存済み	전체 자막 저장됨	Alles gespeichert	Tout en cache	Todo en caché
+检查缓存…	Checking cache…	檢查快取…	キャッシュ確認中…	캐시 확인 중…	Cache prüfen…	Vérification…	Verificando…
+取消生成	Cancel generation	取消產生	生成を中止	생성 취소	Abbrechen	Annuler	Cancelar
+缓存已关闭	Cache disabled	快取已關閉	キャッシュ無効	캐시 꺼짐	Cache aus	Cache désactivé	Caché desactivada
+已取消生成	Caption generation canceled	已取消產生字幕	字幕生成を中止しました	자막 생성 취소됨	Untertitelgenerierung abgebrochen	Génération annulée	Generación de subtítulos cancelada
+字幕缓存不完整，请重新生成	Incomplete caption cache. Generate again.	字幕快取不完整，請重新產生	キャッシュが不完全です。再生成してください	자막 캐시가 불완전합니다. 다시 생성하세요	Untertitelcache unvollständig. Erneut erstellen.	Cache des sous-titres incomplet. Relancez la génération.	Caché incompleta. Vuelve a generar los subtítulos.
+字幕缓存写入失败，请检查磁盘空间和目录权限	Cannot save captions. Check disk space and folder permissions.	無法寫入字幕快取，請檢查磁碟空間和資料夾權限	保存できません。空き容量と権限を確認してください	저장할 수 없습니다. 디스크 공간과 폴더 권한을 확인하세요	Speichern fehlgeschlagen. Speicherplatz und Ordnerrechte prüfen.	Échec de l’enregistrement. Vérifiez l’espace disque et les droits.	No se pudo guardar. Revisa el espacio y los permisos de carpeta.
+请先在媒体预览设置中开启字幕缓存	Enable the caption cache in Media preview settings first.	請先在媒體預覽設定中開啟字幕快取	メディアプレビュー設定で字幕キャッシュを有効にしてください	미디어 미리 보기 설정에서 자막 캐시를 켜세요	Untertitelcache unter Medienvorschau aktivieren.	Activez le cache des sous-titres dans Aperçu multimédia.	Activa la caché de subtítulos en Vista previa multimedia.
+请等视频时长加载完成	Wait for the video duration to load.	請等待影片長度載入	動画の長さを読み込み中です	동영상 길이를 불러올 때까지 기다리세요	Warten, bis die Videodauer geladen ist.	Attendez le chargement de la durée.	Espera a que se cargue la duración.
+未安装字幕组件	Caption components are missing	未安裝字幕元件	字幕コンポーネントが未導入です	자막 구성 요소가 설치되지 않았습니다	Untertitelkomponenten fehlen	Composants de sous-titrage manquants	Faltan componentes para los subtítulos
+字幕处理中，请稍后再试	Processing captions. Try again shortly.	字幕處理中，請稍後再試	字幕を処理中です。後で再試行してください	자막 처리 중입니다. 잠시 후 다시 시도하세요	Untertitel werden verarbeitet. Bitte später erneut versuchen.	Sous-titrage en cours. Réessayez plus tard.	Generando subtítulos. Inténtalo más tarde.
+正在生成字幕…	Generating captions…	正在生成字幕…	字幕を生成中…	자막 생성 중…	Erstelle Untertitel…	Génération des sous-titres…	Generando subtítulos…
+对白语言	Speech language	對白語言	音声言語	음성 언어	Gesprochene Sprache	Langue parlée	Idioma hablado
+字幕语言	Subtitle language	字幕語言	字幕言語	자막 언어	Zielsprache	Langue cible	Idioma de subtítulos
+字幕显示	Display	字幕顯示	字幕表示	표시	Anzeige	Affichage	Visualización
+仅译文	Translation only	僅譯文	訳文のみ	번역만	Nur Übersetzung	Traduction seule	Solo traducción
+译文和原文	Translation and original	譯文和原文	訳文と原文	번역과 원문	Übersetzung und Original	Traduction et original	Traducción y original
+仅原文	Original only	僅原文	原文のみ	원문만	Nur Original	Original seul	Solo original
+字号	Font size	字號	文字サイズ	글자 크기	Schriftgröße	Taille	Tamaño
+文字颜色	Text color	文字顏色	文字色	글자색	Textfarbe	Couleur	Color
+白色	White	白色	白	흰색	Weiß	Blanc	Blanco
+浅黄	Light yellow	淺黃	薄黄	연노랑	Hellgelb	Jaune clair	Amarillo claro
+浅蓝	Light blue	淺藍	水色	하늘색	Hellblau	Bleu clair	Azul claro
+文字背景	Background	文字背景	背景	배경	Hintergrund	Fond	Fondo
+描边	Outline	描邊	縁取り	윤곽선	Kontur	Contour	Contorno
+半透明黑底	Translucent black	半透明黑底	半透明の黒	반투명 검정	Schwarz transparent	Noir translucide	Negro translúcido
+显示位置	Position	顯示位置	位置	위치	Position	Position	Posición
+底部	Bottom	底部	下	아래	Unten	Bas	Abajo
+居中	Center	居中	中央	가운데	Mitte	Centre	Centro
+顶部	Top	頂部	上	위	Oben	Haut	Arriba
+请到「通用设置 → 媒体预览」下载所需字幕模型	Download caption models under Settings → Media preview	請到「通用設定 → 媒體預覽」下載所需字幕模型	設定 → メディアプレビューでモデルを入手してください	설정 → 미디어 미리 보기에서 모델을 받으세요	Unter Einstellungen → Medienvorschau Modelle laden	Téléchargez les modèles dans Paramètres → Aperçu multimédia	Descarga modelos en Ajustes → Vista previa multimedia
+本地字幕识别失败，请检查模型和语言设置	Recognition failed. Check model and language.	本地字幕識別失敗，請檢查模型和語言設定	モデルと言語を確認してください	모델과 언어를 확인하세요	Modell und Sprache prüfen	Vérifiez le modèle et la langue	Revisa el modelo y el idioma
+AI 字幕组件无法启动，请检查组件安装	Cannot start captions. Check installed components.	AI 字幕元件無法啟動，請檢查元件安裝	字幕の導入状況を確認してください	자막 모듈을 확인하세요	Installation der Module prüfen	Vérifiez les modules installés	Revisa la instalación de subtítulos
+字幕设置	Caption settings	字幕設定	字幕設定	자막 설정	Untertiteleinstellungen	Réglages des sous-titres	Ajustes de subtítulos
+开关字幕	Toggle captions	開關字幕	字幕切替	자막 전환	Untertitel umschalten	Activer les sous-titres	Alternar subtítulos
+无法读取字幕音频	Cannot read audio for captions	無法讀取字幕音訊	字幕用音声を読み取れません	오디오를 읽을 수 없습니다	Audio nicht lesbar	Audio illisible	No se puede leer el audio
+请先选择视频内的音轨	Select an embedded audio track	請先選取影片內的音軌	動画内の音声を選択してください	내장 오디오 트랙을 선택하세요	Interne Tonspur auswählen	Choisissez une piste audio interne	Selecciona una pista de audio interna
+自动检测	Auto	自動偵測	自動検出	자동 감지	Automatisch	Auto	Auto
+无	None	無	なし	없음	Keine	Aucun	Ninguno
+播放速度	Speed	播放速度	再生速度	재생 속도	Tempo	Vitesse	Velocidad
+全屏	Fullscreen	全螢幕	全画面	전체 화면	Vollbild	Plein écran	Pantalla completa
+中文	Chinese	中文	中国語	중국어	Chinesisch	chinois	chino
+英语	English	英文	英語	영어	Englisch	anglais	inglés
+日语	Japanese	日文	日本語	일본어	Japanisch	japonais	japonés
+韩语	Korean	韓文	韓国語	한국어	Koreanisch	coréen	coreano
+西班牙语	Spanish	西班牙文	スペイン語	스페인어	Spanisch	espagnol	español
+法语	French	法文	フランス語	프랑스어	Französisch	français	francés
+德语	German	德文	ドイツ語	독일어	Deutsch	allemand	alemán
+俄语	Russian	俄文	ロシア語	러시아어	Russisch	russe	ruso
+葡萄牙语	Portuguese	葡萄牙文	ポルトガル語	포르투갈어	Portugiesisch	portugais	portugués
+意大利语	Italian	義大利文	イタリア語	이탈리아어	Italienisch	italien	italiano
+阿拉伯语	Arabic	阿拉伯文	アラビア語	아랍어	Arabisch	arabe	árabe
+印地语	Hindi	印地文	ヒンディー語	힌디어	Hindi	hindi	hindi
+泰语	Thai	泰文	タイ語	태국어	Thailändisch	thaï	tailandés
+越南语	Vietnamese	越南文	ベトナム語	베트남어	Vietnamesisch	vietnamien	vietnamita
+印度尼西亚语	Indonesian	印尼文	インドネシア語	인도네시아어	Indonesisch	indonésien	indonesio
+土耳其语	Turkish	土耳其文	トルコ語	튀르키예어	Türkisch	turc	turco
+乌克兰语	Ukrainian	烏克蘭文	ウクライナ語	우크라이나어	Ukrainisch	ukrainien	ucraniano
+南非荷兰语	Afrikaans	南非荷蘭文	アフリカーンス語	아프리칸스어	Afrikaans	afrikaans	afrikáans
+阿姆哈拉语	Amharic	阿姆哈拉文	アムハラ語	암하라어	Amharisch	amharique	amárico
+阿塞拜疆语	Azerbaijani	亞塞拜然文	アゼルバイジャン語	아제르바이잔어	Aserbaidschanisch	azerbaïdjanais	azerbaiyano
+巴什基尔语	Bashkir	巴什喀爾文	バシキール語	바슈키르어	Baschkirisch	bachkir	baskir
+白俄罗斯语	Belarusian	白俄羅斯文	ベラルーシ語	벨라루스어	Belarussisch	biélorusse	bielorruso
+保加利亚语	Bulgarian	保加利亞文	ブルガリア語	불가리아어	Bulgarisch	bulgare	búlgaro
+孟加拉语	Bangla	孟加拉文	ベンガル語	벵골어	Bengalisch	bengali	bengalí
+布列塔尼语	Breton	布列塔尼文	ブルトン語	브르타뉴어	Bretonisch	breton	bretón
+波斯尼亚语	Bosnian	波士尼亞文	ボスニア語	보스니아어	Bosnisch	bosniaque	bosnio
+加泰罗尼亚语	Catalan	加泰蘭文	カタロニア語	카탈로니아어	Katalanisch	catalan	catalán
+捷克语	Czech	捷克文	チェコ語	체코어	Tschechisch	tchèque	checo
+威尔士语	Welsh	威爾斯文	ウェールズ語	웨일스어	Walisisch	gallois	galés
+丹麦语	Danish	丹麥文	デンマーク語	덴마크어	Dänisch	danois	danés
+希腊语	Greek	希臘文	ギリシャ語	그리스어	Griechisch	grec	griego
+爱沙尼亚语	Estonian	愛沙尼亞文	エストニア語	에스토니아어	Estnisch	estonien	estonio
+波斯语	Persian	波斯文	ペルシア語	페르시아어	Persisch	persan	persa
+芬兰语	Finnish	芬蘭文	フィンランド語	핀란드어	Finnisch	finnois	finés
+加利西亚语	Galician	加利西亞文	ガリシア語	갈리시아어	Galicisch	galicien	gallego
+古吉拉特语	Gujarati	古吉拉特文	グジャラート語	구자라트어	Gujarati	goudjarati	guyaratí
+豪萨语	Hausa	豪薩文	ハウサ語	하우사어	Haussa	haoussa	hausa
+希伯来语	Hebrew	希伯來文	ヘブライ語	히브리어	Hebräisch	hébreu	hebreo
+克罗地亚语	Croatian	克羅埃西亞文	クロアチア語	크로아티아어	Kroatisch	croate	croata
+海地克里奥尔语	Haitian Creole	海地文	ハイチ・クレオール語	아이티어	Haiti-Kreolisch	créole haïtien	criollo haitiano
+匈牙利语	Hungarian	匈牙利文	ハンガリー語	헝가리어	Ungarisch	hongrois	húngaro
+亚美尼亚语	Armenian	亞美尼亞文	アルメニア語	아르메니아어	Armenisch	arménien	armenio
+冰岛语	Icelandic	冰島文	アイスランド語	아이슬란드어	Isländisch	islandais	islandés
+格鲁吉亚语	Georgian	喬治亞文	ジョージア語	조지아어	Georgisch	géorgien	georgiano
+哈萨克语	Kazakh	哈薩克文	カザフ語	카자흐어	Kasachisch	kazakh	kazajo
+高棉语	Khmer	高棉文	クメール語	크메르어	Khmer	khmer	jemer
+卡纳达语	Kannada	坎那達文	カンナダ語	칸나다어	Kannada	kannada	canarés
+卢森堡语	Luxembourgish	盧森堡文	ルクセンブルク語	룩셈부르크어	Luxemburgisch	luxembourgeois	luxemburgués
+林加拉语	Lingala	林加拉文	リンガラ語	링갈라어	Lingala	lingala	lingala
+老挝语	Lao	寮文	ラオ語	라오어	Laotisch	lao	lao
+立陶宛语	Lithuanian	立陶宛文	リトアニア語	리투아니아어	Litauisch	lituanien	lituano
+拉脱维亚语	Latvian	拉脫維亞文	ラトビア語	라트비아어	Lettisch	letton	letón
+马拉加斯语	Malagasy	馬達加斯加文	マダガスカル語	말라가시어	Malagasy	malgache	malgache
+马其顿语	Macedonian	馬其頓文	マケドニア語	마케도니아어	Mazedonisch	macédonien	macedonio
+马拉雅拉姆语	Malayalam	馬來亞拉姆文	マラヤーラム語	말라얄람어	Malayalam	malayalam	malayálam
+蒙古语	Mongolian	蒙古文	モンゴル語	몽골어	Mongolisch	mongol	mongol
+马拉地语	Marathi	馬拉地文	マラーティー語	마라티어	Marathi	marathi	maratí
+马来语	Malay	馬來文	マレー語	말레이어	Malaiisch	malais	malayo
+缅甸语	Burmese	緬甸文	ミャンマー語	버마어	Birmanisch	birman	birmano
+尼泊尔语	Nepali	尼泊爾文	ネパール語	네팔어	Nepalesisch	népalais	nepalí
+荷兰语	Dutch	荷蘭文	オランダ語	네덜란드어	Niederländisch	néerlandais	neerlandés
+挪威语	Norwegian	挪威文	ノルウェー語	노르웨이어	Norwegisch	norvégien	noruego
+奥克语	Occitan	奧克西坦文	オック語	오크어	Okzitanisch	occitan	occitano
+旁遮普语	Punjabi	旁遮普文	パンジャブ語	펀자브어	Punjabi	pendjabi	punyabí
+波兰语	Polish	波蘭文	ポーランド語	폴란드어	Polnisch	polonais	polaco
+普什图语	Pashto	普什圖文	パシュトゥー語	파슈토어	Paschtu	pachto	pastún
+罗马尼亚语	Romanian	羅馬尼亞文	ルーマニア語	루마니아어	Rumänisch	roumain	rumano
+信德语	Sindhi	信德文	シンド語	신디어	Sindhi	sindhi	sindi
+僧伽罗语	Sinhala	僧伽羅文	シンハラ語	싱할라어	Singhalesisch	cingalais	cingalés
+斯洛伐克语	Slovak	斯洛伐克文	スロバキア語	슬로바키아어	Slowakisch	slovaque	eslovaco
+斯洛文尼亚语	Slovenian	斯洛維尼亞文	スロベニア語	슬로베니아어	Slowenisch	slovène	esloveno
+索马里语	Somali	索馬利文	ソマリ語	소말리아어	Somali	somali	somalí
+阿尔巴尼亚语	Albanian	阿爾巴尼亞文	アルバニア語	알바니아어	Albanisch	albanais	albanés
+塞尔维亚语	Serbian	塞爾維亞文	セルビア語	세르비아어	Serbisch	serbe	serbio
+巽他语	Sundanese	巽他文	スンダ語	순다어	Sundanesisch	soundanais	sundanés
+瑞典语	Swedish	瑞典文	スウェーデン語	스웨덴어	Schwedisch	suédois	sueco
+斯瓦希里语	Swahili	史瓦希里文	スワヒリ語	스와힐리어	Suaheli	swahili	suajili
+泰米尔语	Tamil	坦米爾文	タミル語	타밀어	Tamil	tamoul	tamil
+菲律宾语	Filipino	菲律賓文	フィリピノ語	필리핀어	Filipino	filipino	filipino
+乌尔都语	Urdu	烏都文	ウルドゥー語	우르두어	Urdu	ourdou	urdu
+乌兹别克语	Uzbek	烏茲別克文	ウズベク語	우즈베크어	Usbekisch	ouzbek	uzbeko
+意第绪语	Yiddish	意第緒文	イディッシュ語	이디시어	Jiddisch	yiddish	yidis
+约鲁巴语	Yoruba	約魯巴文	ヨルバ語	요루바어	Yoruba	yoruba	yoruba
+桌面实时字幕	Live desktop captions	桌面即時字幕	デスクトップのリアルタイム字幕	데스크톱 실시간 자막	Liveuntertitel für den Desktop	Sous-titres en direct du bureau	Subtítulos en directo del escritorio
+请先在媒体设置中安装并检测字幕模型。	Install and test a caption model in Media settings first.	請先在媒體設定中安裝並檢測字幕模型。	メディア設定で字幕モデルをインストールし、動作を確認してください。	먼저 미디어 설정에서 자막 모델을 설치하고 테스트하세요.	Installieren und testen Sie zuerst ein Untertitelmodell in den Medieneinstellungen.	Installez et testez d’abord un modèle de sous-titrage dans les paramètres multimédias.	Instala y prueba un modelo de subtítulos en los ajustes multimedia.
+音源不可用，请重新选择播放设备。	Audio source unavailable. Select an output device again.	音訊來源無法使用，請重新選擇播放裝置。	音源が利用できません。再生デバイスを選び直してください。	오디오 소스를 사용할 수 없습니다. 재생 장치를 다시 선택하세요.	Audioquelle nicht verfügbar. Wählen Sie erneut ein Wiedergabegerät aus.	Source audio indisponible. Sélectionnez à nouveau un périphérique de lecture.	Fuente de audio no disponible. Vuelve a elegir el dispositivo de reproducción.
+语音识别失败，请检查字幕组件。	Speech recognition failed. Check the caption components.	語音辨識失敗，請檢查字幕元件。	音声認識に失敗しました。字幕コンポーネントを確認してください。	음성 인식에 실패했습니다. 자막 구성 요소를 확인하세요.	Spracherkennung fehlgeschlagen. Überprüfen Sie die Untertitelkomponenten.	Échec de la reconnaissance vocale. Vérifiez les composants de sous-titrage.	No se pudo reconocer la voz. Comprueba los componentes de subtítulos.
+字幕服务正忙，请稍后重试。	The caption service is busy. Try again later.	字幕服務忙碌中，請稍後再試。	字幕サービスが使用中です。しばらくしてからお試しください。	자막 서비스가 사용 중입니다. 잠시 후 다시 시도하세요.	Der Untertiteldienst ist ausgelastet. Versuchen Sie es später erneut.	Le service de sous-titrage est occupé. Réessayez plus tard.	El servicio de subtítulos está ocupado. Inténtalo más tarde.
+字幕会话已结束，请重新打开。	Caption session ended. Reopen desktop captions.	字幕工作階段已結束，請重新開啟。	字幕セッションが終了しました。もう一度開いてください。	자막 세션이 종료되었습니다. 데스크톱 자막을 다시 여세요.	Untertitelsitzung beendet. Öffnen Sie die Desktopuntertitel erneut.	Session terminée. Rouvrez les sous-titres du bureau.	La sesión ha terminado. Vuelve a abrir los subtítulos de escritorio.
+无法连接工具箱，请重新打开桌面字幕。	Unable to connect to Toolbox. Reopen desktop captions.	無法連線至工具箱，請重新開啟桌面字幕。	ツールボックスに接続できません。デスクトップ字幕を開き直してください。	도구 상자에 연결할 수 없습니다. 데스크톱 자막을 다시 여세요.	Keine Verbindung zur Toolbox. Öffnen Sie die Desktopuntertitel erneut.	Connexion à la boîte à outils impossible. Rouvrez les sous-titres du bureau.	No se pudo conectar con la caja de herramientas. Vuelve a abrir los subtítulos de escritorio.
+正在准备字幕…	Preparing captions…	正在準備字幕…	字幕を準備中…	자막 준비 중…	Untertitel werden vorbereitet…	Préparation des sous-titres…	Preparando subtítulos…
+等待语音…	Waiting for speech…	等待語音…	音声を待っています…	음성 대기 중…	Warten auf Sprache…	En attente de parole…	Esperando voz…
+正在识别语音…	Recognizing speech…	正在辨識語音…	音声を認識中…	음성 인식 중…	Sprache wird erkannt…	Reconnaissance vocale…	Reconociendo voz…
+正在翻译…	Translating…	正在翻譯…	翻訳中…	번역 중…	Übersetzung läuft…	Traduction…	Traduciendo…
+字幕已暂停	Captions paused	字幕已暫停	字幕を一時停止中	자막 일시 중지됨	Untertitel pausiert	Sous-titres en pause	Subtítulos en pausa
+音频采集已停止	Audio capture stopped	音訊擷取已停止	音声の取得を停止しました	오디오 캡처 중지됨	Audioaufnahme beendet	Capture audio arrêtée	Captura de audio detenida
+系统默认输出	Default audio output	系統預設輸出	システムの既定の出力	시스템 기본 출력	Standardausgabe	Sortie audio par défaut	Salida de audio predeterminada
+正在采集	Capturing audio	正在擷取	音声取得中	오디오 캡처 중	Audioaufnahme	Capture audio	Capturando audio
+继续采集	Resume audio capture	繼續擷取	音声の取得を再開	오디오 캡처 재개	Aufnahme fortsetzen	Reprendre la capture audio	Reanudar la captura
+暂停采集	Pause audio capture	暫停擷取	音声の取得を一時停止	오디오 캡처 일시 중지	Aufnahme pausieren	Mettre la capture audio en pause	Pausar la captura
+关闭并停止采集	Close and stop capturing	關閉並停止擷取	閉じて音声取得を停止	닫고 캡처 중지	Schließen und Aufnahme stoppen	Fermer et arrêter la capture	Cerrar y detener la captura
+锁定并允许鼠标穿透	Lock and pass clicks through	鎖定並允許滑鼠穿透	ロックして背後の画面をクリック可能にする	잠그고 아래 창으로 클릭 전달	Sperren und Klicks durchlassen	Verrouiller et laisser passer les clics	Bloquear y dejar pasar los clics
+已锁定 · 再次打开桌面字幕即可解锁	Locked · Reopen desktop captions to unlock	已鎖定 · 再次開啟桌面字幕即可解鎖	ロック中 · デスクトップ字幕を再度開くと解除	잠금 상태 · 데스크톱 자막을 다시 열어 잠금 해제	Gesperrt · Zum Entsperren Desktopuntertitel erneut öffnen	Verrouillé · Rouvrez les sous-titres du bureau pour déverrouiller	Bloqueado · Vuelve a abrir los subtítulos para desbloquear
+拖动调整字幕大小	Drag to resize captions	拖曳調整字幕大小	ドラッグして字幕サイズを調整	드래그하여 자막 크기 조절	Ziehen, um die Untertitelgröße zu ändern	Faites glisser pour redimensionner les sous-titres	Arrastra para cambiar el tamaño de los subtítulos

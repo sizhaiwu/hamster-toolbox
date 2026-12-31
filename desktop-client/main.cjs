@@ -24,7 +24,7 @@ if(launch){
  const focus=win=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus()}};
  const external=(url,contents)=>{if(policy.externalAllowed(url)||(contents&&policy.dockerExternalAllowed(url,contents.getURL(),originFor(contents))))shell.openExternal(url).catch(error=>{const parent=contents&&BrowserWindow.fromWebContents(contents);void dialog.showMessageBox(parent||main,{type:'error',message:t('无法在浏览器中打开链接'),detail:error.message+'\n'+t('可复制应用地址后手动打开。')}).catch(()=>{})})};
  const stateFile=path.join(launch.profile,'window.json');
- function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error(t('服务响应过大')))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(t(data.trim())||t('服务请求失败')));return}try{resolve(JSON.parse(data))}catch{reject(Error(t('服务响应无效')))}})});req.setTimeout(5000,()=>req.destroy(Error(t('无法连接工具箱，请检查启动终端'))));req.on('error',reject);req.end(body)})}
+ function request(route,payload,address=launch.url){return new Promise((resolve,reject)=>{const u=new URL(route,address),token=new URL(address).searchParams.get('session'),body=JSON.stringify(payload);const req=http.request(u,{method:'POST',headers:{...(route==='/api/desktop-subtitles'&&{'X-Hamster-Desktop':'subtitles'}),'Content-Type':'application/json','X-Toolbox-Token':token,'Content-Length':Buffer.byteLength(body)}},res=>{let data='';res.setEncoding('utf8');res.on('data',part=>{data+=part;if(data.length>2*1024*1024)req.destroy(Error(t('服务响应过大')))});res.on('end',()=>{if(res.statusCode!==200){reject(Error(t(data.trim())||t('服务请求失败')));return}try{resolve(JSON.parse(data))}catch{reject(Error(t('服务响应无效')))}})});req.setTimeout(5000,()=>req.destroy(Error(t('无法连接工具箱，请检查启动终端'))));req.on('error',reject);req.end(body)})}
  const backend=(action,extra={},address)=>request('/api/desktop-client',{Action:action,...extra},address);
  const startFileDrag=process.platform==='win32'?((contents,files)=>{
   const icon=nativeImage.createFromPath(path.join(__dirname,'favicon-32.png'));
@@ -33,7 +33,11 @@ if(launch){
  }):undefined;
  const experience=require('./experience.cjs').createExperience({t,updateLanguage,app,BrowserWindow,ipcMain,Notification,dialog,screen,fs,profile:launch.profile,launch:()=>launch,request,focus,clipboard,startFileDrag,openTerminal:address=>{const found=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&policy.samePage(w.webContents.getURL()||w._toolboxAddress,address));if(found){focus(found);return}let bounds={width:860,height:560};try{bounds=JSON.parse(fs.readFileSync(path.join(launch.profile,'terminal-window.json'),'utf8'))}catch{};const terminal=create(address,false,{bounds,state:{},terminal:true});terminal.on('close',()=>{try{fs.writeFileSync(path.join(launch.profile,'terminal-window.json'),JSON.stringify(terminal.getNormalBounds()))}catch{}})},open:address=>open({...launch,url:address}),onBackendStopped:()=>requestExit(),onUpdatePoll,onInstallUpdate:()=>requestExit(true)});
  const mediaDesktop=require('./media.cjs').createMediaDesktop({t,BrowserWindow,ipcMain,fs,profile:launch.profile,launch:()=>launch,screen,create:(address,kind,bounds)=>create(address,false,{bounds,state:{},media:kind})});
- function restore(){if(updateLease)cancelUpdateExit();const win=main&&!main.isDestroyed()?main:BrowserWindow.getAllWindows().find(w=>!w.isDestroyed());if(win)focus(win);else create(launch.url,true)}
+ const subtitles=createDesktopSubtitles({
+  BrowserWindow,ipcMain,screen,t,request,focus,updateLanguage,
+  launch:()=>launch,canOpen:win=>process.platform==='win32'&&managed.has(win)&&!exiting&&!quitting&&!updateLease
+ });
+ function restore(){if(updateLease)cancelUpdateExit();const win=main&&!main.isDestroyed()?main:BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&!subtitles.owns(w.webContents));if(win)focus(win);else create(launch.url,true)}
  function stopTray(release=true){
   if(trayHeartbeat){clearInterval(trayHeartbeat);trayHeartbeat=null}
   const lease=trayLease;trayLease=null;tray?.destroy();tray=null;
@@ -96,6 +100,8 @@ if(launch){
  async function requestExit(install=false,intent=''){
   if(exiting||quitting)return;exiting=true;exitWithoutBackend=false;installOnExit=install===true;
   try{
+   // An explicit quit ends capture. Update checks must never interrupt it.
+   if(!installOnExit&&subtitles.active())await subtitles.shutdown();
    let state;try{state=await backend('exit-check',installOnExit?{InstallUpdate:true}:{})}catch(error){if(installOnExit||!backendStopped(error))throw error;exitWithoutBackend=true}
    if(state&&!state.CanExit)throw Error(t('任务仍在执行，请等待完成或取消。也可以先退出到系统托盘。'));
    await experience.captureAll();
@@ -188,15 +194,15 @@ if(launch){
  }
  app.on('web-contents-created',(_event,contents)=>{
   contents.on('will-attach-webview',event=>event.preventDefault());
-  contents.on('will-navigate',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url,contents)}});
-  contents.on('will-redirect',(event,url)=>{if(!policy.navigationAllowed(url,originFor(contents)))event.preventDefault()});
+  contents.on('will-navigate',(event,url)=>{if(subtitles.owns(contents)){event.preventDefault();return}if(!policy.navigationAllowed(url,originFor(contents))){event.preventDefault();external(url,contents)}});
+  contents.on('will-redirect',(event,url)=>{if(subtitles.owns(contents)||!policy.navigationAllowed(url,originFor(contents)))event.preventDefault()});
   contents.setWindowOpenHandler(({url})=>{if(policy.navigationAllowed(url,originFor(contents)))return {action:'allow',overrideBrowserWindowOptions:{...experience.bounds({}),...captionOptions(url),icon:path.join(__dirname,'favicon.ico'),autoHideMenuBar:true,webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs')}}};external(url,contents);return {action:'deny'}});
   contents.on('did-create-window',(win,details)=>{
    const origin=originFor(contents);
    attach(win,origin,policy.trustedPage(details?.url||win.webContents.getURL(),origin));
   });
  });
- app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed)stopTray();launch=next;updateLanguage(next.language);if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});
+ app.on('second-instance',(_event,args)=>{try{const next=policy.launchArguments(args);if(next.profile===launch.profile){const changed=next.origin!==launch.origin||new URL(next.url).searchParams.get('session')!==new URL(launch.url).searchParams.get('session');if(changed){void subtitles.shutdown();stopTray()}launch=next;updateLanguage(next.language);if(launch.backendTray){if(changed&&trayPending)void trayPending.then(()=>ensureTray()).catch(()=>{});else void ensureTray().catch(()=>{})}open(next)}}catch{}});
  app.whenReady().then(()=>{
   Menu.setApplicationMenu(null);const ses=session.defaultSession;
   ses.setPermissionRequestHandler((contents,p,callback,details)=>callback(policy.permissionAllowed(p,details?.requestingUrl||contents.getURL(),originFor(contents))));
@@ -210,6 +216,198 @@ if(launch){
   ready=true;const entries=experience.restoreEntries();if(entries.length){entries.forEach((entry,index)=>create(entry.url,index===0,entry));if(new URL(launch.url).pathname!=='/'||new URL(launch.url).hash==='#settings')open(launch)}else create(launch.url,true);experience.start();if(launch.backendTray)try{void ensureTray().catch(()=>{})}catch{/* The native tray remains the fallback. */}
  });
  app.on('window-all-closed',()=>{if(exiting){finishExit();return}if(!quitting){try{void ensureTray().then(ok=>{if(!ok)app.quit()}).catch(()=>app.quit())}catch{app.quit()}}});
- app.on('before-quit',()=>{quitting=true;experience.stop();stopTray()});
+ app.on('before-quit',()=>{quitting=true;void subtitles.shutdown();experience.stop();stopTray()});
  }
+}
+
+// Keep the overlay separate from ordinary workspace windows. Only this
+// process knows the session token and capture ID. The sandboxed view gets
+// display strings and a fixed set of controls, never a generic HTTP bridge.
+function createDesktopSubtitles({BrowserWindow,ipcMain,screen,t,request,focus,updateLanguage,launch,canOpen,timers=globalThis}){
+ const route='/api/desktop-subtitles';
+ const page='data:text/html;charset=utf-8,'+encodeURIComponent(
+  '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><body></body>'
+ );
+ let current=null,previousStop=Promise.resolve();
+ const active=s=>s===current&&!s.win.isDestroyed();
+ const owns=contents=>current?.win.webContents===contents;
+ const text=(value,n=1800)=>typeof value==='string'?value.slice(0,n):'';
+ function display(s){
+  if(!active(s))return;
+  const v=s.view,status=v.Status;
+  const errors={
+   models:t('请先在媒体设置中安装并检测字幕模型。'),device:t('音源不可用，请重新选择播放设备。'),
+   recognition:t('语音识别失败，请检查字幕组件。'),busy:t('字幕服务正忙，请稍后重试。'),
+   expired:t('字幕会话已结束，请重新打开。'),connection:t('无法连接工具箱，请重新打开桌面字幕。')
+  };
+  const labels={loading:t('正在准备字幕…'),listening:t('等待语音…'),recognizing:t('正在识别语音…'),
+   translating:t('正在翻译…'),paused:t('字幕已暂停'),stopped:t('音频采集已停止')};
+  const failed=Boolean(v.Error)||status==='error';
+  const paused=status==='paused';
+  const statusText=failed?(Object.hasOwn(errors,v.Error)?errors[v.Error]:errors.recognition):labels[status]||labels.listening;
+  const model={
+   source:s.name||t('系统默认输出'),statusText,failed,paused,locked:s.locked,
+   recording:!!s.id&&v.Running!==false&&!paused&&!failed&&status!=='stopped',
+   busy:!s.id||s.busy,main:failed?'':text(v.Main),secondary:failed?'':text(v.Secondary),
+   track:[v.View?.Language,v.View?.Target,v.View?.Display].join(':'),
+   size:v.View?.Size,color:v.View?.Color,background:v.View?.Background,
+   live:t('正在采集'),pause:paused?t('继续采集'):t('暂停采集'),close:t('关闭并停止采集'),
+   lock:t('锁定并允许鼠标穿透'),unlock:t('已锁定 · 再次打开桌面字幕即可解锁'),resize:t('拖动调整字幕大小')
+  };
+  // During speech the status badge always shows "Live". Internal phase
+  // changes alone should not make the transparent overlay redraw.
+  if(model.recording&&model.main.trim())model.statusText=model.live;
+  const key=JSON.stringify(model);
+  if(key!==s.last){
+   s.last=key;
+   s.win.webContents.send('hamster:subtitles-view',model);
+  }
+ }
+ function stop(s){
+  if(!s.id)return;
+  const id=s.id;s.id='';
+  s.stopping=request(route,{Action:'stop',ID:id},s.address).catch(()=>{});
+ }
+ function detach(s){
+  if(s!==current)return;
+  current=null;
+  s.ready?.(false);
+  timers.clearTimeout(s.timer);
+  // A window can be closed during start. Stop the newly returned ID as
+  // well, before letting another window begin a separate capture.
+  stop(s);
+  previousStop=Promise.all([previousStop,Promise.resolve(s.starting).then(()=>s.stopping)]).then(()=>{}).catch(()=>{});
+ }
+ function unlock(s){
+  s.locked=false;
+  s.win.setIgnoreMouseEvents(false);
+  s.win.setFocusable(true);
+ }
+ async function command(s,action){
+  const revision=++s.revision;
+  timers.clearTimeout(s.timer);
+  if(action==='pause'||action==='resume'){s.busy=true;display(s)}
+  let view;
+  try{
+   view=await request(route,action==='start'?{Action:action,DeviceID:s.device}:{Action:action,ID:s.id},s.address);
+   if(!view||typeof view!=='object')throw Error();
+   if(action==='start')s.id=text(view.ID,256);
+   else if(view.ID&&view.ID!==s.id)throw Error();
+  }catch{view={Status:'error',Error:'connection'}}
+  if(!active(s)){if(action==='start')stop(s);return}
+  if(s.revision!==revision)return;
+  if(view.UILanguage)updateLanguage(view.UILanguage);
+  if(!s.id&&!view.Error)view={Status:'error',Error:'expired'};
+  s.busy=false;
+  s.view=view;
+  if(view.Error||view.Status==='error'||view.Status==='stopped'||view.Running===false){
+   stop(s);
+   if(s.locked)unlock(s);
+  }else{
+   // Read results promptly during inference. Paused sessions only need to
+   // renew the six-second lease. Schedule after the reply to avoid overlap.
+   const delay=view.Status==='paused'?1000:
+    view.Status==='recognizing'||view.Status==='translating'?110:250;
+   s.timer=timers.setTimeout(()=>{if(active(s))void command(s,'poll')},delay);
+   s.timer.unref?.();
+  }
+  display(s);
+ }
+ function place(s,position){
+  const a=s.area;
+  const width=Math.min(a.width,Math.max(340,Math.min(920,Math.round(a.width*.68))));
+  const height=Math.min(a.height,Math.max(150,Math.min(194,Math.round(width*.21))));
+  const pad=Math.min(40,Math.round((a.height-height)/2));
+  const x=a.x+Math.round((a.width-width)/2);
+  const y=position==='top'?a.y+pad:position==='middle'?a.y+Math.round((a.height-height)/2):a.y+a.height-height-pad;
+  return {x,y,width,height};
+ }
+ async function open(event,device,name){
+  const {sender,senderFrame}=event,owner=BrowserWindow.fromWebContents(sender);
+  const host=launch();
+  if(!owner||owner.isDestroyed()||!canOpen(owner)||!senderFrame||senderFrame!==sender.mainFrame||
+     !policy.trustedPage(senderFrame.url,host.origin)||
+     new URL(senderFrame.url).searchParams.get('session')!==new URL(host.url).searchParams.get('session')||
+     typeof device!=='string'||device.length>2048||typeof name!=='string'||name.length>500)return false;
+  if(current&&active(current)){
+   const s=current;
+   if(s.ready)return true;
+   if(s.id||!s.view.Error&&s.view.Status!=='stopped'){
+    unlock(s);focus(s.win);display(s);
+    return true;
+   }
+   s.win.destroy();
+  }
+  const s={area:screen.getDisplayMatching(owner.getBounds()).workArea,device,name,address:host.url,
+   id:'',view:{Status:'loading'},locked:false,busy:false,revision:0};
+  try{
+   const win=s.win=new BrowserWindow({
+    ...place(s),minWidth:Math.min(340,s.area.width),minHeight:Math.min(132,s.area.height),
+    frame:false,show:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,alwaysOnTop:true,
+    fullscreenable:false,maximizable:false,minimizable:false,skipTaskbar:true,resizable:true,
+    title:t('桌面实时字幕'),webPreferences:{...policy.webPreferences(),preload:path.join(__dirname,'preload.cjs'),
+     additionalArguments:['--hamster-subtitles-overlay']}
+   });
+   current=s;
+   const initialized=new Promise(resolve=>{s.ready=resolve});
+   win.once('closed',()=>detach(s));
+   win.webContents.once('render-process-gone',()=>{if(active(s))win.destroy()});
+   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+   win.setAlwaysOnTop(true,'screen-saver');
+   await win.loadURL(page);
+   if(!active(s))return false;
+   const timeout=timers.setTimeout(()=>s.ready?.(false),2000);
+   const loaded=await initialized;
+   timers.clearTimeout(timeout);
+   s.ready=null;
+   if(!loaded||!active(s)){if(active(s))win.destroy();return false}
+   win.showInactive();
+   display(s);
+   await previousStop;
+   if(!active(s))return false;
+   const initial=win.getBounds();
+   s.starting=command(s,'start');
+   await s.starting;
+   if(!active(s))return false;
+   if(s.view.View?.Position&&s.view.View.Position!=='bottom'){
+    const b=win.getBounds();
+    if(['x','y','width','height'].every(k=>b[k]===initial[k]))win.setBounds(place(s,s.view.View.Position));
+   }
+   return true;
+  }catch{
+   if(s.win&&!s.win.isDestroyed())s.win.destroy();
+   return false;
+  }
+ }
+ function action(event,op,value){
+  const s=current;
+  if(!s||!active(s)||!owns(event.sender)||event.senderFrame!==event.sender.mainFrame||event.senderFrame?.url!==page)return;
+  if(op==='ready'){s.ready?.(true);return}
+  if(op==='close'){s.win.close();return}
+  if(s.locked)return;
+  if(op==='resize'&&Number.isFinite(value?.width)&&Number.isFinite(value?.height)){
+   const area=screen.getDisplayMatching(s.win.getBounds()).workArea;
+   s.win.setSize(Math.min(area.width,Math.max(340,Math.round(value.width))),
+    Math.min(area.height,Math.max(132,Math.round(value.height))));
+   return;
+  }
+  if(!s.id||s.busy)return;
+  if(op==='lock'){
+   s.locked=true;
+   s.win.setFocusable(false);
+   s.win.setIgnoreMouseEvents(true,{forward:true});
+   display(s);
+  }else if(op==='toggle')void command(s,s.view.Status==='paused'?'resume':'pause');
+ }
+ ipcMain?.handle('hamster:open-desktop-subtitles',open);
+ ipcMain?.on('hamster:subtitles-action',action);
+ return {owns,active:()=>!!current,async shutdown(){
+  if(!current)return;
+  const s=current;
+  detach(s);
+  if(!s.win.isDestroyed())s.win.destroy();
+  let timeout;
+  try{await Promise.race([previousStop,new Promise(resolve=>{timeout=timers.setTimeout(resolve,1000);timeout.unref?.()})])}
+  finally{timers.clearTimeout(timeout)}
+ }};
 }

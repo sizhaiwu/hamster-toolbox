@@ -25,6 +25,7 @@
 | 浏览磁盘、操作文件、共享目录 | [资源管理器](file-browser.md) |
 | 手机使用工具箱、编辑笔记和管理计划任务 | [完整远程工作台](remote-workspace.md) |
 | 看图、视频、悬浮窗口与 mpv | [媒体预览](media-preview.md) |
+| 安装模型、检测识别效果和生成双语字幕 | [本地 AI 字幕](ai-subtitles.md) |
 | 选择视频压缩模式与加速方式 | [视频压缩](video-compression.md) |
 | 手机在外访问 | [xEdge / ZeroTier 新手教程](remote-access-quickstart.md) · [通用组网与 HTTPS 代理](remote-access.md) |
 | 查看当前界面截图 | [界面截图](images/README.md) |
@@ -33,8 +34,8 @@
 | 解决常见问题 | [常见问题](faq.md) |
 | 了解文件保护与组件 | [安全](safety.md) · [外部组件](dependencies.md) |
 | Windows、Linux 与 macOS 差异 | [平台支持](platforms.md) |
-| 本版说明 | [v0.3.7](releases/0.3.7.md) |
-| 前两版说明 | [v0.3.6](releases/0.3.6.md) · [v0.3.5](releases/0.3.5.md) |
+| 本版说明 | [v0.3.8](releases/0.3.8.md) |
+| 此前版本 | [v0.3.7](releases/0.3.7.md) · [v0.3.6](releases/0.3.6.md) · [v0.3.5](releases/0.3.5.md) |
 | 近期正式版说明 | [v0.3.4](releases/0.3.4.md) · [v0.3.3](releases/0.3.3.md) · [v0.3.2](releases/0.3.2.md) · [v0.3.1](releases/0.3.1.md) · [v0.3.0](releases/0.3.0.md) · [v0.2.9](releases/0.2.9.md) |
 | 历史正式版说明 | [v0.2.8](releases/0.2.8.md) · [v0.2.7](releases/0.2.7.md) · [v0.2.6](releases/0.2.6.md) · [v0.2.5](releases/0.2.5.md) · [v0.2.4](releases/0.2.4.md) · [v0.2.3](releases/0.2.3.md) · [v0.2.2](releases/0.2.2.md) |
 
